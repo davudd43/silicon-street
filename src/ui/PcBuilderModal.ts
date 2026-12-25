@@ -1,0 +1,162 @@
+import { getSpec } from '../data/hardwareCatalog';
+import { buildAssembledPC, validatePcBuild } from '../systems/PcBuilderSystem';
+import { soundEngine } from '../audio/SoundEngine';
+import {
+  AssembledPC,
+  CustomerNPC,
+  PartCategory,
+  PcPartsMap,
+  PlayerState,
+} from '../types/models';
+
+export interface PcBuilderContext {
+  player: PlayerState;
+  activeParts: PcPartsMap;
+  orderCustomer?: CustomerNPC;
+  onRefresh: () => void;
+  onToast: (text: string, tone?: 'info' | 'ok' | 'danger') => void;
+  onPcBuilt: (pc: AssembledPC, deliverToCustomer?: CustomerNPC) => void;
+}
+
+const SLOTS: Array<[PartCategory, string]> = [
+  ['CPU', 'CPU'],
+  ['MOTHERBOARD', 'Ana plata'],
+  ['RAM', 'RAM'],
+  ['GPU', 'GPU'],
+  ['STORAGE', 'Disk'],
+  ['PSU', 'Blok (PSU)'],
+  ['CASE_COOLER', 'Korpus'],
+];
+
+export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderContext): void {
+  const { player, activeParts, orderCustomer } = ctx;
+  const report = validatePcBuild(activeParts);
+
+  const slotsHtml = SLOTS.map(([cat, shortLabel]) => {
+    const chosen = activeParts[cat];
+    const available = player.inventory.filter(
+      (i) => !i.shelfPrice && getSpec(i.specId).category === cat
+    );
+    const options = available
+      .map((item) => {
+        const sp = getSpec(item.specId);
+        const tag = item.fault !== 'NONE' ? ' [XARAB]' : '';
+        const meta =
+          sp.socket ??
+          sp.ramType ??
+          (sp.psuWatts ? `${sp.psuWatts}W` : sp.formFactor ?? (sp.gpuLengthMm ? `${sp.gpuLengthMm}mm` : sp.storageGb ? `${sp.storageGb}GB` : ''));
+        return `<option value="${item.uid}" ${chosen?.uid === item.uid ? 'selected' : ''}>${sp.name}${meta ? ` · ${meta}` : ''}${tag}</option>`;
+      })
+      .join('');
+
+    return `
+      <div style="display:flex;align-items:center;gap:8px;padding:5px 6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+        <strong style="width:76px;font-size:12px;">${shortLabel}</strong>
+        <select data-slot="${cat}" style="flex:1;padding:4px 6px;font-size:12px;">
+          <option value="">Seç (${available.length})</option>
+          ${options}
+        </select>
+      </div>
+    `;
+  }).join('');
+
+  container.innerHTML = `
+    ${
+      orderCustomer?.pcRequirement
+        ? `<div class="box" style="border-color:var(--accent-copper);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;">
+            <strong>Sifariş: ${orderCustomer.name}</strong>
+            <span class="mono">Xal ≥ ${orderCustomer.pcRequirement.minBenchmark}</span>
+            <span class="mono">RAM ≥ ${orderCustomer.pcRequirement.minRamGb}GB</span>
+            <strong class="mono" style="color:var(--accent-green);">${orderCustomer.pcRequirement.budget} ₼</strong>
+          </div>`
+        : ''
+    }
+    <div class="grid-2">
+      <div class="box">
+        <div class="box-title">Hissələr</div>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          ${slotsHtml}
+        </div>
+      </div>
+
+      <div class="box" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+        <div>
+          <div class="box-title">Göstəricilər</div>
+          <div class="grid-3" style="margin-bottom:8px;">
+            <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+              <div style="font-size:10px;color:#9aa7b6;">Güc</div>
+              <div class="mono" style="font-size:15px;font-weight:700;">${report.totalWatts}W</div>
+            </div>
+            <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+              <div style="font-size:10px;color:#9aa7b6;">Xal / FPS</div>
+              <div class="mono" style="font-size:15px;font-weight:700;color:var(--accent-copper);">${report.benchmarkScore} · ${report.estFps1080p}</div>
+            </div>
+            <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+              <div style="font-size:10px;color:#9aa7b6;">İstilik</div>
+              <div class="mono" style="font-size:15px;font-weight:700;color:${report.stabilityRisk >= 0.35 ? 'var(--accent-danger)' : 'var(--accent-green)'};">${report.peakTempC}°C</div>
+            </div>
+          </div>
+
+          ${
+            report.hardErrors.length > 0
+              ? `<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:6px;">
+                  ${report.hardErrors.map((e) => `<div class="tag bad" style="padding:4px 6px;font-size:11px;">${e}</div>`).join('')}
+                </div>`
+              : `<div class="tag ok" style="padding:4px 8px;font-size:11px;margin-bottom:6px;">Uyğundur</div>`
+          }
+
+          ${
+            report.warnings.length > 0
+              ? `<div style="display:flex;flex-direction:column;gap:4px;">
+                  ${report.warnings.map((w) => `<div class="tag warn" style="padding:4px 6px;font-size:11px;">${w}</div>`).join('')}
+                </div>`
+              : ''
+          }
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <input id="input-pc-name" type="text" maxlength="24" value="${orderCustomer ? `${orderCustomer.name} PC` : 'Sistem #' + (player.stats.pcsBuilt + 1)}" style="padding:6px 8px;" />
+          <button class="btn-primary" id="btn-build-save" ${!report.compatible ? 'disabled' : ''}>
+            ${orderCustomer ? 'Yığ və Təhvil Ver' : 'Yığ'}
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  container.querySelectorAll<HTMLSelectElement>('[data-slot]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      const cat = sel.dataset.slot as PartCategory;
+      const uid = sel.value;
+      activeParts[cat] = uid ? player.inventory.find((i) => i.uid === uid) ?? null : null;
+      soundEngine.click();
+      ctx.onRefresh();
+    });
+  });
+
+  container.querySelector('#btn-build-save')?.addEventListener('click', () => {
+    if (!report.compatible) {
+      soundEngine.errorBuzz();
+      return;
+    }
+    const nameInput = (container.querySelector('#input-pc-name') as HTMLInputElement).value.trim();
+    const pcName = nameInput || 'Sistem';
+    if (orderCustomer?.pcRequirement) {
+      const ramSpec = activeParts.RAM ? getSpec(activeParts.RAM.specId) : null;
+      if (report.benchmarkScore < orderCustomer.pcRequirement.minBenchmark) {
+        soundEngine.errorBuzz();
+        ctx.onToast(`Xal azdır (min ${orderCustomer.pcRequirement.minBenchmark})`, 'danger');
+        return;
+      }
+      if ((ramSpec?.ramGb ?? 0) < orderCustomer.pcRequirement.minRamGb) {
+        soundEngine.errorBuzz();
+        ctx.onToast(`RAM azdır (min ${orderCustomer.pcRequirement.minRamGb}GB)`, 'danger');
+        return;
+      }
+    }
+    const pc = buildAssembledPC(pcName, activeParts, report);
+    soundEngine.biosPostOk();
+    soundEngine.cashChime();
+    ctx.onPcBuilt(pc, orderCustomer);
+  });
+}

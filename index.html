@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="az">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Silikon Məhəlləsi</title>
+  </head>
+  <body>
+    <div id="game-root">
+      <canvas id="world-canvas"></canvas>
+
+      <header id="hud-top">
+        <div class="hud-group">
+          <div class="hud-brand">SILIKON</div>
+          <div class="hud-stat cash" title="Nağd kassa">
+            <span class="val" id="hud-cash">2450 ₼</span>
+          </div>
+          <div class="hud-stat rep" title="Məhəllə etibarı">
+            <span class="icon-slot" id="icon-rep"></span>
+            <span class="val" id="hud-rep">50</span>
+          </div>
+          <div class="hud-stat" title="Gün və saat">
+            <span class="label" id="hud-day">G1</span>
+            <span class="val" id="hud-clock">09:00</span>
+          </div>
+          <div class="hud-market-chip mono" id="news-chip" title="Aktiv bazar dalğası">Bazar sabit</div>
+        </div>
+        <div class="hud-group">
+          <button class="hud-btn" id="btn-open-erp" title="Filiallar və Stok (I)">
+            <span class="icon-slot" id="icon-shop"></span><span>Dükan</span><kbd>I</kbd>
+          </button>
+          <button class="hud-btn" id="btn-open-pc" title="PC Yığım Masası (B)">
+            <span class="icon-slot" id="icon-cpu"></span><span>Yığım</span><kbd>B</kbd>
+          </button>
+          <button class="hud-btn" id="btn-open-catalog" title="Detallar və Güc Kataloqu (K)">
+            <span class="icon-slot" id="icon-catalog"></span><span>Kataloq</span><kbd>K</kbd>
+          </button>
+          <button class="hud-btn" id="btn-open-auction" title="Gömrük Hərracı (14:00)">
+            <span class="icon-slot" id="icon-gavel"></span><span>Hərrac</span>
+          </button>
+          <button class="hud-btn" id="btn-open-network" title="Online bağlantı">
+            <span class="icon-slot" id="icon-globe"></span><span id="net-btn-label">Yerli</span>
+          </button>
+          <button class="hud-btn icon-only" id="btn-open-guide" title="Bələdçi (?)">?</button>
+          <button class="hud-btn icon-only" id="btn-toggle-sound" title="Səs"></button>
+        </div>
+      </header>
+
+      <div id="hud-objective">
+        <span class="icon-slot" id="icon-target"></span>
+        <span id="objective-text">Kassadakı müştərini yoxla</span>
+        <span class="mono" id="mission-progress">0/4</span>
+      </div>
+
+      <button id="hud-lowcash" title="Pul bitdikdə çıxış yolları">
+        <span class="icon-slot" id="icon-alert"></span>
+        <span>Kassa azdır · Təcili Qazanc →</span>
+      </button>
+
+      <aside id="hud-minimap-wrap">
+        <canvas id="minimap-canvas" width="172" height="128"></canvas>
+        <div class="minimap-foot mono">
+          <span style="color:#d9822b">■ Siz</span>
+          <span style="color:#2ea043">■ Rəqib</span>
+          <span style="color:#4b8bbe">■ Topdan</span>
+          <span id="online-count">5</span>
+        </div>
+      </aside>
+
+      <button id="btn-chat-toggle" class="hud-chat-pill">
+        <span class="icon-slot" id="icon-chat"></span>
+        <span>Lent</span>
+      </button>
+
+      <section id="hud-chat">
+        <div class="panel-head">
+          <span>Məhəllə Lenti</span>
+          <button id="btn-chat-close" class="mini-close" title="Kiçilt">×</button>
+        </div>
+        <div id="chat-log"></div>
+        <form id="chat-form">
+          <input id="chat-input" type="text" maxlength="100" placeholder="Mesaj..." autocomplete="off" />
+          <button type="submit">→</button>
+        </form>
+      </section>
+
+      <div id="hud-interact">
+        <button class="interact-key" id="btn-interact-trigger">E</button>
+        <strong id="interact-label">Kassa</strong>
+        <span id="interact-sub">Danış</span>
+      </div>
+
+      <div id="guide-card" aria-live="polite">
+        <div class="guide-top">
+          <span class="guide-badge mono" id="guide-badge">1 / 8</span>
+          <button class="guide-skip" id="btn-guide-skip">Keç [Esc]</button>
+        </div>
+        <h3 id="guide-title">Başlıq</h3>
+        <p id="guide-desc"></p>
+        <div class="guide-footer">
+          <div class="guide-dots" id="guide-dots"></div>
+          <div class="guide-actions">
+            <button id="btn-guide-prev">←</button>
+            <button class="btn-primary" id="btn-guide-next">İrəli →</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast-container"></div>
+
+      <div id="modal-backdrop">
+        <div class="modal-window" id="modal-window">
+          <div class="modal-header">
+            <h2 id="modal-title">Panel</h2>
+            <button id="modal-close">×</button>
+          </div>
+          <div class="modal-body" id="modal-body"></div>
+        </div>
+      </div>
+
+      <div id="title-overlay">
+        <div class="title-card">
+          <h1>SILIKON MƏHƏLLƏSİ</h1>
+          <p>2D kompüter emalatxanası və məhəllə ticarəti.</p>
+          <input id="input-player-name" type="text" maxlength="18" value="Fazil" placeholder="Adınız" style="width:100%;padding:9px 10px;" />
+          <div style="display:flex;gap:8px;">
+            <button class="btn-primary" id="btn-start-game" style="flex:1;padding:10px 14px;font-size:14px;">Başla</button>
+            <button id="btn-reset-title" title="Yaddaşı sıfırla" style="padding:10px 12px;font-size:12px;">Sıfırla</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

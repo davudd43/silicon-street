@@ -1,0 +1,510 @@
+import { CATEGORY_LABELS_AZ, HARDWARE_CATALOG, getSpec } from '../data/hardwareCatalog';
+import { DISTRICT_LABELS_AZ } from '../data/neighborhoodMap';
+import {
+  AuctionLot,
+  HardwareItem,
+  NetworkStatus,
+  PartCategory,
+  PlayerState,
+  PublicListing,
+  ShopPlot,
+} from '../types/models';
+import { estimateItemMarketValue } from '../systems/DiagnosticsSystem';
+import { SupabaseService } from '../net/SupabaseService';
+
+export type ErpTab = 'BRANCHES' | 'INVENTORY' | 'STAFF' | 'RECOVERY';
+
+export function renderErpModal(
+  container: HTMLElement,
+  activeTab: ErpTab,
+  player: PlayerState,
+  plots: ShopPlot[],
+  multipliers: Record<PartCategory, number>,
+  actions: {
+    onTab: (t: ErpTab) => void;
+    onRentPlot: (plotId: number, branchName: string) => void;
+    onHireStaff: (plotId: number, role: 'cashier' | 'technician' | 'manager') => void;
+    onTestItem: (uid: string) => void;
+    onPutOnShelf: (uid: string, plotId: number, price: number, isPc: boolean) => void;
+    onRemoveFromShelf: (uid: string, isPc: boolean) => void;
+    onQuickSell: (uid: string, price: number, isPc: boolean) => void;
+    onCalloutJob: () => void;
+    onTakeLoan: () => void;
+    onRenameBranch: (plotId: number, name: string) => void;
+    onTeleportPlot: (plotId: number) => void;
+  }
+): void {
+  const playerPlots = plots.filter((p) => p.isPlayerOwned);
+  const freePlots = plots.filter((p) => !p.ownerId);
+  const lowCash = player.cash < 120;
+
+  const tabHeader = `
+    <div class="tabs">
+      <button class="tab-btn ${activeTab === 'BRANCHES' ? 'active' : ''}" data-tab="BRANCHES">Filiallar (${playerPlots.length})</button>
+      <button class="tab-btn ${activeTab === 'INVENTORY' ? 'active' : ''}" data-tab="INVENTORY">Stok (${player.inventory.length + player.assembledPCs.length})</button>
+      <button class="tab-btn ${activeTab === 'STAFF' ? 'active' : ''}" data-tab="STAFF">İşçilər</button>
+      <button class="tab-btn ${activeTab === 'RECOVERY' ? 'active' : ''}" data-tab="RECOVERY" style="${lowCash ? 'color:var(--accent-copper);' : ''}">Təcili Qazanc</button>
+    </div>
+  `;
+
+  let body = '';
+
+  if (activeTab === 'BRANCHES') {
+    const ownedRows = playerPlots
+      .map((p) => {
+        const profit = p.ledger.todayRevenue - p.ledger.todayExpense;
+        return `
+          <tr>
+            <td><strong>${p.branchName}</strong><div style="font-size:10px;color:#9aa7b6;">${DISTRICT_LABELS_AZ[p.district]}</div></td>
+            <td class="mono">${p.trafficMultiplier.toFixed(1)}x</td>
+            <td class="mono">${p.rentPerDay} ₼</td>
+            <td class="mono" style="color:${profit >= 0 ? 'var(--accent-green)' : 'var(--accent-danger)'};">${profit} ₼</td>
+            <td><button data-tp="${p.plotId}" style="padding:3px 8px;font-size:11px;">Get</button></td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const rentRows = freePlots
+      .map(
+        (p) => `
+          <tr>
+            <td><strong>${p.title}</strong><div style="font-size:10px;color:#9aa7b6;">${DISTRICT_LABELS_AZ[p.district]}</div></td>
+            <td class="mono">${p.trafficMultiplier.toFixed(1)}x</td>
+            <td class="mono">${p.maxShelves} rəf</td>
+            <td class="mono">${p.rentPerDay} ₼/g</td>
+            <td class="mono">${p.purchaseDeposit} ₼</td>
+            <td>
+              <button class="btn-primary" data-rent="${p.plotId}" ${player.cash < p.purchaseDeposit ? 'disabled' : ''} style="padding:3px 8px;font-size:11px;">
+                Aç
+              </button>
+            </td>
+          </tr>
+        `
+      )
+      .join('');
+
+    body = `
+      <div class="box">
+        <div class="box-title">Sizin Filiallar</div>
+        <table class="data-table">
+          <thead><tr><th>Filial</th><th>Axın</th><th>İcarə</th><th>Mənfəət</th><th></th></tr></thead>
+          <tbody>${ownedRows}</tbody>
+        </table>
+      </div>
+      <div class="box">
+        <div class="box-title">Boş Obyektlər</div>
+        <table class="data-table">
+          <thead><tr><th>Obyekt</th><th>Axın</th><th>Vitrin</th><th>İcarə</th><th>Depozit</th><th></th></tr></thead>
+          <tbody>${rentRows || '<tr><td colspan="6">Boş yer yoxdur</td></tr>'}</tbody>
+        </table>
+      </div>
+    `;
+  } else if (activeTab === 'INVENTORY') {
+    const partRows = player.inventory
+      .map((item) => {
+        const sp = getSpec(item.dieInspected ? item.specId : item.disguisedAsSpecId ?? item.specId);
+        const recPrice = estimateItemMarketValue(item, multipliers, true);
+        const onShelf = Boolean(item.shelfPrice);
+        return `
+          <tr>
+            <td><strong>${sp.name}</strong> <span class="mono" style="font-size:11px;color:#9aa7b6;">${item.condition}%</span></td>
+            <td>
+              ${item.fault !== 'NONE' && item.isTested ? `<span class="tag bad">Xarab</span>` : item.isTested ? `<span class="tag ok">Təmiz</span>` : `<span class="tag warn">?</span>`}
+              ${item.undocumented ? `<span class="tag bad">Gizli</span>` : ''}
+            </td>
+            <td class="mono">${item.costBasis} ₼</td>
+            <td class="mono">${onShelf ? `${item.shelfPrice} ₼` : `${recPrice} ₼`}</td>
+            <td style="display:flex;gap:4px;">
+              <button data-test="${item.uid}" style="padding:3px 7px;font-size:11px;">Test</button>
+              ${
+                onShelf
+                  ? `<button data-unshelf="${item.uid}" style="padding:3px 7px;font-size:11px;">Götür</button>`
+                  : `<button class="btn-success" data-shelf="${item.uid}" data-rec="${recPrice}" style="padding:3px 7px;font-size:11px;">Vitrin</button>`
+              }
+              <button data-qsell="${item.uid}" data-qprice="${Math.max(15, Math.round(recPrice * 0.72))}" title="Dərhal topdançılara sat" style="padding:3px 7px;font-size:11px;">Sat (${Math.max(15, Math.round(recPrice * 0.72))}₼)</button>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const pcRows = player.assembledPCs
+      .map((pc) => {
+        const rec = Math.round(pc.costBasis * 1.32);
+        return `
+          <tr>
+            <td><strong>${pc.name}</strong> <span class="mono" style="font-size:11px;color:#9aa7b6;">${pc.estFps1080p} FPS</span></td>
+            <td>${pc.stabilityRisk >= 0.35 ? `<span class="tag bad">Risk</span>` : `<span class="tag ok">OK</span>`}</td>
+            <td class="mono">${pc.costBasis} ₼</td>
+            <td class="mono">${pc.shelfPrice ? `${pc.shelfPrice} ₼` : `${rec} ₼`}</td>
+            <td>
+              ${
+                pc.shelfPrice
+                  ? `<button data-unpc="${pc.uid}" style="padding:3px 7px;font-size:11px;">Götür</button>`
+                  : `<button class="btn-primary" data-pcshelf="${pc.uid}" data-rec="${rec}" style="padding:3px 7px;font-size:11px;">Vitrin</button>`
+              }
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    body = `
+      <div class="box">
+        <div class="box-title">Detallar (${player.inventory.length})</div>
+        <table class="data-table">
+          <thead><tr><th>Model</th><th>Hal</th><th>Maya</th><th>Dəyər</th><th></th></tr></thead>
+          <tbody>${partRows || '<tr><td colspan="5">Boşdur</td></tr>'}</tbody>
+        </table>
+      </div>
+      ${
+        player.assembledPCs.length > 0
+          ? `<div class="box">
+              <div class="box-title">Hazır Sistemlər (${player.assembledPCs.length})</div>
+              <table class="data-table">
+                <thead><tr><th>Sistem</th><th>Hal</th><th>Maya</th><th>Dəyər</th><th></th></tr></thead>
+                <tbody>${pcRows}</tbody>
+              </table>
+            </div>`
+          : ''
+      }
+    `;
+  } else if (activeTab === 'STAFF') {
+    body = playerPlots
+      .map(
+        (p) => `
+        <div class="box">
+          <div class="box-title">${p.branchName}</div>
+          <div class="grid-3">
+            <div style="padding:8px;background:var(--bg-panel);border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:6px;">
+              <strong>Kassir · 80 ₼/g</strong>
+              <span style="font-size:11px;color:#9aa7b6;">Avtomatik satış</span>
+              <button data-hire="${p.plotId}:cashier" ${p.staff.cashier ? 'disabled' : ''}>${p.staff.cashier ? 'Aktiv' : '250 ₼'}</button>
+            </div>
+            <div style="padding:8px;background:var(--bg-panel);border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:6px;">
+              <strong>Usta · 110 ₼/g</strong>
+              <span style="font-size:11px;color:#9aa7b6;"> Sadə təmir</span>
+              <button data-hire="${p.plotId}:technician" ${p.staff.technician ? 'disabled' : ''}>${p.staff.technician ? 'Aktiv' : '400 ₼'}</button>
+            </div>
+            <div style="padding:8px;background:var(--bg-panel);border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:6px;">
+              <strong>Müdir · 150 ₼/g</strong>
+              <span style="font-size:11px;color:#9aa7b6;">+25% müştəri</span>
+              <button data-hire="${p.plotId}:manager" ${p.staff.manager ? 'disabled' : ''}>${p.staff.manager ? 'Aktiv' : '600 ₼'}</button>
+            </div>
+          </div>
+        </div>`
+      )
+      .join('');
+  } else {
+    const calloutsLeft = Math.max(0, 2 - (player.dailyCalloutsDone ?? 0));
+    const loanLeft = player.loanDaysRemaining ?? 0;
+    body = `
+      <div class="box" style="border-color:var(--accent-copper);">
+        <div class="box-title">Pul Bitdikdə 3 Çıxış Yolu</div>
+        <div style="display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-secondary);">
+          <div>1 · <strong>Səyyar Diaqnostika:</strong> Sərmayəsiz qonşu ofislərə gedib nağd +80 ₼ usta haqqı qazan.</div>
+          <div>2 · <strong>TƏMİR Müştərisi:</strong> Kassadakı <span class="tag ok">TƏMİR</span> müştərisinin kartını pulsuz <strong>BIOS Yaz</strong> ilə düzəlt (+120..190 ₼).</div>
+          <div>3 · <strong>Nağd Satış və Avans:</strong> Lazımsız detalları <strong>Stok → Sat</strong> ilə dərhal pula çevir və ya avans götür.</div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="box" style="display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+          <div>
+            <div class="box-title">Səyyar Diaqnostika</div>
+            <div style="font-size:12px;color:var(--text-secondary);">Bu gün qalan çağırış: <strong class="mono">${calloutsLeft}/2</strong></div>
+          </div>
+          <button class="btn-success" id="btn-do-callout" ${calloutsLeft <= 0 ? 'disabled' : ''}>Xidmətə Get (+80 ₼)</button>
+        </div>
+        <div class="box" style="display:flex;flex-direction:column;justify-content:space-between;gap:8px;">
+          <div>
+            <div class="box-title">Dövriyyə Avansı</div>
+            <div style="font-size:12px;color:var(--text-secondary);">
+              ${loanLeft > 0 ? `Qalan borc: <strong class="mono">${loanLeft} gün × 80 ₼</strong>` : 'Dərhal +450 ₼ (6 gün × 80 ₼ geri ödəniş)'}
+            </div>
+          </div>
+          <button class="btn-primary" id="btn-take-loan" ${loanLeft > 0 ? 'disabled' : ''}>${loanLeft > 0 ? 'Aktivdir' : 'Avans Götür (+450 ₼)'}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  container.innerHTML = tabHeader + body;
+
+  container.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
+    b.addEventListener('click', () => actions.onTab(b.dataset.tab as ErpTab));
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-qsell]').forEach((b) => {
+    b.addEventListener('click', () => {
+      actions.onQuickSell(b.dataset.qsell ?? '', Number(b.dataset.qprice ?? 20), false);
+    });
+  });
+  container.querySelector('#btn-do-callout')?.addEventListener('click', () => actions.onCalloutJob());
+  container.querySelector('#btn-take-loan')?.addEventListener('click', () => actions.onTakeLoan());
+  container.querySelectorAll<HTMLButtonElement>('[data-rent]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const plotId = Number(b.dataset.rent);
+      const count = playerPlots.length + 1;
+      actions.onRentPlot(plotId, `${player.name} #${count}`);
+    });
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-tp]').forEach((b) => {
+    b.addEventListener('click', () => actions.onTeleportPlot(Number(b.dataset.tp)));
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-test]').forEach((b) => {
+    b.addEventListener('click', () => actions.onTestItem(b.dataset.test ?? ''));
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-shelf]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const rec = Number(b.dataset.rec ?? 100);
+      actions.onPutOnShelf(b.dataset.shelf ?? '', playerPlots[0]?.plotId ?? 1, rec, false);
+    });
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-unshelf]').forEach((b) => {
+    b.addEventListener('click', () => actions.onRemoveFromShelf(b.dataset.unshelf ?? '', false));
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-pcshelf]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const rec = Number(b.dataset.rec ?? 600);
+      actions.onPutOnShelf(b.dataset.pcshelf ?? '', playerPlots[0]?.plotId ?? 1, rec, true);
+    });
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-unpc]').forEach((b) => {
+    b.addEventListener('click', () => actions.onRemoveFromShelf(b.dataset.unpc ?? '', true));
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-hire]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const [pid, role] = (b.dataset.hire ?? '').split(':');
+      actions.onHireStaff(Number(pid), role as 'cashier' | 'technician' | 'manager');
+    });
+  });
+}
+
+export function renderWholesaleModal(
+  container: HTMLElement,
+  multipliers: Record<PartCategory, number>,
+  player: PlayerState,
+  onBuyPart: (specId: string, price: number) => void,
+  onBuySupply: (kind: 'thermalPaste' | 'capacitors' | 'mosfets', cost: number) => void
+): void {
+  const rows = HARDWARE_CATALOG.map((sp) => {
+    const price = Math.round(sp.basePrice * (multipliers[sp.category] ?? 1) * 0.92);
+    const meta =
+      sp.socket ??
+      sp.ramType ??
+      (sp.psuWatts ? `${sp.psuWatts}W` : sp.formFactor ?? (sp.gpuLengthMm ? `${sp.gpuLengthMm}mm` : sp.storageGb ? `${sp.storageGb}GB` : ''));
+    return `
+      <tr>
+        <td><strong>${sp.name}</strong> <span style="font-size:11px;color:#9aa7b6;">${meta}</span></td>
+        <td class="mono">${CATEGORY_LABELS_AZ[sp.category].split(' ')[0]}</td>
+        <td class="mono">${price} ₼</td>
+        <td><button class="btn-primary" data-ws="${sp.id}" data-price="${price}" ${player.cash < price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
+      </tr>
+    `;
+  }).join('');
+
+  container.innerHTML = `
+    <div class="box">
+      <div class="box-title">Ləvazimatlar</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button data-sup="thermalPaste:25">Pasta +3 (25 ₼) · [${player.supplies.thermalPaste}]</button>
+        <button data-sup="capacitors:35">Kondensator +3 (35 ₼) · [${player.supplies.capacitors}]</button>
+        <button data-sup="mosfets:60">MOSFET +2 (60 ₼) · [${player.supplies.mosfets}]</button>
+      </div>
+    </div>
+    <div class="box">
+      <div class="box-title">Zavod Detalları</div>
+      <table class="data-table">
+        <thead><tr><th>Model</th><th>Növ</th><th>Qiymət</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  `;
+
+  container.querySelectorAll<HTMLButtonElement>('[data-ws]').forEach((b) => {
+    b.addEventListener('click', () => {
+      onBuyPart(b.dataset.ws ?? '', Number(b.dataset.price ?? 0));
+    });
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-sup]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const [kind, cost] = (b.dataset.sup ?? '').split(':');
+      onBuySupply(kind as 'thermalPaste' | 'capacitors' | 'mosfets', Number(cost));
+    });
+  });
+}
+
+export function renderAuctionModal(
+  container: HTMLElement,
+  lot: AuctionLot | null,
+  player: PlayerState,
+  onBid: (amount: number) => void,
+  onForceStart: () => void
+): void {
+  if (!lot || lot.status !== 'LIVE') {
+    container.innerHTML = `
+      <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <span>Növbəti hərrac: <strong>14:00</strong></span>
+        <button class="btn-primary" id="btn-start-auc-now">İndi Aç</button>
+      </div>
+    `;
+    container.querySelector('#btn-start-auc-now')?.addEventListener('click', onForceStart);
+    return;
+  }
+
+  const nextBid = lot.currentBid + 60;
+  container.innerHTML = `
+    <div class="box" style="border-color:var(--accent-copper);">
+      <div class="box-title">${lot.title}</div>
+      <div style="margin-bottom:8px;display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text-secondary);">
+        ${lot.manifestClues.map((c) => `<div>· ${c}</div>`).join('')}
+      </div>
+      <div class="grid-3">
+        <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+          <div style="font-size:10px;color:#9aa7b6;">Təklif</div>
+          <div class="mono" style="font-size:16px;font-weight:700;color:var(--accent-green);">${lot.currentBid} ₼</div>
+        </div>
+        <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+          <div style="font-size:10px;color:#9aa7b6;">Lider</div>
+          <div class="mono" style="font-size:13px;font-weight:700;">${lot.highestBidderName}</div>
+        </div>
+        <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+          <div style="font-size:10px;color:#9aa7b6;">Vaxt</div>
+          <div class="mono" style="font-size:16px;font-weight:700;color:var(--accent-copper);">${Math.max(0, Math.ceil(lot.timeRemainingSec))}s</div>
+        </div>
+      </div>
+      <div style="margin-top:8px;display:flex;gap:6px;">
+        <button class="btn-primary" id="btn-bid-60" ${player.cash < nextBid ? 'disabled' : ''} style="flex:1;">${nextBid} ₼ (+60)</button>
+        <button id="btn-bid-150" ${player.cash < lot.currentBid + 150 ? 'disabled' : ''}>${lot.currentBid + 150} ₼ (+150)</button>
+      </div>
+    </div>
+  `;
+
+  container.querySelector('#btn-bid-60')?.addEventListener('click', () => onBid(nextBid));
+  container.querySelector('#btn-bid-150')?.addEventListener('click', () => onBid(lot.currentBid + 150));
+}
+
+export function renderShadyDealerModal(
+  container: HTMLElement,
+  items: HardwareItem[],
+  player: PlayerState,
+  multipliers: Record<PartCategory, number>,
+  onBuy: (uid: string, price: number) => void
+): void {
+  const rows = items
+    .map((it) => {
+      const sp = getSpec(it.disguisedAsSpecId ?? it.specId);
+      const price = Math.max(40, Math.round(estimateItemMarketValue(it, multipliers, false) * 0.46));
+      return `
+        <tr>
+          <td><strong>${sp.name}</strong> <span class="tag bad">Gizli</span></td>
+          <td class="mono">${price} ₼</td>
+          <td><button class="btn-danger" data-shady="${it.uid}" data-price="${price}" ${player.cash < price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  container.innerHTML = `
+    <div class="box" style="border-color:var(--accent-danger);">
+      <div class="box-title">Gecə Bazarı (Reyd riski var)</div>
+      <table class="data-table">
+        <thead><tr><th>Model</th><th>Qiymət</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="3">Bitdi</td></tr>'}</tbody>
+      </table>
+    </div>
+  `;
+
+  container.querySelectorAll<HTMLButtonElement>('[data-shady]').forEach((b) => {
+    b.addEventListener('click', () => {
+      onBuy(b.dataset.shady ?? '', Number(b.dataset.price ?? 0));
+    });
+  });
+}
+
+export function renderRivalShopModal(
+  container: HTMLElement,
+  plot: ShopPlot,
+  listings: PublicListing[],
+  player: PlayerState,
+  onBuyListing: (listingId: string) => void
+): void {
+  const rows = listings
+    .map((l) => {
+      const sp = getSpec(l.item.disguisedAsSpecId ?? l.item.specId);
+      return `
+        <tr>
+          <td><strong>${sp.name}</strong> <span class="mono" style="font-size:11px;color:#9aa7b6;">${l.item.condition}%</span></td>
+          <td class="mono" style="color:var(--accent-green);">${l.price} ₼</td>
+          <td><button class="btn-success" data-buy="${l.id}" ${player.cash < l.price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  container.innerHTML = `
+    <div class="box">
+      <div class="box-title">${plot.branchName}</div>
+      <table class="data-table">
+        <thead><tr><th>Detal</th><th>Qiymət</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="3">Boşdur</td></tr>'}</tbody>
+      </table>
+    </div>
+  `;
+
+  container.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach((b) => {
+    b.addEventListener('click', () => onBuyListing(b.dataset.buy ?? ''));
+  });
+}
+
+export function renderNetworkModal(
+  container: HTMLElement,
+  supabase: SupabaseService,
+  status: NetworkStatus,
+  onConnect: (url: string, key: string) => Promise<void>
+): void {
+  const saved = supabase.getSavedConfig();
+  container.innerHTML = `
+    <div class="box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span class="tag ${status.connected ? 'ok' : 'warn'}">${status.label}</span>
+        <span class="mono" style="font-size:11px;">Oyunçu: ${status.onlinePlayers}</span>
+      </div>
+      ${status.error ? `<div style="color:#ff8a87;font-size:11px;margin-bottom:8px;">${status.error}</div>` : ''}
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <input id="inp-sb-url" type="text" value="${saved.url}" placeholder="Supabase Project URL" style="width:100%;padding:7px 8px;" />
+        <input id="inp-sb-key" type="text" value="${saved.anonKey}" placeholder="Supabase Anon Key" style="width:100%;padding:7px 8px;" />
+        <div style="display:flex;gap:6px;">
+          <button class="btn-primary" id="btn-sb-connect" style="flex:1;">Qoşul</button>
+          <button id="btn-sb-clear">Yerli Rejim</button>
+        </div>
+      </div>
+    </div>
+    <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <span style="font-size:12px;color:var(--text-secondary);">Yerli yaddaşı sil (Gün 1)</span>
+      <button class="btn-danger" id="btn-reset-local-save">Sıfırla</button>
+    </div>
+  `;
+
+  container.querySelector('#btn-sb-connect')?.addEventListener('click', () => {
+    const url = (container.querySelector('#inp-sb-url') as HTMLInputElement).value;
+    const key = (container.querySelector('#inp-sb-key') as HTMLInputElement).value;
+    void onConnect(url, key);
+  });
+  container.querySelector('#btn-sb-clear')?.addEventListener('click', () => {
+    void onConnect('', '');
+  });
+
+  let confirmArmed = false;
+  const resetBtn = container.querySelector('#btn-reset-local-save') as HTMLButtonElement | null;
+  resetBtn?.addEventListener('click', () => {
+    if (!confirmArmed) {
+      confirmArmed = true;
+      resetBtn.textContent = 'Əminsən?';
+      return;
+    }
+    localStorage.removeItem('silicon_street_save_v1');
+    localStorage.removeItem('silicon_street_guide_seen_v1');
+    window.location.reload();
+  });
+}

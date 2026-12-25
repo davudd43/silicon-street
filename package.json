@@ -1,0 +1,21 @@
+{
+  "name": "silicon-street",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Silikon Məhəlləsi — 2D quş baxışı online kompüter mağazası və məhəllə simulyatoru",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "tsx src/tests/verifySimulation.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

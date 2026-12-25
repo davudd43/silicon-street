@@ -1,0 +1,643 @@
+import { MapZone, ShopPlot } from '../types/models';
+
+export const TILE_SIZE = 32;
+export const MAP_COLS = 64;
+export const MAP_ROWS = 48;
+export const WORLD_WIDTH = MAP_COLS * TILE_SIZE;
+export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
+
+// Tile codes:
+// 0 = grass/park, 1 = asphalt road, 2 = sidewalk, 3 = building wall, 4 = shop floor
+// 5 = glass storefront, 6 = door, 7 = crosswalk, 8 = wholesale floor, 9 = plaza stone, 10 = alley concrete
+export type TileType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
+export interface WorldProp {
+  kind: 'TREE' | 'LAMP' | 'BENCH' | 'TRUCK' | 'CRATE' | 'SIGN' | 'TRASH' | 'SHADY_SPOT' | 'VAN';
+  tx: number;
+  ty: number;
+  label?: string;
+}
+
+export interface ShopFurniture {
+  kind: 'CASH_COUNTER' | 'TEST_BENCH' | 'PC_BUILDER' | 'STORAGE_CABINET' | 'DISPLAY_SHELF';
+  tx: number;
+  ty: number;
+  shelfIndex?: number;
+}
+
+export const MAP_ZONES: MapZone[] = [
+  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 52, y: 31, w: 9, h: 7, doorTileX: 52, doorTileY: 34 },
+  { id: 'CUSTOMS', title: 'Gömrük Meydanı', x: 46, y: 12, w: 14, h: 10 },
+  { id: 'BACK_ALLEY', title: 'Arxa Küçə (20:00+)', x: 2, y: 38, w: 14, h: 7 },
+];
+
+export const DISTRICT_LABELS_AZ: Record<ShopPlot['district'], string> = {
+  USTALAR_DONGESI: 'Ustalar Döngəsi',
+  MERKEZI_PROSPEKT: 'Mərkəzi Prospekt',
+  ARXA_KUCE: 'Arxa Küçə',
+  GOMRUK_MEYDANI: 'Gömrük Meydanı',
+};
+
+export function createInitialPlots(localPlayerId: string, localPlayerName: string): ShopPlot[] {
+  const mkLedger = () => ({
+    todayRevenue: 0,
+    todayExpense: 0,
+    totalRevenue: 0,
+    totalExpense: 0,
+    salesCount: 0,
+    repairsCount: 0,
+  });
+
+  return [
+    // Row 1 — Ustalar Döngəsi (North side of Main Avenue, starter district)
+    {
+      plotId: 1,
+      district: 'USTALAR_DONGESI',
+      title: 'Obyekt #1',
+      x: 4,
+      y: 4,
+      w: 8,
+      h: 6,
+      doorTileX: 7,
+      doorTileY: 9,
+      rentPerDay: 90,
+      purchaseDeposit: 0,
+      trafficMultiplier: 1.0,
+      maxShelves: 4,
+      ownerId: localPlayerId,
+      ownerName: localPlayerName,
+      branchName: 'Emalatxana #1',
+      specialty: 'UMUMI',
+      reputation: 50,
+      isPlayerOwned: true,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#36414f',
+      awningColor: '#d9822b',
+      floorTone: '#2a241d',
+    },
+    {
+      plotId: 2,
+      district: 'USTALAR_DONGESI',
+      title: 'Obyekt #2',
+      x: 14,
+      y: 4,
+      w: 8,
+      h: 6,
+      doorTileX: 17,
+      doorTileY: 9,
+      rentPerDay: 110,
+      purchaseDeposit: 850,
+      trafficMultiplier: 1.05,
+      maxShelves: 4,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'UMUMI',
+      reputation: 40,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#39434d',
+      awningColor: '#526578',
+      floorTone: '#24292e',
+    },
+    {
+      plotId: 3,
+      district: 'USTALAR_DONGESI',
+      title: 'Obyekt #3',
+      x: 24,
+      y: 4,
+      w: 8,
+      h: 6,
+      doorTileX: 27,
+      doorTileY: 9,
+      rentPerDay: 120,
+      purchaseDeposit: 950,
+      trafficMultiplier: 1.15,
+      maxShelves: 5,
+      ownerId: 'bot-qurban',
+      ownerName: 'Usta Qurban',
+      branchName: 'Qurban Təmir Evi',
+      specialty: 'TEMIR',
+      reputation: 64,
+      isPlayerOwned: false,
+      isRivalBot: true,
+      staff: { cashier: true, technician: true, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#38463e',
+      awningColor: '#2ea043',
+      floorTone: '#232b26',
+    },
+    {
+      plotId: 4,
+      district: 'USTALAR_DONGESI',
+      title: 'Obyekt #4',
+      x: 34,
+      y: 4,
+      w: 8,
+      h: 6,
+      doorTileX: 37,
+      doorTileY: 9,
+      rentPerDay: 130,
+      purchaseDeposit: 1100,
+      trafficMultiplier: 1.2,
+      maxShelves: 5,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'UMUMI',
+      reputation: 40,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#3b424c',
+      awningColor: '#526578',
+      floorTone: '#26292e',
+    },
+
+    // Row 2 — Mərkəzi Prospekt (South side of Main Avenue, high traffic premium)
+    {
+      plotId: 5,
+      district: 'MERKEZI_PROSPEKT',
+      title: 'Obyekt #5',
+      x: 4,
+      y: 17,
+      w: 8,
+      h: 6,
+      doorTileX: 7,
+      doorTileY: 17,
+      rentPerDay: 180,
+      purchaseDeposit: 1500,
+      trafficMultiplier: 1.45,
+      maxShelves: 6,
+      ownerId: 'bot-orxan',
+      ownerName: 'Orxan',
+      branchName: 'Alfa Texnika',
+      specialty: 'OYUN_SISTEM',
+      reputation: 72,
+      isPlayerOwned: false,
+      isRivalBot: true,
+      staff: { cashier: true, technician: false, manager: true },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#3c3e4a',
+      awningColor: '#2f6fad',
+      floorTone: '#22262e',
+    },
+    {
+      plotId: 6,
+      district: 'MERKEZI_PROSPEKT',
+      title: 'Obyekt #6',
+      x: 14,
+      y: 17,
+      w: 8,
+      h: 6,
+      doorTileX: 17,
+      doorTileY: 17,
+      rentPerDay: 210,
+      purchaseDeposit: 1800,
+      trafficMultiplier: 1.65,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'UMUMI',
+      reputation: 40,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#3d4550',
+      awningColor: '#526578',
+      floorTone: '#272a2f',
+    },
+    {
+      plotId: 7,
+      district: 'MERKEZI_PROSPEKT',
+      title: 'Obyekt #7',
+      x: 24,
+      y: 17,
+      w: 8,
+      h: 6,
+      doorTileX: 27,
+      doorTileY: 17,
+      rentPerDay: 240,
+      purchaseDeposit: 2100,
+      trafficMultiplier: 1.8,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'UMUMI',
+      reputation: 40,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#433f3b',
+      awningColor: '#526578',
+      floorTone: '#292520',
+    },
+    {
+      plotId: 8,
+      district: 'MERKEZI_PROSPEKT',
+      title: 'Obyekt #8',
+      x: 34,
+      y: 17,
+      w: 8,
+      h: 6,
+      doorTileX: 37,
+      doorTileY: 17,
+      rentPerDay: 220,
+      purchaseDeposit: 1950,
+      trafficMultiplier: 1.7,
+      maxShelves: 6,
+      ownerId: 'bot-elvin',
+      ownerName: 'Elvin',
+      branchName: 'Overclock Mərkəzi',
+      specialty: 'OYUN_SISTEM',
+      reputation: 78,
+      isPlayerOwned: false,
+      isRivalBot: true,
+      staff: { cashier: true, technician: true, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#473939',
+      awningColor: '#b54434',
+      floorTone: '#2b2323',
+    },
+
+    // Row 3 — Lower Street (South side, mixed wholesale & bargain shops)
+    {
+      plotId: 9,
+      district: 'ARXA_KUCE',
+      title: 'Obyekt #9',
+      x: 18,
+      y: 30,
+      w: 8,
+      h: 6,
+      doorTileX: 21,
+      doorTileY: 30,
+      rentPerDay: 75,
+      purchaseDeposit: 620,
+      trafficMultiplier: 0.9,
+      maxShelves: 4,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'IKINCI_EL',
+      reputation: 35,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#3a3a3d',
+      awningColor: '#526578',
+      floorTone: '#242426',
+    },
+    {
+      plotId: 10,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #10',
+      x: 28,
+      y: 30,
+      w: 8,
+      h: 6,
+      doorTileX: 31,
+      doorTileY: 30,
+      rentPerDay: 145,
+      purchaseDeposit: 1250,
+      trafficMultiplier: 1.3,
+      maxShelves: 5,
+      ownerId: 'bot-fuad',
+      ownerName: 'Fuad',
+      branchName: 'Topdançı Fuad',
+      specialty: 'TOPDAN',
+      reputation: 68,
+      isPlayerOwned: false,
+      isRivalBot: true,
+      staff: { cashier: true, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#3a423e',
+      awningColor: '#4c8f6e',
+      floorTone: '#222826',
+    },
+    {
+      plotId: 11,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #11',
+      x: 38,
+      y: 30,
+      w: 8,
+      h: 6,
+      doorTileX: 41,
+      doorTileY: 30,
+      rentPerDay: 160,
+      purchaseDeposit: 1380,
+      trafficMultiplier: 1.35,
+      maxShelves: 5,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'UMUMI',
+      reputation: 40,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#3e424c',
+      awningColor: '#526578',
+      floorTone: '#24272e',
+    },
+    {
+      plotId: 12,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #12',
+      x: 46,
+      y: 4,
+      w: 10,
+      h: 6,
+      doorTileX: 50,
+      doorTileY: 9,
+      rentPerDay: 300,
+      purchaseDeposit: 2700,
+      trafficMultiplier: 1.95,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'OYUN_SISTEM',
+      reputation: 45,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#363d49',
+      awningColor: '#526578',
+      floorTone: '#1e242d',
+    },
+  ];
+}
+
+export function getShopFurniture(plot: ShopPlot): ShopFurniture[] {
+  const doorAtBottom = plot.doorTileY === plot.y + plot.h - 1;
+  const backRowY = doorAtBottom ? plot.y + 1 : plot.y + plot.h - 2;
+  const midY = doorAtBottom ? plot.y + 3 : plot.y + 2;
+  const shelves: ShopFurniture[] = [];
+
+  const shelfCoords = doorAtBottom
+    ? [
+        { tx: plot.x + 2, ty: plot.y + 3 },
+        { tx: plot.x + 3, ty: plot.y + 3 },
+        { tx: plot.x + 5, ty: plot.y + 3 },
+        { tx: plot.x + 6, ty: plot.y + 3 },
+        { tx: plot.x + 5, ty: plot.y + 2 },
+        { tx: plot.x + 6, ty: plot.y + 2 },
+      ]
+    : [
+        { tx: plot.x + 2, ty: plot.y + 2 },
+        { tx: plot.x + 3, ty: plot.y + 2 },
+        { tx: plot.x + 5, ty: plot.y + 2 },
+        { tx: plot.x + 6, ty: plot.y + 2 },
+        { tx: plot.x + 5, ty: plot.y + 3 },
+        { tx: plot.x + 6, ty: plot.y + 3 },
+      ];
+
+  for (let i = 0; i < Math.min(plot.maxShelves, shelfCoords.length); i++) {
+    shelves.push({
+      kind: 'DISPLAY_SHELF',
+      tx: shelfCoords[i].tx,
+      ty: shelfCoords[i].ty,
+      shelfIndex: i,
+    });
+  }
+
+  return [
+    { kind: 'CASH_COUNTER', tx: plot.x + 1, ty: midY },
+    { kind: 'TEST_BENCH', tx: plot.x + 2, ty: backRowY },
+    { kind: 'PC_BUILDER', tx: plot.x + 4, ty: backRowY },
+    { kind: 'STORAGE_CABINET', tx: plot.x + 6, ty: backRowY },
+    ...shelves,
+  ];
+}
+
+export interface NeighborhoodMapData {
+  tiles: TileType[][];
+  solid: boolean[][];
+  props: WorldProp[];
+}
+
+export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
+  const tiles: TileType[][] = Array.from({ length: MAP_ROWS }, () =>
+    Array.from({ length: MAP_COLS }, () => 0 as TileType)
+  );
+  const solid: boolean[][] = Array.from({ length: MAP_ROWS }, () =>
+    Array.from({ length: MAP_COLS }, () => false)
+  );
+
+  const fillRect = (x: number, y: number, w: number, h: number, t: TileType) => {
+    for (let ry = y; ry < y + h; ry++) {
+      for (let rx = x; rx < x + w; rx++) {
+        if (ry >= 0 && ry < MAP_ROWS && rx >= 0 && rx < MAP_COLS) {
+          tiles[ry][rx] = t;
+        }
+      }
+    }
+  };
+
+  // Sidewalks covering main city blocks
+  fillRect(2, 2, 60, 38, 2);
+
+  // Main horizontal avenue (y 12..14)
+  fillRect(0, 12, MAP_COLS, 3, 1);
+  // South horizontal street (y 25..27)
+  fillRect(0, 25, MAP_COLS, 3, 1);
+  // Vertical connecting road (x 43..45)
+  fillRect(43, 0, 3, MAP_ROWS, 1);
+  // West vertical alley road (x 1..2)
+  fillRect(1, 0, 2, MAP_ROWS, 1);
+
+  // Crosswalks
+  for (let i = 12; i <= 14; i++) {
+    tiles[i][8] = 7;
+    tiles[i][18] = 7;
+    tiles[i][28] = 7;
+    tiles[i][38] = 7;
+    tiles[i][50] = 7;
+  }
+  for (let i = 25; i <= 27; i++) {
+    tiles[i][21] = 7;
+    tiles[i][31] = 7;
+    tiles[i][41] = 7;
+    tiles[i][50] = 7;
+  }
+
+  // Customs Square (stone plaza)
+  fillRect(46, 12, 14, 10, 9);
+
+  // Back Alley concrete zone
+  fillRect(3, 38, 13, 7, 10);
+
+  // Green park border south & east
+  fillRect(0, 40, MAP_COLS, 8, 0);
+  fillRect(3, 38, 13, 7, 10);
+
+  // Wholesale Depot building (x 52..60, y 31..37)
+  const ws = MAP_ZONES[0];
+  fillRect(ws.x, ws.y, ws.w, ws.h, 8);
+  for (let ry = ws.y; ry < ws.y + ws.h; ry++) {
+    for (let rx = ws.x; rx < ws.x + ws.w; rx++) {
+      const border = ry === ws.y || ry === ws.y + ws.h - 1 || rx === ws.x || rx === ws.x + ws.w - 1;
+      if (border) {
+        tiles[ry][rx] = 3;
+        solid[ry][rx] = true;
+      }
+    }
+  }
+  tiles[ws.doorTileY!][ws.doorTileX!] = 6;
+  solid[ws.doorTileY!][ws.doorTileX!] = false;
+  tiles[ws.doorTileY! + 1][ws.doorTileX!] = 5;
+  tiles[ws.doorTileY! - 1][ws.doorTileX!] = 5;
+
+  // Build all 12 shop plots
+  for (const plot of plots) {
+    fillRect(plot.x, plot.y, plot.w, plot.h, 4);
+    const doorAtBottom = plot.doorTileY === plot.y + plot.h - 1;
+    for (let ry = plot.y; ry < plot.y + plot.h; ry++) {
+      for (let rx = plot.x; rx < plot.x + plot.w; rx++) {
+        const isTop = ry === plot.y;
+        const isBottom = ry === plot.y + plot.h - 1;
+        const isLeft = rx === plot.x;
+        const isRight = rx === plot.x + plot.w - 1;
+        if (isTop || isBottom || isLeft || isRight) {
+          if (rx === plot.doorTileX && ry === plot.doorTileY) {
+            tiles[ry][rx] = 6;
+            solid[ry][rx] = false;
+          } else if (
+            (doorAtBottom && isBottom && rx > plot.x + 1 && rx < plot.x + plot.w - 1) ||
+            (!doorAtBottom && isTop && rx > plot.x + 1 && rx < plot.x + plot.w - 1)
+          ) {
+            tiles[ry][rx] = 5;
+            solid[ry][rx] = true;
+          } else {
+            tiles[ry][rx] = 3;
+            solid[ry][rx] = true;
+          }
+        }
+      }
+    }
+  }
+
+  // Props (trees, lamps, benches, trucks, shady spot)
+  const props: WorldProp[] = [
+    // Streetlamps along Main Avenue
+    { kind: 'LAMP', tx: 5, ty: 11 },
+    { kind: 'LAMP', tx: 15, ty: 11 },
+    { kind: 'LAMP', tx: 25, ty: 11 },
+    { kind: 'LAMP', tx: 35, ty: 11 },
+    { kind: 'LAMP', tx: 48, ty: 11 },
+    { kind: 'LAMP', tx: 11, ty: 15 },
+    { kind: 'LAMP', tx: 21, ty: 15 },
+    { kind: 'LAMP', tx: 31, ty: 15 },
+    { kind: 'LAMP', tx: 41, ty: 15 },
+    { kind: 'LAMP', tx: 22, ty: 28 },
+    { kind: 'LAMP', tx: 36, ty: 28 },
+    { kind: 'LAMP', tx: 50, ty: 29 },
+    { kind: 'LAMP', tx: 6, ty: 38 },
+
+    // Trees & Benches
+    { kind: 'TREE', tx: 12, ty: 2 },
+    { kind: 'TREE', tx: 22, ty: 2 },
+    { kind: 'TREE', tx: 32, ty: 2 },
+    { kind: 'TREE', tx: 42, ty: 2 },
+    { kind: 'TREE', tx: 58, ty: 4 },
+    { kind: 'TREE', tx: 58, ty: 8 },
+    { kind: 'TREE', tx: 8, ty: 30 },
+    { kind: 'TREE', tx: 11, ty: 34 },
+    { kind: 'TREE', tx: 19, ty: 42 },
+    { kind: 'TREE', tx: 28, ty: 42 },
+    { kind: 'TREE', tx: 37, ty: 42 },
+    { kind: 'TREE', tx: 49, ty: 42 },
+    { kind: 'BENCH', tx: 52, ty: 20 },
+    { kind: 'BENCH', tx: 55, ty: 20 },
+    { kind: 'BENCH', tx: 12, ty: 24 },
+    { kind: 'TRASH', tx: 14, ty: 39 },
+    { kind: 'VAN', tx: 50, ty: 36 },
+
+    // Customs Auction Truck & Crates
+    { kind: 'TRUCK', tx: 52, ty: 15, label: 'Gömrük Yükü' },
+    { kind: 'CRATE', tx: 50, ty: 16 },
+    { kind: 'CRATE', tx: 51, ty: 17 },
+    { kind: 'CRATE', tx: 57, ty: 16 },
+
+    // Back-alley shady vendor marker
+    { kind: 'SHADY_SPOT', tx: 8, ty: 40, label: 'Arxa Küçə Bazarı' },
+    { kind: 'CRATE', tx: 10, ty: 39 },
+    { kind: 'CRATE', tx: 5, ty: 41 },
+  ];
+
+  // Mark solid props
+  for (const p of props) {
+    if (p.kind === 'TREE' || p.kind === 'TRUCK' || p.kind === 'VAN' || p.kind === 'CRATE') {
+      if (p.ty >= 0 && p.ty < MAP_ROWS && p.tx >= 0 && p.tx < MAP_COLS) {
+        solid[p.ty][p.tx] = true;
+      }
+      if (p.kind === 'TRUCK') {
+        for (let dx = 0; dx < 4; dx++) {
+          for (let dy = 0; dy < 2; dy++) {
+            solid[p.ty + dy][p.tx + dx] = true;
+          }
+        }
+      }
+      if (p.kind === 'VAN') {
+        solid[p.ty][p.tx + 1] = true;
+      }
+    }
+  }
+
+  return { tiles, solid, props };
+}
+
+export function isPointInPlot(plot: ShopPlot, px: number, py: number): boolean {
+  const tx = px / TILE_SIZE;
+  const ty = py / TILE_SIZE;
+  return tx >= plot.x && tx <= plot.x + plot.w && ty >= plot.y && ty <= plot.y + plot.h;
+}
+
+export function getPlotAtPixel(plots: ShopPlot[], px: number, py: number): ShopPlot | null {
+  for (const p of plots) {
+    if (isPointInPlot(p, px, py)) return p;
+  }
+  return null;
+}
+
+export function getDoorEntryPixel(plot: ShopPlot): { x: number; y: number } {
+  const doorAtBottom = plot.doorTileY === plot.y + plot.h - 1;
+  return {
+    x: (plot.doorTileX + 0.5) * TILE_SIZE,
+    y: (plot.doorTileY + (doorAtBottom ? 1.15 : -0.45)) * TILE_SIZE,
+  };
+}
+
+export function getCounterWaitPixel(plot: ShopPlot): { x: number; y: number } {
+  const doorAtBottom = plot.doorTileY === plot.y + plot.h - 1;
+  const midY = doorAtBottom ? plot.y + 3 : plot.y + 2;
+  return {
+    x: (plot.x + 1.5) * TILE_SIZE,
+    y: (midY + (doorAtBottom ? 1.0 : 1.0)) * TILE_SIZE,
+  };
+}

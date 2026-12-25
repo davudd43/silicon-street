@@ -1,0 +1,897 @@
+import {
+  DISTRICT_LABELS_AZ,
+  MAP_COLS,
+  MAP_ROWS,
+  MAP_ZONES,
+  NeighborhoodMapData,
+  TILE_SIZE,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+  getShopFurniture,
+} from '../data/neighborhoodMap';
+import { getSpec } from '../data/hardwareCatalog';
+import {
+  AssembledPC,
+  AuctionLot,
+  CustomerNPC,
+  HardwareItem,
+  InteractTarget,
+  PlayerState,
+  PublicListing,
+  RemotePlayerState,
+  ShopPlot,
+} from '../types/models';
+import { ATLAS_SCALE, CHARACTER_PALETTES, SpriteAtlas } from './SpriteGenerator';
+
+export interface RenderContextState {
+  map: NeighborhoodMapData;
+  plots: ShopPlot[];
+  player: PlayerState;
+  customers: CustomerNPC[];
+  remotePlayers: RemotePlayerState[];
+  rivalListings: PublicListing[];
+  activeAuction: AuctionLot | null;
+  gameMinutes: number;
+  interactTarget: InteractTarget | null;
+  cameraX: number;
+  cameraY: number;
+  zoom: number;
+  timeSec: number;
+  shadyActive: boolean;
+  guideSpotlight?: { x: number; y: number; w: number; h: number } | null;
+}
+
+interface ScreenTag {
+  wx: number;
+  wy: number;
+  text: string;
+  accent: string;
+  bg?: string;
+  textColor?: string;
+  size?: 'sm' | 'md' | 'sign';
+  minWidth?: number;
+}
+
+export class WorldRenderer {
+  private atlas: SpriteAtlas;
+
+  constructor() {
+    this.atlas = new SpriteAtlas();
+  }
+
+  public render(
+    ctx: CanvasRenderingContext2D,
+    viewW: number,
+    viewH: number,
+    dpr: number,
+    state: RenderContextState
+  ): void {
+    const tags: ScreenTag[] = [];
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // High-quality interpolation for 4x HiDPI downsampled sprites & crisp subpixel geometry
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    ctx.fillStyle = '#0b0e12';
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // World Camera Transform
+    ctx.save();
+    ctx.translate(viewW / 2, viewH / 2);
+    ctx.scale(state.zoom, state.zoom);
+    ctx.translate(-state.cameraX, -state.cameraY);
+
+    const halfW = viewW / (2 * state.zoom) + TILE_SIZE * 2;
+    const halfH = viewH / (2 * state.zoom) + TILE_SIZE * 2;
+    const minCol = Math.max(0, Math.floor((state.cameraX - halfW) / TILE_SIZE));
+    const maxCol = Math.min(MAP_COLS - 1, Math.ceil((state.cameraX + halfW) / TILE_SIZE));
+    const minRow = Math.max(0, Math.floor((state.cameraY - halfH) / TILE_SIZE));
+    const maxRow = Math.min(MAP_ROWS - 1, Math.ceil((state.cameraY + halfH) / TILE_SIZE));
+
+    this.drawTiles(ctx, state, minCol, maxCol, minRow, maxRow);
+    this.drawRoadCurbsAndMarkings(ctx);
+    this.drawShopInteriors(ctx, state, tags);
+    this.drawWholesaleInterior(ctx, tags);
+    this.drawProps(ctx, state, tags);
+    this.drawEntities(ctx, state, tags);
+    this.drawShopRoofs(ctx, state, tags);
+    this.collectZoneSigns(state, tags);
+    this.drawInteractHighlight(ctx, state.interactTarget, state.timeSec);
+    this.drawGuideSpotlight(ctx, state.guideSpotlight, state.timeSec);
+    this.drawNightLighting(ctx, state);
+
+    ctx.restore(); // exit zoomed world transform -> back to crisp 1:1 CSS/DPR screen space!
+
+    // Render all world signs, nameplates, and price tags at native 1:1 Retina screen pixels (ZERO blur!)
+    this.renderScreenSpaceTags(ctx, viewW, viewH, state, tags);
+
+    ctx.restore();
+  }
+
+  private drawHiSprite(
+    ctx: CanvasRenderingContext2D,
+    spr: HTMLCanvasElement,
+    wx: number,
+    wy: number,
+    tilesW = 1,
+    tilesH = 1
+  ): void {
+    ctx.drawImage(
+      spr,
+      0,
+      0,
+      TILE_SIZE * ATLAS_SCALE * tilesW,
+      TILE_SIZE * ATLAS_SCALE * tilesH,
+      wx,
+      wy,
+      TILE_SIZE * tilesW,
+      TILE_SIZE * tilesH
+    );
+  }
+
+  private drawTiles(
+    ctx: CanvasRenderingContext2D,
+    state: RenderContextState,
+    minCol: number,
+    maxCol: number,
+    minRow: number,
+    maxRow: number
+  ): void {
+    for (let ry = minRow; ry <= maxRow; ry++) {
+      for (let rx = minCol; rx <= maxCol; rx++) {
+        const t = state.map.tiles[ry][rx];
+        const px = rx * TILE_SIZE;
+        const py = ry * TILE_SIZE;
+        switch (t) {
+          case 0:
+            this.drawHiSprite(ctx, this.atlas.tiles.grass, px, py);
+            break;
+          case 1:
+            this.drawHiSprite(ctx, this.atlas.tiles.asphalt, px, py);
+            break;
+          case 2:
+            this.drawHiSprite(ctx, this.atlas.tiles.sidewalk, px, py);
+            break;
+          case 3:
+            ctx.fillStyle = '#2b3440';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = '#3d4959';
+            ctx.fillRect(px, py, TILE_SIZE, 3);
+            ctx.fillStyle = '#181d24';
+            ctx.fillRect(px, py + TILE_SIZE - 4, TILE_SIZE, 4);
+            break;
+          case 4:
+            ctx.fillStyle = '#26211c';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            break;
+          case 5:
+            this.drawHiSprite(ctx, this.atlas.tiles.glass, px, py);
+            break;
+          case 6:
+            this.drawHiSprite(ctx, this.atlas.tiles.door, px, py);
+            break;
+          case 7:
+            this.drawHiSprite(ctx, this.atlas.tiles.crosswalk, px, py);
+            break;
+          case 8:
+            this.drawHiSprite(ctx, this.atlas.tiles.wholesale, px, py);
+            break;
+          case 9:
+            this.drawHiSprite(ctx, this.atlas.tiles.plaza, px, py);
+            break;
+          case 10:
+            this.drawHiSprite(ctx, this.atlas.tiles.alley, px, py);
+            break;
+        }
+      }
+    }
+  }
+
+  private drawRoadCurbsAndMarkings(ctx: CanvasRenderingContext2D): void {
+    // Stone curbs bordering asphalt avenues
+    ctx.fillStyle = '#737d8a';
+    ctx.fillRect(0, 12 * TILE_SIZE - 2, WORLD_WIDTH, 2.5);
+    ctx.fillRect(0, 15 * TILE_SIZE - 0.5, WORLD_WIDTH, 2.5);
+    ctx.fillRect(0, 25 * TILE_SIZE - 2, WORLD_WIDTH, 2.5);
+    ctx.fillRect(0, 28 * TILE_SIZE - 0.5, WORLD_WIDTH, 2.5);
+
+    // Center dashed lane dividers
+    ctx.fillStyle = '#cfa846';
+    for (let x = 18; x < WORLD_WIDTH; x += 48) {
+      ctx.fillRect(x, 13.5 * TILE_SIZE - 1.2, 24, 2.4);
+      ctx.fillRect(x, 26.5 * TILE_SIZE - 1.2, 24, 2.4);
+    }
+    for (let y = 16; y < WORLD_HEIGHT; y += 48) {
+      ctx.fillRect(44.5 * TILE_SIZE - 1.2, y, 2.4, 24);
+    }
+  }
+
+  private collectZoneSigns(state: RenderContextState, tags: ScreenTag[]): void {
+    // Placed cleanly away from streetlamp posts so nothing overlaps
+    tags.push({
+      wx: 20 * TILE_SIZE,
+      wy: 11.2 * TILE_SIZE,
+      text: DISTRICT_LABELS_AZ.USTALAR_DONGESI,
+      accent: '#6c8299',
+      size: 'md',
+    });
+    tags.push({
+      wx: 20 * TILE_SIZE,
+      wy: 15.85 * TILE_SIZE,
+      text: DISTRICT_LABELS_AZ.MERKEZI_PROSPEKT,
+      accent: '#d9822b',
+      size: 'md',
+    });
+    tags.push({
+      wx: 53 * TILE_SIZE,
+      wy: 12.8 * TILE_SIZE,
+      text: 'Gömrük · 14:00',
+      accent: '#d9822b',
+      size: 'md',
+    });
+    tags.push({
+      wx: 9.5 * TILE_SIZE,
+      wy: 38.8 * TILE_SIZE,
+      text: state.shadyActive ? 'Arxa Küçə · AÇIQ' : 'Arxa Küçə · 20:00',
+      accent: state.shadyActive ? '#da3633' : '#526578',
+      size: 'md',
+    });
+  }
+
+  private drawShopInteriors(
+    ctx: CanvasRenderingContext2D,
+    state: RenderContextState,
+    tags: ScreenTag[]
+  ): void {
+    for (const plot of state.plots) {
+      // Skip expensive interior details if roof is completely closed
+      const isVisibleInterior = plot.roofAlpha < 0.96;
+      const showInteriorTags = plot.roofAlpha < 0.45;
+      const px = plot.x * TILE_SIZE;
+      const py = plot.y * TILE_SIZE;
+      const pw = plot.w * TILE_SIZE;
+
+      if (isVisibleInterior) {
+        // Hardwood / architectural tile floor inside shop
+        for (let ry = plot.y + 1; ry < plot.y + plot.h - 1; ry++) {
+          for (let rx = plot.x + 1; rx < plot.x + plot.w - 1; rx++) {
+            const fx = rx * TILE_SIZE;
+            const fy = ry * TILE_SIZE;
+            ctx.fillStyle = (rx + ry) % 2 === 0 ? plot.floorTone : '#23272f';
+            ctx.fillRect(fx, fy, TILE_SIZE, TILE_SIZE);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+            ctx.lineWidth = 0.75;
+            ctx.strokeRect(fx + 0.4, fy + 0.4, TILE_SIZE - 0.8, TILE_SIZE - 0.8);
+          }
+        }
+
+        // Interior back wall header + copper accent trim
+        ctx.fillStyle = plot.wallColor;
+        ctx.fillRect(px, py, pw, TILE_SIZE);
+        ctx.fillStyle = plot.awningColor;
+        ctx.fillRect(px, py + TILE_SIZE - 3.5, pw, 3.5);
+
+        const furniture = getShopFurniture(plot);
+        for (const f of furniture) {
+          const fx = f.tx * TILE_SIZE;
+          const fy = f.ty * TILE_SIZE;
+          const spr = this.atlas.furniture[f.kind];
+          if (spr) {
+            this.drawHiSprite(ctx, spr, fx, fy);
+          }
+
+          if (f.kind === 'DISPLAY_SHELF' && f.shelfIndex !== undefined) {
+            this.drawShelfContents(ctx, state, plot, f.shelfIndex, fx, fy, showInteriorTags, tags);
+          } else if (showInteriorTags) {
+            if (f.kind === 'TEST_BENCH') {
+              tags.push({ wx: fx + 16, wy: fy - 3, text: 'TEST', accent: '#2ea043', size: 'sm' });
+            } else if (f.kind === 'PC_BUILDER') {
+              tags.push({ wx: fx + 16, wy: fy - 3, text: 'YIĞIM', accent: '#d9822b', size: 'sm' });
+            } else if (f.kind === 'CASH_COUNTER') {
+              const hasWaitingCust = state.customers.some(
+                (c) => c.targetPlotId === plot.plotId && c.state === 'WAITING_COUNTER'
+              );
+              if (!hasWaitingCust) {
+                tags.push({ wx: fx + 16, wy: fy - 3, text: 'KASSA', accent: '#cbd5e1', size: 'sm' });
+              }
+            }
+          }
+        }
+
+        // Hired staff inside shop
+        if (plot.isPlayerOwned || plot.isRivalBot) {
+          if (plot.staff.cashier) {
+            this.atlas.drawCharacter(
+              ctx,
+              (plot.x + 1.5) * TILE_SIZE,
+              (plot.doorTileY === plot.y + plot.h - 1 ? plot.y + 3.1 : plot.y + 2.1) * TILE_SIZE,
+              'down',
+              state.timeSec * 0.6,
+              CHARACTER_PALETTES[1],
+              0.92
+            );
+          }
+          if (plot.staff.technician) {
+            this.atlas.drawCharacter(
+              ctx,
+              (plot.x + 2.5) * TILE_SIZE,
+              (plot.doorTileY === plot.y + plot.h - 1 ? plot.y + 2.1 : plot.y + plot.h - 2.1) * TILE_SIZE,
+              'up',
+              state.timeSec * 1.1,
+              CHARACTER_PALETTES[2],
+              0.92
+            );
+          }
+        }
+      }
+    }
+  }
+
+  private drawShelfContents(
+    ctx: CanvasRenderingContext2D,
+    state: RenderContextState,
+    plot: ShopPlot,
+    shelfIdx: number,
+    fx: number,
+    fy: number,
+    showTags: boolean,
+    tags: ScreenTag[]
+  ): void {
+    let item: HardwareItem | undefined;
+    let pc: AssembledPC | undefined;
+    let price = 0;
+
+    if (plot.isPlayerOwned) {
+      item = state.player.inventory.find(
+        (i) => i.branchPlotId === plot.plotId && i.shelfSlotIndex === shelfIdx && i.shelfPrice
+      );
+      if (item) {
+        price = item.shelfPrice ?? 0;
+      } else {
+        pc = state.player.assembledPCs.find(
+          (p) => p.branchPlotId === plot.plotId && p.shelfSlotIndex === shelfIdx && p.shelfPrice
+        );
+        if (pc) price = pc.shelfPrice ?? 0;
+      }
+    } else {
+      const listing = state.rivalListings.find(
+        (l) => l.plotId === plot.plotId && l.item.shelfSlotIndex === shelfIdx
+      );
+      if (listing) {
+        item = listing.item;
+        price = listing.price;
+      }
+    }
+
+    if (item) {
+      const spec = getSpec(item.disguisedAsSpecId ?? item.specId);
+      const color =
+        spec.category === 'GPU'
+          ? '#d9822b'
+          : spec.category === 'CPU'
+            ? '#3b82f6'
+            : spec.category === 'MOTHERBOARD'
+              ? '#2ea043'
+              : '#cbd5e1';
+      // Crisp GPU / hardware module sprite on pedestal
+      ctx.fillStyle = '#141920';
+      ctx.fillRect(fx + 6.5, fy + 9.5, 19, 11);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(fx + 6.5, fy + 9.5, 19, 11);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(fx + 12, fy + 15, 3, 0, Math.PI * 2);
+      ctx.arc(fx + 20, fy + 15, 3, 0, Math.PI * 2);
+      ctx.fill();
+      if (item.undocumented) {
+        ctx.fillStyle = '#da3633';
+        ctx.fillRect(fx + 22, fy + 6, 4, 4);
+      }
+      if (showTags) {
+        tags.push({ wx: fx + 16, wy: fy - 2, text: `${price} ₼`, accent: '#2ea043', size: 'sm' });
+      }
+    } else if (pc) {
+      ctx.fillStyle = '#11161d';
+      ctx.fillRect(fx + 8.5, fy + 5, 15, 19);
+      ctx.strokeStyle = '#6c8299';
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(fx + 8.5, fy + 5, 15, 19);
+      ctx.fillStyle = '#2ea043';
+      ctx.fillRect(fx + 11, fy + 7.5, 10, 2);
+      ctx.fillStyle = '#d9822b';
+      ctx.fillRect(fx + 11, fy + 11.5, 8.5, 8.5);
+      if (showTags) {
+        tags.push({ wx: fx + 16, wy: fy - 2, text: `${price} ₼`, accent: '#d9822b', size: 'sm' });
+      }
+    }
+  }
+
+  private drawWholesaleInterior(ctx: CanvasRenderingContext2D, tags: ScreenTag[]): void {
+    const ws = MAP_ZONES[0];
+    for (let rx = ws.x + 2; rx < ws.x + ws.w - 1; rx += 2) {
+      this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, rx * TILE_SIZE, (ws.y + 1) * TILE_SIZE);
+      this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, rx * TILE_SIZE, (ws.y + 5) * TILE_SIZE);
+    }
+    this.drawHiSprite(ctx, this.atlas.furniture.CASH_COUNTER, (ws.x + 4) * TILE_SIZE, (ws.y + 3) * TILE_SIZE);
+    tags.push({
+      wx: (ws.x + 4.5) * TILE_SIZE,
+      wy: (ws.y + 2.85) * TILE_SIZE,
+      text: 'TOPDAN MASA',
+      accent: '#d9822b',
+      size: 'sm',
+    });
+    tags.push({
+      wx: (ws.x + ws.w / 2) * TILE_SIZE,
+      wy: ws.y * TILE_SIZE - 8,
+      text: 'TOPDAN ANBAR',
+      accent: '#4b8bbe',
+      size: 'sign',
+    });
+  }
+
+  private drawProps(ctx: CanvasRenderingContext2D, state: RenderContextState, tags: ScreenTag[]): void {
+    for (const p of state.map.props) {
+      const px = p.tx * TILE_SIZE;
+      const py = p.ty * TILE_SIZE;
+      if (p.kind === 'SHADY_SPOT') {
+        if (state.shadyActive) {
+          this.atlas.drawCharacter(
+            ctx,
+            px + 16,
+            py + 20,
+            'down',
+            state.timeSec * 0.5,
+            CHARACTER_PALETTES[6],
+            1
+          );
+          tags.push({
+            wx: px + 16,
+            wy: py - 18,
+            text: 'GİZLİ SATICI',
+            accent: '#da3633',
+            size: 'sm',
+          });
+        }
+        continue;
+      }
+      const spr = this.atlas.props[p.kind];
+      if (spr) {
+        if (p.kind === 'TRUCK') {
+          this.drawHiSprite(ctx, spr, px, py, 4, 2);
+        } else if (p.kind === 'VAN') {
+          this.drawHiSprite(ctx, spr, px, py, 2, 1);
+        } else {
+          this.drawHiSprite(ctx, spr, px, py, 1, 1);
+        }
+      }
+      if (p.kind === 'TRUCK' && state.activeAuction && state.activeAuction.status === 'LIVE') {
+        const pulse = Math.sin(state.timeSec * 5) > 0;
+        tags.push({
+          wx: px + 64,
+          wy: py - 8,
+          text: `CANLI HƏRRAC · ${state.activeAuction.currentBid} ₼`,
+          accent: pulse ? '#d9822b' : '#2ea043',
+          size: 'sign',
+        });
+      }
+    }
+  }
+
+  private drawEntities(
+    ctx: CanvasRenderingContext2D,
+    state: RenderContextState,
+    tags: ScreenTag[]
+  ): void {
+    type DrawItem = { y: number; draw: () => void };
+    const list: DrawItem[] = [];
+
+    for (const c of state.customers) {
+      const cPlot = state.plots.find((p) => p.plotId === c.targetPlotId);
+      const hiddenUnderRoof =
+        cPlot &&
+        cPlot.roofAlpha > 0.7 &&
+        c.x >= cPlot.x * TILE_SIZE &&
+        c.x <= (cPlot.x + cPlot.w) * TILE_SIZE &&
+        c.y >= cPlot.y * TILE_SIZE &&
+        c.y <= (cPlot.y + cPlot.h - 0.5) * TILE_SIZE;
+      if (hiddenUnderRoof) continue;
+
+      list.push({
+        y: c.y,
+        draw: () => {
+          const pal = CHARACTER_PALETTES[(c.paletteIndex % (CHARACTER_PALETTES.length - 1)) + 1];
+          this.atlas.drawCharacter(ctx, c.x, c.y, c.dir, c.walkFrame, pal, 0.98);
+          if (c.state === 'WAITING_COUNTER') {
+            const color =
+              c.intent === 'ANGRY_RETURN'
+                ? '#da3633'
+                : c.intent === 'SELL_PART'
+                  ? '#d9822b'
+                  : c.intent === 'ORDER_PC' || c.intent === 'REPAIR_JOB'
+                    ? '#2ea043'
+                    : '#4b8bbe';
+            const tag =
+              c.intent === 'ANGRY_RETURN'
+                ? 'QƏZƏBLİ!'
+                : c.intent === 'SELL_PART'
+                  ? 'SATIR'
+                  : c.intent === 'ORDER_PC'
+                    ? 'PC SİF.'
+                    : c.intent === 'REPAIR_JOB'
+                      ? 'TƏMİR'
+                      : 'ALIR';
+            tags.push({ wx: c.x, wy: c.y - 40, text: tag, accent: color, size: 'sm' });
+          }
+        },
+      });
+    }
+
+    for (const rp of state.remotePlayers) {
+      list.push({
+        y: rp.y,
+        draw: () => {
+          const pal = {
+            skin: '#e0b490',
+            hair: '#1c2026',
+            jacket: rp.accentColor,
+            shirt: '#e2e8f0',
+            pants: '#1c2128',
+            shoes: '#0f1216',
+          };
+          this.atlas.drawCharacter(ctx, rp.x, rp.y, rp.dir, rp.walkFrame, pal, 1);
+          tags.push({
+            wx: rp.x,
+            wy: rp.y - 38,
+            text: `${rp.isBot ? '' : 'ONL · '}${rp.name}`,
+            accent: rp.isBot ? '#6c8299' : '#2ea043',
+            size: 'sm',
+          });
+        },
+      });
+    }
+
+    list.push({
+      y: state.player.y,
+      draw: () => {
+        this.atlas.drawCharacter(
+          ctx,
+          state.player.x,
+          state.player.y,
+          state.player.dir,
+          state.player.walkFrame,
+          CHARACTER_PALETTES[0],
+          1.05
+        );
+        tags.push({
+          wx: state.player.x,
+          wy: state.player.y - 41,
+          text: state.player.name,
+          accent: '#d9822b',
+          textColor: '#ffd48a',
+          size: 'sm',
+        });
+      },
+    });
+
+    list.sort((a, b) => a.y - b.y);
+    for (const item of list) item.draw();
+  }
+
+  private drawShopRoofs(
+    ctx: CanvasRenderingContext2D,
+    state: RenderContextState,
+    tags: ScreenTag[]
+  ): void {
+    for (const plot of state.plots) {
+      const px = plot.x * TILE_SIZE;
+      const py = plot.y * TILE_SIZE;
+      const pw = plot.w * TILE_SIZE;
+      const ph = plot.h * TILE_SIZE;
+      const doorAtBottom = plot.doorTileY === plot.y + plot.h - 1;
+      const roofY = doorAtBottom ? py : py + TILE_SIZE;
+      const roofH = ph - TILE_SIZE;
+
+      // Exterior building drop shadow onto sidewalk
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+      ctx.fillRect(px + pw, py + 6, 7, ph - 2);
+      ctx.fillRect(px + 6, py + ph, pw + 1, 5);
+
+      // Solid opaque architectural roof when player is outside (ZERO ghost bleed-through!)
+      if (plot.roofAlpha > 0.03) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, plot.roofAlpha);
+
+        // Parapet outer frame
+        ctx.fillStyle = '#1e252e';
+        ctx.fillRect(px, roofY, pw, roofH);
+        ctx.fillStyle = plot.wallColor;
+        ctx.fillRect(px + 2, roofY + 2, pw - 4, roofH - 4);
+
+        // Inner recessed roof membrane
+        ctx.fillStyle = '#262f3b';
+        ctx.fillRect(px + 7, roofY + 7, pw - 14, roofH - 14);
+
+        // Crisp standing-seam architectural lines
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+        for (let sx = px + 20; sx < px + pw - 10; sx += 18) {
+          ctx.fillRect(sx, roofY + 8, 1.2, roofH - 16);
+        }
+
+        // Skylight glass panel
+        ctx.fillStyle = '#334d63';
+        ctx.fillRect(px + 18, roofY + 18, 44, 24);
+        ctx.strokeStyle = '#607d96';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px + 18, roofY + 18, 44, 24);
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.beginPath();
+        ctx.moveTo(px + 20, roofY + 20);
+        ctx.lineTo(px + 34, roofY + 20);
+        ctx.lineTo(px + 22, roofY + 40);
+        ctx.closePath();
+        ctx.fill();
+
+        // Detailed HVAC unit with animated fan
+        const hx = px + pw - 48;
+        const hy = roofY + 16;
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(hx, hy, 30, 22);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(hx, hy, 30, 22);
+        ctx.fillStyle = '#151b24';
+        ctx.beginPath();
+        ctx.arc(hx + 11, hy + 11, 7, 0, Math.PI * 2);
+        ctx.fill();
+        // Fan blades
+        ctx.save();
+        ctx.translate(hx + 11, hy + 11);
+        ctx.rotate(state.timeSec * 4 + plot.plotId);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(-5.5, -1, 11, 2);
+        ctx.fillRect(-1, -5.5, 2, 11);
+        ctx.restore();
+        // Vent louvers
+        ctx.fillStyle = '#293442';
+        ctx.fillRect(hx + 21, hy + 4, 6, 14);
+
+        // Striped Storefront Awning overhanging entrance
+        const awnY = doorAtBottom ? roofY + roofH - 7 : roofY;
+        ctx.fillStyle = plot.awningColor;
+        ctx.fillRect(px + 1, awnY, pw - 2, 7);
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        for (let ax = px + 6; ax < px + pw - 8; ax += 12) {
+          ctx.fillRect(ax, awnY, 6, 7);
+        }
+
+        ctx.strokeStyle = '#526275';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(px + 0.6, roofY + 0.6, pw - 1.2, roofH - 1.2);
+        ctx.restore();
+      }
+
+      // Crisp Signboard queued in native screen space
+      const signY = doorAtBottom ? py + ph + 7 : py - 9;
+      const label = plot.ownerId
+        ? plot.branchName.replace(/^Mərkəz\s+/i, '')
+        : `İcarə · ${plot.rentPerDay} ₼`;
+
+      tags.push({
+        wx: px + pw / 2,
+        wy: signY,
+        text: label,
+        accent: plot.isPlayerOwned ? '#d9822b' : plot.ownerId ? '#2ea043' : '#64748b',
+        textColor: plot.isPlayerOwned ? '#ffd48a' : '#e6edf3',
+        size: 'sign',
+      });
+    }
+  }
+
+  private drawInteractHighlight(
+    ctx: CanvasRenderingContext2D,
+    target: InteractTarget | null,
+    timeSec: number
+  ): void {
+    if (!target) return;
+    const pulse = 0.65 + Math.sin(timeSec * 6) * 0.3;
+    ctx.save();
+    ctx.strokeStyle = `rgba(217, 130, 43, ${pulse})`;
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(target.x - 17, target.y - 17, 34, 34);
+    ctx.restore();
+  }
+
+  private drawGuideSpotlight(
+    ctx: CanvasRenderingContext2D,
+    spot: { x: number; y: number; w: number; h: number } | null | undefined,
+    timeSec: number
+  ): void {
+    if (!spot) return;
+    const pad = 4 + Math.sin(timeSec * 5) * 2.5;
+    const left = spot.x - spot.w / 2 - pad;
+    const top = spot.y - spot.h / 2 - pad;
+    const w = spot.w + pad * 2;
+    const h = spot.h + pad * 2;
+    const corner = Math.min(14, Math.min(w, h) * 0.28);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(217, 130, 43, 0.08)';
+    ctx.fillRect(left, top, w, h);
+
+    ctx.strokeStyle = 'rgba(217, 130, 43, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(left, top, w, h);
+    ctx.setLineDash([]);
+
+    // Crisp corner brackets
+    ctx.strokeStyle = '#ffd48a';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(left, top + corner);
+    ctx.lineTo(left, top);
+    ctx.lineTo(left + corner, top);
+    // Top-right
+    ctx.moveTo(left + w - corner, top);
+    ctx.lineTo(left + w, top);
+    ctx.lineTo(left + w, top + corner);
+    // Bottom-right
+    ctx.moveTo(left + w, top + h - corner);
+    ctx.lineTo(left + w, top + h);
+    ctx.lineTo(left + w - corner, top + h);
+    // Bottom-left
+    ctx.moveTo(left + corner, top + h);
+    ctx.lineTo(left, top + h);
+    ctx.lineTo(left, top + h - corner);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawNightLighting(ctx: CanvasRenderingContext2D, state: RenderContextState): void {
+    let darkness = 0;
+    if (state.gameMinutes > 1080) {
+      darkness = Math.min(0.54, ((state.gameMinutes - 1080) / 180) * 0.54);
+    } else if (state.gameMinutes < 540) {
+      darkness = ((540 - state.gameMinutes) / 60) * 0.18;
+    }
+    if (darkness <= 0.02) return;
+
+    ctx.save();
+    ctx.fillStyle = `rgba(6, 10, 18, ${darkness})`;
+    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of state.map.props) {
+      if (p.kind === 'LAMP') {
+        const lx = p.tx * TILE_SIZE + 16;
+        const ly = p.ty * TILE_SIZE + 16;
+        const grad = ctx.createRadialGradient(lx, ly, 4, lx, ly, 88);
+        grad.addColorStop(0, `rgba(242, 186, 92, ${darkness * 0.56})`);
+        grad.addColorStop(1, 'rgba(242, 186, 92, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 88, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    for (const plot of state.plots) {
+      if (!plot.ownerId) continue;
+      const cx = (plot.x + plot.w / 2) * TILE_SIZE;
+      const cy = (plot.y + plot.h / 2) * TILE_SIZE;
+      const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, plot.w * 24);
+      grad.addColorStop(0, `rgba(230, 195, 130, ${darkness * 0.34})`);
+      grad.addColorStop(1, 'rgba(230, 195, 130, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, plot.w * 24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Native 1:1 Screen-Space Typography: razor-sharp at ANY zoom or Windows DPI scale!
+  private renderScreenSpaceTags(
+    ctx: CanvasRenderingContext2D,
+    viewW: number,
+    viewH: number,
+    state: RenderContextState,
+    tags: ScreenTag[]
+  ): void {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (const t of tags) {
+      const sx = Math.round((t.wx - state.cameraX) * state.zoom + viewW / 2);
+      const sy = Math.round((t.wy - state.cameraY) * state.zoom + viewH / 2);
+      if (sx < -140 || sx > viewW + 140 || sy < -40 || sy > viewH + 40) continue;
+
+      const isSign = t.size === 'sign';
+      const isMd = t.size === 'md';
+      ctx.font = isSign
+        ? "700 12px 'Segoe UI', system-ui, sans-serif"
+        : isMd
+          ? "600 11.5px 'Segoe UI', system-ui, sans-serif"
+          : "700 11px 'Consolas', 'Segoe UI', monospace";
+
+      const padX = isSign ? 11 : 8;
+      const h = isSign ? 22 : isMd ? 20 : 17;
+      const w = Math.max(t.minWidth ?? 0, Math.ceil(ctx.measureText(t.text).width + padX * 2));
+      const left = Math.round(sx - w / 2);
+      const top = Math.round(sy - h / 2);
+
+      // Sharp dark plate
+      ctx.fillStyle = t.bg ?? 'rgba(11, 15, 20, 0.94)';
+      ctx.fillRect(left, top, w, h);
+
+      // Crisp 1px border + left accent bar
+      ctx.strokeStyle = isSign ? t.accent : '#2c3847';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(left + 0.5, top + 0.5, w - 1, h - 1);
+      ctx.fillStyle = t.accent;
+      ctx.fillRect(left, top, 3, h);
+
+      // Crisp native text
+      ctx.fillStyle = t.textColor ?? '#e6edf3';
+      ctx.fillText(t.text, sx + 1, top + h / 2 + 0.5);
+    }
+
+    ctx.restore();
+  }
+
+  public renderMinimap(
+    ctx: CanvasRenderingContext2D,
+    cssW: number,
+    cssH: number,
+    dpr: number,
+    state: RenderContextState
+  ): void {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#0e1318';
+    ctx.fillRect(0, 0, cssW, cssH);
+    const sx = cssW / WORLD_WIDTH;
+    const sy = cssH / WORLD_HEIGHT;
+
+    ctx.fillStyle = '#252b34';
+    ctx.fillRect(0, 12 * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
+    ctx.fillRect(0, 25 * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
+    ctx.fillRect(43 * TILE_SIZE * sx, 0, 3 * TILE_SIZE * sx, cssH);
+
+    for (const plot of state.plots) {
+      ctx.fillStyle = plot.isPlayerOwned ? '#d9822b' : plot.ownerId ? '#2ea043' : '#475569';
+      ctx.fillRect(
+        plot.x * TILE_SIZE * sx,
+        plot.y * TILE_SIZE * sy,
+        plot.w * TILE_SIZE * sx,
+        plot.h * TILE_SIZE * sy
+      );
+    }
+
+    const ws = MAP_ZONES[0];
+    ctx.fillStyle = '#4b8bbe';
+    ctx.fillRect(ws.x * TILE_SIZE * sx, ws.y * TILE_SIZE * sy, ws.w * TILE_SIZE * sx, ws.h * TILE_SIZE * sy);
+    const cm = MAP_ZONES[1];
+    ctx.strokeStyle = '#d9822b';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cm.x * TILE_SIZE * sx, cm.y * TILE_SIZE * sy, cm.w * TILE_SIZE * sx, cm.h * TILE_SIZE * sy);
+
+    if (state.shadyActive) {
+      ctx.fillStyle = '#da3633';
+      ctx.fillRect(8 * TILE_SIZE * sx - 2, 40 * TILE_SIZE * sy - 2, 5, 5);
+    }
+
+    for (const rp of state.remotePlayers) {
+      ctx.fillStyle = rp.isBot ? '#94a3b8' : '#2ea043';
+      ctx.fillRect(rp.x * sx - 1.5, rp.y * sy - 1.5, 3, 3);
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(state.player.x * sx - 2.5, state.player.y * sy - 2.5, 5, 5);
+    ctx.restore();
+  }
+}
