@@ -121,6 +121,8 @@ export class GameEngine {
   private viewH = 720;
   private dpr = 1;
   private keys = new Set<string>();
+  private joyX = 0;
+  private joyY = 0;
   private moveTarget: { x: number; y: number } | null = null;
   private interactTarget: InteractTarget | null = null;
 
@@ -414,7 +416,63 @@ export class GameEngine {
     }
   }
 
+  private bindJoystick(): void {
+    const base = document.getElementById('joystick');
+    const knob = document.getElementById('joystick-knob');
+    if (!base || !knob) return;
+    const radius = 46;
+    let activeId: number | null = null;
+
+    const update = (e: PointerEvent) => {
+      const r = base.getBoundingClientRect();
+      let dx = e.clientX - (r.left + r.width / 2);
+      let dy = e.clientY - (r.top + r.height / 2);
+      const len = Math.hypot(dx, dy);
+      if (len > radius) {
+        dx = (dx / len) * radius;
+        dy = (dy / len) * radius;
+      }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      this.joyX = dx / radius;
+      this.joyY = dy / radius;
+    };
+    const reset = () => {
+      activeId = null;
+      this.joyX = 0;
+      this.joyY = 0;
+      knob.style.transform = 'translate(0px, 0px)';
+    };
+
+    base.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      soundEngine.unlock();
+      activeId = e.pointerId;
+      base.setPointerCapture(e.pointerId);
+      this.moveTarget = null;
+      update(e);
+    });
+    base.addEventListener('pointermove', (e) => {
+      if (e.pointerId === activeId) update(e);
+    });
+    base.addEventListener('pointerup', (e) => {
+      if (e.pointerId === activeId) reset();
+    });
+    base.addEventListener('pointercancel', reset);
+  }
+
   private bindEvents(): void {
+    this.bindJoystick();
+    // Safari: block pinch / double-tap page zoom and rubber-band scrolling
+    for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) {
+      document.addEventListener(ev, (e) => e.preventDefault());
+    }
+    document.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!(e.target as HTMLElement)?.closest?.('#modal-body, #chat-log')) e.preventDefault();
+      },
+      { passive: false }
+    );
     window.addEventListener('resize', () => this.handleResize());
 
     window.addEventListener('keydown', (e) => {
@@ -781,6 +839,10 @@ export class GameEngine {
       const len = Math.hypot(dx, dy);
       dx /= len;
       dy /= len;
+    } else if (Math.hypot(this.joyX, this.joyY) > 0.18) {
+      this.moveTarget = null;
+      dx = this.joyX;
+      dy = this.joyY;
     } else if (this.moveTarget) {
       const tx = this.moveTarget.x - this.player.x;
       const ty = this.moveTarget.y - this.player.y;
@@ -1016,6 +1078,8 @@ export class GameEngine {
   private openModal(kind: ModalKind): void {
     this.activeModal = kind;
     this.keys.clear();
+    this.joyX = 0;
+    this.joyY = 0;
     this.moveTarget = null;
     document.getElementById('modal-backdrop')?.classList.add('open');
     this.renderActiveModal();
