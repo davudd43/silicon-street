@@ -1,4 +1,4 @@
-import { CATEGORY_LABELS_AZ, HARDWARE_CATALOG, getSpec } from '../data/hardwareCatalog';
+import { HARDWARE_CATALOG, getSpec } from '../data/hardwareCatalog';
 import { DISTRICT_LABELS_AZ } from '../data/neighborhoodMap';
 import {
   AuctionLot,
@@ -280,6 +280,18 @@ export function renderErpModal(
   });
 }
 
+let activeWholesaleCat: PartCategory | 'ALL' = 'ALL';
+
+const WS_SHORT_CAT: Record<PartCategory, string> = {
+  CPU: 'CPU',
+  GPU: 'GPU',
+  MOTHERBOARD: 'Ana plata',
+  RAM: 'RAM',
+  STORAGE: 'Disk',
+  PSU: 'PSU',
+  CASE_COOLER: 'Korpus',
+};
+
 export function renderWholesaleModal(
   container: HTMLElement,
   multipliers: Record<PartCategory, number>,
@@ -287,7 +299,23 @@ export function renderWholesaleModal(
   onBuyPart: (specId: string, price: number) => void,
   onBuySupply: (kind: 'thermalPaste' | 'capacitors' | 'mosfets', cost: number) => void
 ): void {
-  const rows = HARDWARE_CATALOG.map((sp) => {
+  const cats: Array<[PartCategory | 'ALL', string]> = [
+    ['ALL', 'Hamısı'],
+    ['CPU', 'CPU'],
+    ['GPU', 'GPU'],
+    ['MOTHERBOARD', 'Ana plata'],
+    ['RAM', 'RAM'],
+    ['STORAGE', 'Disk'],
+    ['PSU', 'PSU (Blok)'],
+    ['CASE_COOLER', 'Korpus'],
+  ];
+
+  const filtered =
+    activeWholesaleCat === 'ALL'
+      ? HARDWARE_CATALOG
+      : HARDWARE_CATALOG.filter((sp) => sp.category === activeWholesaleCat);
+
+  const rows = filtered.map((sp) => {
     const price = Math.round(sp.basePrice * (multipliers[sp.category] ?? 1) * 0.92);
     const meta =
       sp.socket ??
@@ -296,12 +324,19 @@ export function renderWholesaleModal(
     return `
       <tr>
         <td><strong>${sp.name}</strong> <span style="font-size:11px;color:#9aa7b6;">${meta}</span></td>
-        <td class="mono">${CATEGORY_LABELS_AZ[sp.category].split(' ')[0]}</td>
+        <td class="mono">${WS_SHORT_CAT[sp.category]}</td>
         <td class="mono">${price} ₼</td>
         <td><button class="btn-primary" data-ws="${sp.id}" data-price="${price}" ${player.cash < price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
       </tr>
     `;
   }).join('');
+
+  const catTabs = cats
+    .map(
+      ([id, label]) =>
+        `<button class="${activeWholesaleCat === id ? 'btn-primary' : ''}" data-wscat="${id}" style="padding:4px 8px;font-size:11.5px;">${label}</button>`
+    )
+    .join('');
 
   container.innerHTML = `
     <div class="box">
@@ -314,6 +349,9 @@ export function renderWholesaleModal(
     </div>
     <div class="box">
       <div class="box-title">Zavod Detalları</div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+        ${catTabs}
+      </div>
       <table class="data-table">
         <thead><tr><th>Model</th><th>Növ</th><th>Qiymət</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
@@ -321,6 +359,12 @@ export function renderWholesaleModal(
     </div>
   `;
 
+  container.querySelectorAll<HTMLButtonElement>('[data-wscat]').forEach((b) => {
+    b.addEventListener('click', () => {
+      activeWholesaleCat = (b.dataset.wscat as PartCategory | 'ALL') ?? 'ALL';
+      renderWholesaleModal(container, multipliers, player, onBuyPart, onBuySupply);
+    });
+  });
   container.querySelectorAll<HTMLButtonElement>('[data-ws]').forEach((b) => {
     b.addEventListener('click', () => {
       onBuyPart(b.dataset.ws ?? '', Number(b.dataset.price ?? 0));

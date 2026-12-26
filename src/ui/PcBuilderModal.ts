@@ -72,7 +72,7 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
               <span class="mono">RAM ≥ ${orderCustomer.pcRequirement.minRamGb}GB</span>
               <strong class="mono" style="color:var(--accent-green);">${orderCustomer.pcRequirement.budget} ₼</strong>
             </div>
-            <button class="btn-danger" id="btn-reject-order" style="padding:4px 10px;font-size:11.5px;">Sifarişi Rədd Et</button>
+            <button class="btn-danger" data-reject-order style="padding:4px 10px;font-size:11.5px;">Sifarişi Rədd Et</button>
           </div>`
         : ''
     }
@@ -124,6 +124,11 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
           <button class="btn-primary" id="btn-build-save" ${!report.compatible ? 'disabled' : ''}>
             ${orderCustomer ? 'Yığ və Təhvil Ver' : 'Yığ'}
           </button>
+          ${
+            orderCustomer
+              ? `<button class="btn-danger" data-reject-order>Sifarişi Rədd Et</button>`
+              : ''
+          }
           <button id="btn-nav-ws-pc" style="font-size:11.5px;border-color:var(--accent-info);color:#93c5fd;">
             Çatışmayan detal al → Topdan Anbara yol göstər
           </button>
@@ -146,10 +151,12 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
     ctx.onNavigateWholesale?.();
   });
 
-  container.querySelector('#btn-reject-order')?.addEventListener('click', () => {
-    if (orderCustomer) {
-      ctx.onRejectOrder?.(orderCustomer);
-    }
+  container.querySelectorAll<HTMLButtonElement>('[data-reject-order]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (orderCustomer) {
+        ctx.onRejectOrder?.(orderCustomer);
+      }
+    });
   });
 
   container.querySelector('#btn-build-save')?.addEventListener('click', () => {
