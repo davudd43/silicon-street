@@ -63,11 +63,35 @@ export function spawnCustomerForPlot(
   let dialogue = 'Salam, baxmaq olar?';
 
   if (intent === 'SELL_PART') {
+    const roll = Math.random();
+    const isUrgentDeal = roll < 0.16; // Bəzən təcili pul lazım olduğu üçün yaxşı/bahalı hissəni ucuza satan müştəri
+    const tier = isUrgentDeal
+      ? (Math.random() < 0.45 ? 'FLAGSHIP' : 'HIGH')
+      : roll < 0.34
+        ? 'HIGH'
+        : roll < 0.72
+          ? 'MID'
+          : 'BUDGET';
+
     offeredItem = generateUsedHardwareItem({
-      allowFake: true,
-      tier: Math.random() < 0.62 ? 'MID' : 'BUDGET',
+      allowFake: !isUrgentDeal,
+      tier,
     });
-    if (offeredItem.fault === 'FAKE_SILICON_DIE') {
+
+    if (isUrgentDeal) {
+      // Təcili satıcı yaxşı hissəni ucuz verir, bəzən ağır təmir/xərc tələb edə bilər
+      const heavyRoll = Math.random();
+      if (heavyRoll < 0.45) {
+        offeredItem.fault = 'NONE';
+        offeredItem.condition = 86 + Math.floor(Math.random() * 12);
+        dialogue = 'Təcili pul lazımdır, əlimdəki yaxşı detalı çox ucuza verirəm.';
+      } else {
+        offeredItem.fault = pick(['BLOWN_CAPACITOR', 'BURNT_VRM', 'DRY_PASTE', 'CORRUPT_BIOS']);
+        offeredItem.condition = 48 + Math.floor(Math.random() * 24);
+        dialogue = 'Sistemdən çıxardım, biraz xərc istəyə bilər amma çox ucuza buraxıram.';
+      }
+      personality = 'TELESEN';
+    } else if (offeredItem.fault === 'FAKE_SILICON_DIE') {
       personality = 'FIRILDAQCI';
       dialogue = pick(SELL_DIALOGUES_AZ.scammer);
     } else if (offeredItem.fault !== 'NONE') {
@@ -78,11 +102,18 @@ export function spawnCustomerForPlot(
 
     const perceivedValue = estimateItemMarketValue(offeredItem, multipliers, false);
     const trueValue = estimateItemMarketValue(offeredItem, multipliers, true);
-    askingPrice = Math.max(
-      45,
-      Math.round(perceivedValue * (personality === 'FIRILDAQCI' ? 0.92 : personality === 'INADKAR' ? 0.88 : 0.74))
+    const discountFactor = isUrgentDeal
+      ? 0.42 + Math.random() * 0.16
+      : personality === 'FIRILDAQCI'
+        ? 0.92
+        : personality === 'INADKAR'
+          ? 0.88
+          : 0.74;
+    askingPrice = Math.max(45, Math.round(perceivedValue * discountFactor));
+    minAcceptablePrice = Math.max(
+      25,
+      Math.round(trueValue * (isUrgentDeal ? 0.3 : 0.42))
     );
-    minAcceptablePrice = Math.max(25, Math.round(trueValue * 0.42));
   } else if (intent === 'REPAIR_JOB') {
     offeredItem = generateUsedHardwareItem({
       allowFake: false,

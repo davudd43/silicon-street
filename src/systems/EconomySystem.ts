@@ -55,7 +55,7 @@ export function computeMultipliersFromNews(news: MarketNewsEvent | null): Record
 export function generateUsedHardwareItem(options?: {
   allowFake?: boolean;
   forceUndocumented?: boolean;
-  tier?: 'BUDGET' | 'MID' | 'HIGH';
+  tier?: 'BUDGET' | 'MID' | 'HIGH' | 'FLAGSHIP';
   preferredCategory?: PartCategory;
 }): HardwareItem {
   const allowFake = options?.allowFake ?? true;
@@ -63,7 +63,8 @@ export function generateUsedHardwareItem(options?: {
     ? getSpecsByCategory(options.preferredCategory)
     : HARDWARE_CATALOG.filter((s) => {
         if (options?.tier === 'BUDGET') return s.basePrice <= 220;
-        if (options?.tier === 'HIGH') return s.basePrice >= 350;
+        if (options?.tier === 'FLAGSHIP') return s.basePrice >= 900;
+        if (options?.tier === 'HIGH') return s.basePrice >= 350 && s.basePrice <= 3500;
         return s.basePrice >= 110 && s.basePrice <= 1100;
       });
   const spec = pool[Math.floor(Math.random() * pool.length)] ?? HARDWARE_CATALOG[0];
