@@ -1,4 +1,5 @@
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { getPlayerSkin } from '../data/cosmeticsCatalog';
 import {
   AuctionLot,
   GameSnapshot,
@@ -756,11 +757,15 @@ export class SupabaseService {
     }
   }
 
-  public broadcastPlayer(player: PlayerState, branchCount: number): void {
+  public broadcastPlayer(player: PlayerState, branchCount: number, force = false): void {
     if (!this.channel || !this.status.connected) return;
     const now = Date.now();
-    if (now - this.lastBroadcastAt < 110) return;
+    if (!force && now - this.lastBroadcastAt < 110) return;
     this.lastBroadcastAt = now;
+
+    const skinId = player.cosmetics?.equippedSkin ?? 'classic';
+    const shopThemeId = player.cosmetics?.equippedShopTheme ?? 'classic';
+    const skin = getPlayerSkin(skinId);
 
     const payload: RemotePlayerState = {
       id: player.id,
@@ -772,7 +777,9 @@ export class SupabaseService {
       currentPlotId: player.activePlotId,
       branchCount,
       reputation: player.reputation,
-      accentColor: '#2ea043',
+      accentColor: skin.palette.jacket,
+      skinId,
+      shopThemeId,
       lastSeen: now,
     };
     void this.channel.send({ type: 'broadcast', event: 'player_move', payload });

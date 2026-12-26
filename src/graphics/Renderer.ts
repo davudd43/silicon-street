@@ -549,14 +549,16 @@ export class WorldRenderer {
       list.push({
         y: rp.y,
         draw: () => {
-          const pal = {
-            skin: '#e0b490',
-            hair: '#1c2026',
-            jacket: rp.accentColor,
-            shirt: '#e2e8f0',
-            pants: '#1c2128',
-            shoes: '#0f1216',
-          };
+          const pal = rp.isBot
+            ? {
+                skin: '#e0b490',
+                hair: '#1c2026',
+                jacket: rp.accentColor,
+                shirt: '#e2e8f0',
+                pants: '#1c2128',
+                shoes: '#0f1216',
+              }
+            : getPlayerSkin(rp.skinId ?? 'classic').palette;
           this.atlas.drawCharacter(ctx, rp.x, rp.y, rp.dir, rp.walkFrame, pal, 1);
           tags.push({
             wx: rp.x,

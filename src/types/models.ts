@@ -283,6 +283,8 @@ export interface RemotePlayerState {
   branchCount: number;
   reputation: number;
   accentColor: string;
+  skinId?: string;
+  shopThemeId?: string;
   lastSeen: number;
   isBot?: boolean;
 }

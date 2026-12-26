@@ -202,6 +202,16 @@ export class GameEngine {
     this.supabase = new SupabaseService({
       onRemotePlayersChange: (players) => {
         this.remoteOnlinePlayers = players;
+        for (const rp of players) {
+          const theme = getShopTheme(rp.shopThemeId ?? 'classic');
+          for (const plot of this.plots) {
+            if (plot.ownerId === rp.id && !plot.isPlayerOwned) {
+              plot.wallColor = theme.wallColor;
+              plot.awningColor = theme.awningColor;
+              plot.floorTone = theme.floorTone;
+            }
+          }
+        }
       },
       onTradeMessage: (msg, isHistory) => this.pushTradeMessage(msg, false, Boolean(isHistory)),
       onPlotClaimed: (plotId, ownerId, ownerName, branchName) => {
@@ -213,14 +223,18 @@ export class GameEngine {
           plot.branchName = branchName;
           plot.isPlayerOwned = true;
           plot.isRivalBot = false;
-          plot.awningColor = '#d9822b';
+          this.applyEquippedShopTheme();
         } else {
           plot.ownerId = ownerId;
           plot.ownerName = ownerName;
           plot.branchName = branchName;
           plot.isPlayerOwned = false;
           plot.isRivalBot = false;
-          plot.awningColor = '#2ea043';
+          const rp = this.remoteOnlinePlayers.find((x) => x.id === ownerId);
+          const theme = getShopTheme(rp?.shopThemeId ?? 'classic');
+          plot.wallColor = theme.wallColor;
+          plot.awningColor = theme.awningColor;
+          plot.floorTone = theme.floorTone;
         }
       },
       onAuctionBid: (lotId, bid, bidderId, bidderName) => {
@@ -1800,6 +1814,11 @@ export class GameEngine {
     cos.ownedShopThemes.push(theme.id);
     cos.equippedShopTheme = theme.id;
     this.applyEquippedShopTheme();
+    this.supabase.broadcastPlayer(
+      this.player,
+      this.plots.filter((p) => p.isPlayerOwned).length,
+      true
+    );
     soundEngine.cashChime();
     this.toast(`Dükan dizaynı alındı və tətbiq edildi: ${theme.name}`, 'ok');
     this.renderActiveModal();
@@ -1813,6 +1832,11 @@ export class GameEngine {
     if (!cos.ownedShopThemes.includes(theme.id) && theme.price > 0) return;
     cos.equippedShopTheme = theme.id;
     this.applyEquippedShopTheme();
+    this.supabase.broadcastPlayer(
+      this.player,
+      this.plots.filter((p) => p.isPlayerOwned).length,
+      true
+    );
     soundEngine.click();
     this.toast(`Dükan dizaynı dəyişdirildi: ${theme.name}`, 'info');
     this.renderActiveModal();
@@ -1834,6 +1858,11 @@ export class GameEngine {
     this.player.cash -= skin.price;
     cos.ownedSkins.push(skin.id);
     cos.equippedSkin = skin.id;
+    this.supabase.broadcastPlayer(
+      this.player,
+      this.plots.filter((p) => p.isPlayerOwned).length,
+      true
+    );
     soundEngine.cashChime();
     this.toast(`Xarakter dizaynı alındı və geyinildi: ${skin.name}`, 'ok');
     this.renderActiveModal();
@@ -1846,6 +1875,11 @@ export class GameEngine {
     const cos = this.ensureCosmetics();
     if (!cos.ownedSkins.includes(skin.id) && skin.price > 0) return;
     cos.equippedSkin = skin.id;
+    this.supabase.broadcastPlayer(
+      this.player,
+      this.plots.filter((p) => p.isPlayerOwned).length,
+      true
+    );
     soundEngine.click();
     this.toast(`Xarakter dizaynı dəyişdirildi: ${skin.name}`, 'info');
     this.renderActiveModal();
