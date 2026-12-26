@@ -3,11 +3,11 @@ import { PlayerState } from '../types/models';
 
 export type StoreTab = 'SHOP_THEME' | 'PLAYER_SKIN';
 
-const RARITY_META: Record<CosmeticRarity, { label: string; color: string; border: string }> = {
-  ADI: { label: 'Adi', color: '#9aa7b6', border: 'var(--border-subtle)' },
-  NADIR: { label: 'Nadir', color: '#58a6ff', border: '#2f5a8a' },
-  EFSANEVI: { label: 'Əfsanəvi', color: '#d9822b', border: '#8c531b' },
-  MIFIK: { label: 'Mifik', color: '#e5b842', border: '#a38022' },
+const RARITY_META: Record<CosmeticRarity, { label: string; color: string; border: string; bg: string }> = {
+  ADI: { label: 'Adi', color: '#9aa7b6', border: 'var(--border-subtle)', bg: 'transparent' },
+  NADIR: { label: 'Nadir', color: '#38bdf8', border: '#1d6f94', bg: 'linear-gradient(135deg, rgba(18,184,196,0.12), rgba(15,23,42,0.2))' },
+  EFSANEVI: { label: 'Əfsanəvi', color: '#f59e0b', border: '#b45309', bg: 'linear-gradient(135deg, rgba(229,145,62,0.16), rgba(59,19,27,0.25))' },
+  MIFIK: { label: 'Mifik', color: '#ffd04d', border: '#d4a31e', bg: 'linear-gradient(135deg, rgba(255,208,77,0.18), rgba(125,226,255,0.12))' },
 };
 
 function formatPrice(val: number): string {
@@ -57,8 +57,8 @@ export function renderStyleStoreModal(
           ? `<button class="btn-success" data-equip-theme="${t.id}" style="width:100%;">Tətbiq et</button>`
           : `<button class="btn-primary" data-buy-theme="${t.id}" ${canAfford ? '' : 'disabled'} style="width:100%;">Al · ${formatPrice(t.price)} ₼</button>`;
       return `
-        <div class="box" style="display:flex;flex-direction:column;gap:8px;border-color:${equipped ? 'var(--accent-green)' : rm.border};">
-          <div style="display:flex;height:28px;border:1px solid var(--border-subtle);">
+        <div class="box" style="display:flex;flex-direction:column;gap:8px;background:${rm.bg};border-color:${equipped ? 'var(--accent-green)' : rm.border};">
+          <div style="display:flex;height:30px;border:1px solid ${rm.border};">
             <div style="flex:1;background:${t.wallColor};" title="Divar"></div>
             <div style="flex:1;background:${t.awningColor};" title="Tent"></div>
             <div style="flex:1;background:${t.floorTone};" title="Döşəmə"></div>
@@ -88,8 +88,8 @@ export function renderStyleStoreModal(
           ? `<button class="btn-success" data-equip-skin="${s.id}" style="width:100%;">Geyin</button>`
           : `<button class="btn-primary" data-buy-skin="${s.id}" ${canAfford ? '' : 'disabled'} style="width:100%;">Al · ${formatPrice(s.price)} ₼</button>`;
       return `
-        <div class="box" style="display:flex;flex-direction:column;gap:8px;border-color:${equipped ? 'var(--accent-green)' : rm.border};">
-          <div style="display:flex;align-items:center;gap:10px;padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+        <div class="box" style="display:flex;flex-direction:column;gap:8px;background:${rm.bg};border-color:${equipped ? 'var(--accent-green)' : rm.border};">
+          <div style="display:flex;align-items:center;gap:10px;padding:6px;background:var(--bg-panel);border:1px solid ${rm.border};">
             <div style="display:flex;flex-direction:column;align-items:center;width:24px;">
               <div style="width:12px;height:4px;background:${s.palette.hair};"></div>
               <div style="width:12px;height:7px;background:${s.palette.skin};"></div>
