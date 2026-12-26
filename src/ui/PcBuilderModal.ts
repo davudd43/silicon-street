@@ -16,6 +16,7 @@ export interface PcBuilderContext {
   onRefresh: () => void;
   onToast: (text: string, tone?: 'info' | 'ok' | 'danger') => void;
   onPcBuilt: (pc: AssembledPC, deliverToCustomer?: CustomerNPC) => void;
+  onRejectOrder?: (customer: CustomerNPC) => void;
   onNavigateWholesale?: () => void;
 }
 
@@ -64,11 +65,14 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
   container.innerHTML = `
     ${
       orderCustomer?.pcRequirement
-        ? `<div class="box" style="border-color:var(--accent-copper);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;">
-            <strong>Sifariş: ${orderCustomer.name}</strong>
-            <span class="mono">Xal ≥ ${orderCustomer.pcRequirement.minBenchmark}</span>
-            <span class="mono">RAM ≥ ${orderCustomer.pcRequirement.minRamGb}GB</span>
-            <strong class="mono" style="color:var(--accent-green);">${orderCustomer.pcRequirement.budget} ₼</strong>
+        ? `<div class="box" style="border-color:var(--accent-copper);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;">
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;">
+              <strong>Sifariş: ${orderCustomer.name}</strong>
+              <span class="mono">Xal ≥ ${orderCustomer.pcRequirement.minBenchmark}</span>
+              <span class="mono">RAM ≥ ${orderCustomer.pcRequirement.minRamGb}GB</span>
+              <strong class="mono" style="color:var(--accent-green);">${orderCustomer.pcRequirement.budget} ₼</strong>
+            </div>
+            <button class="btn-danger" id="btn-reject-order" style="padding:4px 10px;font-size:11.5px;">Sifarişi Rədd Et</button>
           </div>`
         : ''
     }
@@ -140,6 +144,12 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
 
   container.querySelector('#btn-nav-ws-pc')?.addEventListener('click', () => {
     ctx.onNavigateWholesale?.();
+  });
+
+  container.querySelector('#btn-reject-order')?.addEventListener('click', () => {
+    if (orderCustomer) {
+      ctx.onRejectOrder?.(orderCustomer);
+    }
   });
 
   container.querySelector('#btn-build-save')?.addEventListener('click', () => {

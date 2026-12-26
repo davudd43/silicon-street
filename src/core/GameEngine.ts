@@ -1,4 +1,3 @@
-import { RIVAL_CHAT_LINES_AZ } from '../data/dialogues';
 import { getSpec } from '../data/hardwareCatalog';
 import {
   MAP_ZONES,
@@ -111,7 +110,6 @@ export class GameEngine {
   private lastTs = 0;
   private spawnTimer = 2;
   private saveTimer = 0;
-  private botChatTimer = 18;
   private autoSaleTimer = 6;
   private raidCheckedToday = false;
   private auctionStartedToday = false;
@@ -1000,28 +998,6 @@ export class GameEngine {
       bot.walkFrame += dt * 4;
     }
 
-    // Ambient neighborhood chatter
-    this.botChatTimer -= dt;
-    if (this.botChatTimer <= 0) {
-      this.botChatTimer = 28 + Math.random() * 18;
-      const bots = this.plots.filter((p) => p.isRivalBot);
-      const b = bots[Math.floor(Math.random() * bots.length)];
-      if (b) {
-        const line = RIVAL_CHAT_LINES_AZ[Math.floor(Math.random() * RIVAL_CHAT_LINES_AZ.length)];
-        this.pushTradeMessage(
-          {
-            id: nextUid('botmsg'),
-            senderId: b.ownerId ?? 'bot',
-            senderName: b.ownerName,
-            text: line,
-            kind: 'CHAT',
-            timestamp: Date.now(),
-          },
-          false
-        );
-      }
-    }
-
     // Camera follow smoothly (pans to onboarding target when guide is open)
     if (this.guideActive) {
       const step = this.guideSteps[this.guideStepIndex];
@@ -1424,6 +1400,14 @@ export class GameEngine {
         onRefresh: () => this.renderActiveModal(),
         onToast: (t, tone) => this.toast(t, tone),
         onPcBuilt: (pc, orderCust) => this.handlePcBuilt(pc, orderCust),
+        onRejectOrder: (orderCust) => {
+          soundEngine.click();
+          this.toast(`${orderCust.name} sifarişi rədd edildi.`, 'info');
+          this.sendCustomerAway(orderCust);
+          this.activeCustomerId = null;
+          this.closeModal();
+          this.updateHud();
+        },
         onNavigateWholesale: () => {
           this.closeModal();
           this.setWaypoint('WHOLESALE');
@@ -2019,9 +2003,18 @@ export class GameEngine {
     }
   }
 
+  private isBotChatMessage(msg: TradeMessage): boolean {
+    return msg.id.startsWith('botmsg') || msg.senderId === 'bot' || msg.senderId.startsWith('bot-');
+  }
+
+  private escapeChatText(text: string): string {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
   private pushTradeMessage(msg: TradeMessage, publish: boolean): void {
+    if (this.isBotChatMessage(msg)) return;
     this.tradeMessages.push(msg);
-    if (this.tradeMessages.length > 25) this.tradeMessages.shift();
+    if (this.tradeMessages.length > 60) this.tradeMessages.shift();
     if (publish) void this.supabase.publishTradeMessage(msg);
     this.renderChat();
   }
@@ -2029,12 +2022,16 @@ export class GameEngine {
   private renderChat(): void {
     const log = document.getElementById('chat-log');
     if (!log) return;
-    log.innerHTML = this.tradeMessages
-      .slice(-14)
+    const visible = this.tradeMessages.filter((m) => !this.isBotChatMessage(m)).slice(-40);
+    if (visible.length === 0) {
+      log.innerHTML = `<div class="chat-line" style="color:var(--text-muted);">Hələ mesaj yoxdur. İlk mesajı siz yazın.</div>`;
+      return;
+    }
+    log.innerHTML = visible
       .map(
         (m) =>
           `<div class="chat-line ${m.kind === 'AUCTION' ? 'auction' : m.kind === 'SYSTEM' ? 'system' : ''}">
-            <span class="sender">${m.senderName}:</span> ${m.text}
+            <span class="sender">${this.escapeChatText(m.senderName)}:</span> ${this.escapeChatText(m.text)}
           </div>`
       )
       .join('');
