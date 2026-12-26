@@ -10,6 +10,7 @@ import {
   getShopFurniture,
 } from '../data/neighborhoodMap';
 import { getSpec } from '../data/hardwareCatalog';
+import { getPlayerSkin } from '../data/cosmeticsCatalog';
 import {
   AssembledPC,
   AuctionLot,
@@ -303,9 +304,10 @@ export class WorldRenderer {
           }
         }
 
-        // Hired staff inside shop
+        // Hired active staff inside shop
         if (plot.isPlayerOwned || plot.isRivalBot) {
-          if (plot.staff.cashier) {
+          const shopOff = Boolean(plot.isDisabled);
+          if (!shopOff && plot.staff.cashier && !plot.disabledStaff?.cashier) {
             this.atlas.drawCharacter(
               ctx,
               (plot.x + 1.5) * TILE_SIZE,
@@ -316,7 +318,7 @@ export class WorldRenderer {
               0.92
             );
           }
-          if (plot.staff.technician) {
+          if (!shopOff && plot.staff.technician && !plot.disabledStaff?.technician) {
             this.atlas.drawCharacter(
               ctx,
               (plot.x + 2.5) * TILE_SIZE,
@@ -324,6 +326,17 @@ export class WorldRenderer {
               'up',
               state.timeSec * 1.1,
               CHARACTER_PALETTES[2],
+              0.92
+            );
+          }
+          if (!shopOff && plot.staff.manager && !plot.disabledStaff?.manager) {
+            this.atlas.drawCharacter(
+              ctx,
+              (plot.x + plot.w - 1.8) * TILE_SIZE,
+              (plot.doorTileY === plot.y + plot.h - 1 ? plot.y + 2.1 : plot.y + plot.h - 2.1) * TILE_SIZE,
+              'down',
+              state.timeSec * 0.4,
+              CHARACTER_PALETTES[4],
               0.92
             );
           }
@@ -559,13 +572,14 @@ export class WorldRenderer {
     list.push({
       y: state.player.y,
       draw: () => {
+        const playerPalette = getPlayerSkin(state.player.cosmetics?.equippedSkin).palette;
         this.atlas.drawCharacter(
           ctx,
           state.player.x,
           state.player.y,
           state.player.dir,
           state.player.walkFrame,
-          CHARACTER_PALETTES[0],
+          playerPalette,
           1.05
         );
         tags.push({

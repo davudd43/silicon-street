@@ -148,6 +148,15 @@ export interface StaffState {
   manager: boolean;
 }
 
+export type StaffRole = 'cashier' | 'technician' | 'manager';
+
+export interface PlayerCosmetics {
+  ownedShopThemes: string[];
+  equippedShopTheme: string;
+  ownedSkins: string[];
+  equippedSkin: string;
+}
+
 export interface BranchLedger {
   todayRevenue: number;
   todayExpense: number;
@@ -178,7 +187,9 @@ export interface ShopPlot {
   reputation: number;
   isPlayerOwned: boolean;
   isRivalBot: boolean;
+  isDisabled?: boolean;
   staff: StaffState;
+  disabledStaff?: Partial<Record<StaffRole, boolean>>;
   ledger: BranchLedger;
   roofAlpha: number;
   wallColor: string;
@@ -325,6 +336,7 @@ export interface PlayerState {
   speed: number;
   loanDaysRemaining?: number;
   dailyCalloutsDone?: number;
+  cosmetics?: PlayerCosmetics;
   stats: {
     inspectedCount: number;
     fakesCaught: number;

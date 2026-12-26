@@ -38,7 +38,9 @@ export function renderErpModal(
   actions: {
     onTab: (t: ErpTab) => void;
     onRentPlot: (plotId: number, branchName: string) => void;
+    onToggleBranchActive: (plotId: number) => void;
     onHireStaff: (plotId: number, role: 'cashier' | 'technician' | 'manager') => void;
+    onToggleStaffActive: (plotId: number, role: 'cashier' | 'technician' | 'manager') => void;
     onTestItem: (uid: string) => void;
     onPutOnShelf: (uid: string, plotId: number, price: number, isPc: boolean) => void;
     onRemoveFromShelf: (uid: string, isPc: boolean) => void;
@@ -69,14 +71,22 @@ export function renderErpModal(
       .map((p) => {
         const profit = p.ledger.todayRevenue - p.ledger.todayExpense;
         const used = countUsedShelves(player, p.plotId);
+        const disabled = Boolean(p.isDisabled);
         return `
-          <tr>
-            <td><strong>${p.branchName}</strong><div style="font-size:10px;color:#9aa7b6;">${DISTRICT_LABELS_AZ[p.district]}</div></td>
+          <tr style="${disabled ? 'opacity:0.65;' : ''}">
+            <td>
+              <strong>${p.branchName}</strong>
+              ${disabled ? '<span class="tag warn" style="margin-left:4px;">Deaktiv</span>' : '<span class="tag ok" style="margin-left:4px;">Aktiv</span>'}
+              <div style="font-size:10px;color:#9aa7b6;">${DISTRICT_LABELS_AZ[p.district]}</div>
+            </td>
             <td class="mono">${used}/${p.maxShelves}</td>
-            <td class="mono">${p.trafficMultiplier.toFixed(1)}x</td>
-            <td class="mono">${p.rentPerDay} ₼</td>
+            <td class="mono">${disabled ? '0.0x' : `${p.trafficMultiplier.toFixed(1)}x`}</td>
+            <td class="mono">${disabled ? '0 ₼' : `${p.rentPerDay} ₼`}</td>
             <td class="mono" style="color:${profit >= 0 ? 'var(--accent-green)' : 'var(--accent-danger)'};">${profit} ₼</td>
-            <td><button data-tp="${p.plotId}" style="padding:3px 8px;font-size:11px;">Get</button></td>
+            <td style="display:flex;gap:4px;">
+              <button data-toggle-branch="${p.plotId}" title="${disabled ? 'Filialı pulsuz aktiv et' : 'İcarə və maaşı dayandır (pul qaytarılmır)'}" style="padding:3px 7px;font-size:11px;${disabled ? 'border-color:var(--accent-green);color:var(--accent-green);' : 'border-color:var(--accent-danger);color:#ff9b98;'}">${disabled ? 'Aktiv et' : 'Deaktiv'}</button>
+              <button data-tp="${p.plotId}" style="padding:3px 8px;font-size:11px;">Get</button>
+            </td>
           </tr>
         `;
       })
@@ -236,31 +246,62 @@ export function renderErpModal(
       }
     `;
   } else if (activeTab === 'STAFF') {
-    body = playerPlots
-      .map(
-        (p) => `
-        <div class="box">
-          <div class="box-title">${p.branchName}</div>
-          <div class="grid-3">
-            <div style="padding:8px;background:var(--bg-panel);border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:6px;">
-              <strong>Kassir · 80 ₼/g</strong>
-              <span style="font-size:11px;color:#9aa7b6;">Avtomatik satış</span>
-              <button data-hire="${p.plotId}:cashier" ${p.staff.cashier ? 'disabled' : ''}>${p.staff.cashier ? 'Aktiv' : '250 ₼'}</button>
-            </div>
-            <div style="padding:8px;background:var(--bg-panel);border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:6px;">
-              <strong>Usta · 110 ₼/g</strong>
-              <span style="font-size:11px;color:#9aa7b6;"> Sadə təmir</span>
-              <button data-hire="${p.plotId}:technician" ${p.staff.technician ? 'disabled' : ''}>${p.staff.technician ? 'Aktiv' : '400 ₼'}</button>
-            </div>
-            <div style="padding:8px;background:var(--bg-panel);border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:6px;">
-              <strong>Müdir · 150 ₼/g</strong>
-              <span style="font-size:11px;color:#9aa7b6;">+25% müştəri</span>
-              <button data-hire="${p.plotId}:manager" ${p.staff.manager ? 'disabled' : ''}>${p.staff.manager ? 'Aktiv' : '600 ₼'}</button>
-            </div>
+    const renderStaffCard = (
+      p: ShopPlot,
+      role: 'cashier' | 'technician' | 'manager',
+      title: string,
+      salary: number,
+      hirePrice: number,
+      desc: string
+    ) => {
+      const hired = Boolean(p.staff[role]);
+      const paused = Boolean(p.disabledStaff?.[role]);
+      const shopOff = Boolean(p.isDisabled);
+      const effectiveSalary = !hired || paused || shopOff ? 0 : salary;
+      const statusTag = !hired
+        ? ''
+        : shopOff
+          ? '<span class="tag warn">Filial bağlı</span>'
+          : paused
+            ? '<span class="tag warn">Deaktiv</span>'
+            : '<span class="tag ok">Aktiv</span>';
+      const actionHtml = !hired
+        ? `<button class="btn-primary" data-hire="${p.plotId}:${role}" ${player.cash < hirePrice ? 'disabled' : ''}>İşə götür · ${hirePrice} ₼</button>`
+        : `<button data-toggle-staff="${p.plotId}:${role}" style="${paused ? 'border-color:var(--accent-green);color:var(--accent-green);' : 'border-color:var(--accent-danger);color:#ff9b98;'}">${paused ? 'Aktiv et (pulsuz)' : 'Deaktiv et'}</button>`;
+      return `
+        <div style="padding:8px;background:var(--bg-panel);border:1px solid ${hired && !paused && !shopOff ? 'var(--accent-green)' : 'var(--border-subtle)'};display:flex;flex-direction:column;gap:6px;${paused || shopOff ? 'opacity:0.75;' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+            <strong style="font-size:12.5px;">${title}</strong>
+            ${statusTag}
           </div>
-        </div>`
-      )
-      .join('');
+          <div class="mono" style="font-size:11px;color:${effectiveSalary > 0 ? 'var(--accent-copper)' : '#9aa7b6'};">${hired && (paused || shopOff) ? `0 ₼/g (əslində ${salary} ₼)` : `${salary} ₼/g`}</div>
+          <span style="font-size:11px;color:#9aa7b6;line-height:1.35;">${desc}</span>
+          ${actionHtml}
+        </div>
+      `;
+    };
+
+    body = `
+      <div style="font-size:11.5px;color:#9aa7b6;margin-bottom:8px;padding:6px 10px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+        Deaktiv edilən işçi və ya filial üçün günlük pul çıxılmır. Əvvəl ödənilmiş pullar qaytarılmır, istənilən vaxt pulsuz yenidən aktiv etmək olar.
+      </div>
+      ${playerPlots
+        .map(
+          (p) => `
+          <div class="box">
+            <div class="box-title" style="display:flex;justify-content:space-between;align-items:center;">
+              <span>${p.branchName} ${p.isDisabled ? '<span class="tag warn">Deaktiv</span>' : ''}</span>
+              <span class="mono" style="font-size:11px;color:#9aa7b6;">İcarə: ${p.isDisabled ? '0' : p.rentPerDay} ₼/g</span>
+            </div>
+            <div class="grid-3">
+              ${renderStaffCard(p, 'cashier', 'Kassir', 80, 250, 'Vitrin və PC-ləri avto satır, kassadakı ALIR müştərilərini yola salır, səbri qoruyur.')}
+              ${renderStaffCard(p, 'technician', 'Usta', 110, 400, 'Anbardakı detalları avto yoxlayıb təmir edir, saxtanı tapır, TƏMİR müştərisini icra edir.')}
+              ${renderStaffCard(p, 'manager', 'Müdir', 150, 600, '+45% müştəri axını, +15% satış bonusu, 15% icarə/maaş endirimi.')}
+            </div>
+          </div>`
+        )
+        .join('')}
+    `;
   } else {
     const calloutsLeft = Math.max(0, 2 - (player.dailyCalloutsDone ?? 0));
     const loanLeft = player.loanDaysRemaining ?? 0;
@@ -345,10 +386,19 @@ export function renderErpModal(
   container.querySelectorAll<HTMLButtonElement>('[data-unpc]').forEach((b) => {
     b.addEventListener('click', () => actions.onRemoveFromShelf(b.dataset.unpc ?? '', true));
   });
+  container.querySelectorAll<HTMLButtonElement>('[data-toggle-branch]').forEach((b) => {
+    b.addEventListener('click', () => actions.onToggleBranchActive(Number(b.dataset.toggleBranch)));
+  });
   container.querySelectorAll<HTMLButtonElement>('[data-hire]').forEach((b) => {
     b.addEventListener('click', () => {
       const [pid, role] = (b.dataset.hire ?? '').split(':');
       actions.onHireStaff(Number(pid), role as 'cashier' | 'technician' | 'manager');
+    });
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-toggle-staff]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const [pid, role] = (b.dataset.toggleStaff ?? '').split(':');
+      actions.onToggleStaffActive(Number(pid), role as 'cashier' | 'technician' | 'manager');
     });
   });
 }

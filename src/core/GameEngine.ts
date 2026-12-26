@@ -61,6 +61,8 @@ import {
   renderWholesaleModal,
 } from '../ui/ShopManagerModal';
 import { CatalogTab, renderHardwareGuideModal } from '../ui/HardwareGuideModal';
+import { StoreTab, renderStyleStoreModal } from '../ui/StyleStoreModal';
+import { getPlayerSkin, getShopTheme } from '../data/cosmeticsCatalog';
 import { renderWorkbenchModal } from '../ui/WorkbenchModal';
 import { Icons } from '../ui/Icons';
 import {
@@ -77,6 +79,7 @@ type ModalKind =
   | 'PC_BUILDER'
   | 'ERP'
   | 'CATALOG'
+  | 'STORE'
   | 'NAV'
   | 'WHOLESALE'
   | 'AUCTION'
@@ -113,7 +116,8 @@ export class GameEngine {
   private lastTs = 0;
   private spawnTimer = 2;
   private saveTimer = 0;
-  private autoSaleTimer = 6;
+  private autoSaleTimer = 5.5;
+  private techAutoTimer = 18;
   private raidCheckedToday = false;
   private auctionStartedToday = false;
   private running = false;
@@ -136,6 +140,7 @@ export class GameEngine {
   private activeModal: ModalKind = 'NONE';
   private activeErpTab: ErpTab = 'BRANCHES';
   private activeCatalogTab: CatalogTab = 'GPU';
+  private activeStoreTab: StoreTab = 'SHOP_THEME';
   private activeBenchItemUid: string | null = null;
   private activeCustomerId: string | null = null;
   private activeRivalPlotId: number | null = null;
@@ -279,6 +284,7 @@ export class GameEngine {
     setIcon('icon-shop', Icons.shop);
     setIcon('icon-cpu', Icons.cpu);
     setIcon('icon-catalog', Icons.catalog);
+    setIcon('icon-store', Icons.store);
     setIcon('icon-gavel', Icons.gavel);
     setIcon('icon-trophy', Icons.trophy);
     setIcon('icon-globe', Icons.globe);
@@ -439,14 +445,25 @@ export class GameEngine {
       this.day = snap.day ?? 1;
       this.gameMinutes = snap.gameMinutes ?? 540;
       this.pendingReturns = snap.pendingReturns ?? [];
-      // Restore owned branch staff & ledgers only for plots still owned by this account
+      // Restore owned branch staff, disabled states & ledgers only for plots still owned by this account
       for (const savedPlot of snap.plots ?? []) {
         const cur = this.plots.find((p) => p.plotId === savedPlot.plotId && p.isPlayerOwned);
         if (cur) {
           cur.staff = savedPlot.staff ?? cur.staff;
+          cur.disabledStaff = savedPlot.disabledStaff ?? {};
+          cur.isDisabled = Boolean(savedPlot.isDisabled);
           cur.ledger = savedPlot.ledger ?? cur.ledger;
         }
       }
+      if (!this.player.cosmetics) {
+        this.player.cosmetics = {
+          ownedShopThemes: ['classic'],
+          equippedShopTheme: 'classic',
+          ownedSkins: ['classic'],
+          equippedSkin: 'classic',
+        };
+      }
+      this.applyEquippedShopTheme();
     } else {
       this.player = this.createStarterPlayer(auth.accountId, auth.username, starterId);
       this.day = 1;
@@ -675,6 +692,9 @@ export class GameEngine {
       } else if (k === 'k') {
         e.preventDefault();
         this.openModal('CATALOG');
+      } else if (k === 'm') {
+        e.preventDefault();
+        this.openModal('STORE');
       } else if (k === 'n') {
         e.preventDefault();
         this.openModal('NAV');
@@ -793,6 +813,7 @@ export class GameEngine {
         if (act === 'ERP') this.openModal('ERP');
         else if (act === 'PC') this.openModal('PC_BUILDER');
         else if (act === 'CATALOG') this.openModal('CATALOG');
+        else if (act === 'STORE') this.openModal('STORE');
         else if (act === 'AUCTION') this.openModal('AUCTION');
         else if (act === 'LEADERBOARD') this.openLeaderboard();
         else if (act === 'NAV') this.openModal('NAV');
@@ -815,6 +836,7 @@ export class GameEngine {
     document.getElementById('btn-open-erp')?.addEventListener('click', () => this.openModal('ERP'));
     document.getElementById('btn-open-pc')?.addEventListener('click', () => this.openModal('PC_BUILDER'));
     document.getElementById('btn-open-catalog')?.addEventListener('click', () => this.openModal('CATALOG'));
+    document.getElementById('btn-open-store')?.addEventListener('click', () => this.openModal('STORE'));
     document.getElementById('hud-lowcash')?.addEventListener('click', () => {
       this.activeErpTab = 'RECOVERY';
       this.openModal('ERP');
@@ -959,14 +981,14 @@ export class GameEngine {
       plot.roofAlpha += (targetAlpha - plot.roofAlpha) * Math.min(1, dt * 8);
     }
 
-    // Spawn customers for owned plots
+    // Spawn customers for active owned plots
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       this.spawnTimer = 9 + Math.random() * 6;
-      const owned = this.plots.filter((p) => p.isPlayerOwned);
+      const owned = this.plots.filter((p) => p.isPlayerOwned && !p.isDisabled);
       if (owned.length > 0 && this.customers.length < owned.length * 3 + 2) {
         const target = owned[Math.floor(Math.random() * owned.length)];
-        const mult = target.trafficMultiplier * (target.staff.manager ? 1.25 : 1);
+        const mult = target.trafficMultiplier * (this.isStaffActive(target, 'manager') ? 1.45 : 1);
         if (Math.random() < Math.min(0.95, 0.5 * mult)) {
           this.customers.push(spawnCustomerForPlot(target, this.marketMultipliers, undefined, this.player.cash));
         }
@@ -979,7 +1001,10 @@ export class GameEngine {
       if (this.guideActive && c.state === 'WAITING_COUNTER') {
         continue;
       }
-      const despawn = updateCustomerMovement(c, dt);
+      const cPlot = this.plots.find((p) => p.plotId === c.targetPlotId);
+      const effectiveDt =
+        c.state === 'WAITING_COUNTER' && cPlot && this.isStaffActive(cPlot, 'cashier') ? dt * 0.65 : dt;
+      const despawn = updateCustomerMovement(c, effectiveDt);
       if (despawn) {
         this.customers.splice(i, 1);
         continue;
@@ -990,11 +1015,18 @@ export class GameEngine {
       }
     }
 
-    // Automated cashier sales for displayed shelf items
+    // Automated cashier sales for displayed shelf items & waiting BUY_SHELF customers
     this.autoSaleTimer -= dt;
     if (this.autoSaleTimer <= 0) {
-      this.autoSaleTimer = 8;
+      this.autoSaleTimer = 5.5;
       this.runAutomatedShelfSales();
+    }
+
+    // Automated technician diagnostics, repairs & REPAIR_JOB customers
+    this.techAutoTimer -= dt;
+    if (this.techAutoTimer <= 0) {
+      this.techAutoTimer = 18;
+      this.runAutomatedTechnicianWork();
     }
 
     // Gently move bot rivals outside their shops
@@ -1446,7 +1478,9 @@ export class GameEngine {
           this.renderActiveModal();
         },
         onRentPlot: (plotId, branchName) => this.rentNewBranch(plotId, branchName),
+        onToggleBranchActive: (plotId) => this.toggleBranchActive(plotId),
         onHireStaff: (plotId, role) => this.hireStaff(plotId, role),
+        onToggleStaffActive: (plotId, role) => this.toggleStaffActive(plotId, role),
         onTestItem: (uid) => {
           this.activeBenchItemUid = uid;
           this.openModal('WORKBENCH_ITEM');
@@ -1504,6 +1538,19 @@ export class GameEngine {
         this.activeCatalogTab = tab;
         soundEngine.click();
         this.renderActiveModal();
+      });
+    } else if (this.activeModal === 'STORE') {
+      titleEl.textContent = 'Dizayn Mağazası';
+      renderStyleStoreModal(bodyEl, this.activeStoreTab, this.player, {
+        onTab: (tab) => {
+          this.activeStoreTab = tab;
+          soundEngine.click();
+          this.renderActiveModal();
+        },
+        onBuyTheme: (themeId) => this.buyShopTheme(themeId),
+        onEquipTheme: (themeId) => this.equipShopTheme(themeId),
+        onBuySkin: (skinId) => this.buyPlayerSkin(skinId),
+        onEquipSkin: (skinId) => this.equipPlayerSkin(skinId),
       });
     } else if (this.activeModal === 'NAV') {
       winEl.classList.add('narrow');
@@ -1690,7 +1737,7 @@ export class GameEngine {
     plot.branchName = branchName;
     plot.isPlayerOwned = true;
     plot.isRivalBot = false;
-    plot.awningColor = '#d9822b';
+    this.applyEquippedShopTheme();
     this.player.stats.branchesOpened += 1;
     soundEngine.cashChime();
     this.toast(`Yeni filial açıldı: ${branchName}!`, 'ok');
@@ -1710,6 +1757,116 @@ export class GameEngine {
     this.save(true);
   }
 
+  private isStaffActive(plot: ShopPlot, role: 'cashier' | 'technician' | 'manager'): boolean {
+    return plot.isPlayerOwned && !plot.isDisabled && Boolean(plot.staff[role]) && !plot.disabledStaff?.[role];
+  }
+
+  private ensureCosmetics() {
+    if (!this.player.cosmetics) {
+      this.player.cosmetics = {
+        ownedShopThemes: ['classic'],
+        equippedShopTheme: 'classic',
+        ownedSkins: ['classic'],
+        equippedSkin: 'classic',
+      };
+    }
+    return this.player.cosmetics;
+  }
+
+  private applyEquippedShopTheme(): void {
+    const theme = getShopTheme(this.player.cosmetics?.equippedShopTheme);
+    for (const p of this.plots) {
+      if (p.isPlayerOwned) {
+        p.wallColor = theme.wallColor;
+        p.awningColor = theme.awningColor;
+        p.floorTone = theme.floorTone;
+      }
+    }
+  }
+
+  private buyShopTheme(themeId: string): void {
+    const theme = getShopTheme(themeId);
+    const cos = this.ensureCosmetics();
+    if (cos.ownedShopThemes.includes(theme.id)) {
+      this.equipShopTheme(theme.id);
+      return;
+    }
+    if (this.player.cash < theme.price) {
+      soundEngine.errorBuzz();
+      this.toast('Bu dükan dizaynı üçün pul çatmır.', 'danger');
+      return;
+    }
+    this.player.cash -= theme.price;
+    cos.ownedShopThemes.push(theme.id);
+    cos.equippedShopTheme = theme.id;
+    this.applyEquippedShopTheme();
+    soundEngine.cashChime();
+    this.toast(`Dükan dizaynı alındı və tətbiq edildi: ${theme.name}`, 'ok');
+    this.renderActiveModal();
+    this.updateHud();
+    this.save(true);
+  }
+
+  private equipShopTheme(themeId: string): void {
+    const theme = getShopTheme(themeId);
+    const cos = this.ensureCosmetics();
+    if (!cos.ownedShopThemes.includes(theme.id) && theme.price > 0) return;
+    cos.equippedShopTheme = theme.id;
+    this.applyEquippedShopTheme();
+    soundEngine.click();
+    this.toast(`Dükan dizaynı dəyişdirildi: ${theme.name}`, 'info');
+    this.renderActiveModal();
+    this.save(true);
+  }
+
+  private buyPlayerSkin(skinId: string): void {
+    const skin = getPlayerSkin(skinId);
+    const cos = this.ensureCosmetics();
+    if (cos.ownedSkins.includes(skin.id)) {
+      this.equipPlayerSkin(skin.id);
+      return;
+    }
+    if (this.player.cash < skin.price) {
+      soundEngine.errorBuzz();
+      this.toast('Bu xarakter dizaynı üçün pul çatmır.', 'danger');
+      return;
+    }
+    this.player.cash -= skin.price;
+    cos.ownedSkins.push(skin.id);
+    cos.equippedSkin = skin.id;
+    soundEngine.cashChime();
+    this.toast(`Xarakter dizaynı alındı və geyinildi: ${skin.name}`, 'ok');
+    this.renderActiveModal();
+    this.updateHud();
+    this.save(true);
+  }
+
+  private equipPlayerSkin(skinId: string): void {
+    const skin = getPlayerSkin(skinId);
+    const cos = this.ensureCosmetics();
+    if (!cos.ownedSkins.includes(skin.id) && skin.price > 0) return;
+    cos.equippedSkin = skin.id;
+    soundEngine.click();
+    this.toast(`Xarakter dizaynı dəyişdirildi: ${skin.name}`, 'info');
+    this.renderActiveModal();
+    this.save(true);
+  }
+
+  private toggleBranchActive(plotId: number): void {
+    const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
+    if (!plot) return;
+    plot.isDisabled = !plot.isDisabled;
+    soundEngine.click();
+    if (plot.isDisabled) {
+      this.toast(`${plot.branchName} deaktiv edildi. Günlük icarə və maaş çıxılmayacaq (əvvəlki pullar qaytarılmır).`, 'info');
+    } else {
+      this.toast(`${plot.branchName} yenidən aktiv edildi.`, 'ok');
+    }
+    this.renderActiveModal();
+    this.updateHud();
+    this.save(true);
+  }
+
   private hireStaff(plotId: number, role: 'cashier' | 'technician' | 'manager'): void {
     const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
     if (!plot || plot.staff[role]) return;
@@ -1721,11 +1878,32 @@ export class GameEngine {
     }
     this.player.cash -= hireCost;
     plot.staff[role] = true;
+    if (!plot.disabledStaff) plot.disabledStaff = {};
+    plot.disabledStaff[role] = false;
     this.recordExpense(plotId, hireCost);
     soundEngine.cashChime();
     this.toast(`${plot.branchName} filialına yeni işçi əlavə edildi.`, 'ok');
     this.renderActiveModal();
     this.updateHud();
+    this.save(true);
+  }
+
+  private toggleStaffActive(plotId: number, role: 'cashier' | 'technician' | 'manager'): void {
+    const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
+    if (!plot || !plot.staff[role]) return;
+    if (!plot.disabledStaff) plot.disabledStaff = {};
+    const nextDisabled = !plot.disabledStaff[role];
+    plot.disabledStaff[role] = nextDisabled;
+    soundEngine.click();
+    const label = role === 'cashier' ? 'Kassir' : role === 'technician' ? 'Usta' : 'Müdir';
+    if (nextDisabled) {
+      this.toast(`${plot.branchName}: ${label} deaktiv edildi. Maaş çıxılmayacaq (əvvəlki pullar qaytarılmır).`, 'info');
+    } else {
+      this.toast(`${plot.branchName}: ${label} yenidən işə salındı.`, 'ok');
+    }
+    this.renderActiveModal();
+    this.updateHud();
+    this.save(true);
   }
 
   private putOnShelf(uid: string, plotId: number, price: number, isPc: boolean): void {
@@ -1900,9 +2078,11 @@ export class GameEngine {
   }
 
   private trySellRandomShelfItemToCustomer(plotId: number, _cust?: CustomerNPC): boolean {
+    const plot = this.plots.find((p) => p.plotId === plotId);
+    const managerMult = plot && this.isStaffActive(plot, 'manager') ? 1.15 : 1;
     const item = this.player.inventory.find((i) => i.branchPlotId === plotId && i.shelfPrice);
     if (item) {
-      const price = item.shelfPrice ?? 100;
+      const price = Math.round((item.shelfPrice ?? 100) * managerMult);
       this.player.cash += price;
       this.player.stats.partsSold += 1;
       this.player.inventory = this.player.inventory.filter((i) => i.uid !== item.uid);
@@ -1925,7 +2105,7 @@ export class GameEngine {
     }
     const pc = this.player.assembledPCs.find((p) => p.branchPlotId === plotId && p.shelfPrice);
     if (pc) {
-      const price = pc.shelfPrice ?? 700;
+      const price = Math.round((pc.shelfPrice ?? 700) * managerMult);
       this.player.cash += price;
       this.player.stats.partsSold += 1;
       this.player.assembledPCs = this.player.assembledPCs.filter((p) => p.uid !== pc.uid);
@@ -1940,23 +2120,97 @@ export class GameEngine {
 
   private runAutomatedShelfSales(): void {
     for (const p of this.plots) {
-      if (!p.isPlayerOwned || !p.staff.cashier) continue;
-      if (Math.random() < 0.32 * p.trafficMultiplier) {
+      if (!this.isStaffActive(p, 'cashier')) continue;
+      // Kassada gözləyən BUY_SHELF müştərisinə dərhal xidmət et
+      const buyer = this.customers.find(
+        (c) => c.targetPlotId === p.plotId && c.state === 'WAITING_COUNTER' && c.intent === 'BUY_SHELF'
+      );
+      if (buyer && this.trySellRandomShelfItemToCustomer(p.plotId, buyer)) {
+        this.sendCustomerAway(buyer);
+        continue;
+      }
+      if (Math.random() < 0.45 * p.trafficMultiplier) {
         this.trySellRandomShelfItemToCustomer(p.plotId);
       }
+    }
+  }
+
+  private runAutomatedTechnicianWork(): void {
+    for (const p of this.plots) {
+      if (!this.isStaffActive(p, 'technician')) continue;
+
+      // 1) Kassada gözləyən TƏMİR müştərisinə avtomatik xidmət (usta haqqının 75%-i dükana qalır)
+      const repairCust = this.customers.find(
+        (c) => c.targetPlotId === p.plotId && c.state === 'WAITING_COUNTER' && c.intent === 'REPAIR_JOB'
+      );
+      if (repairCust) {
+        const pay = Math.round((repairCust.repairReward ?? 120) * 0.75);
+        this.player.cash += pay;
+        this.player.stats.repairedCount += 1;
+        this.player.reputation = Math.min(100, this.player.reputation + 1);
+        p.ledger.repairsCount += 1;
+        this.recordRevenue(p.plotId, pay);
+        soundEngine.cashChime();
+        this.toast(`${p.branchName} ustası ${repairCust.name} təmirini bitirdi (+${pay} ₼).`, 'ok');
+        this.sendCustomerAway(repairCust);
+        this.updateHud();
+        continue;
+      }
+
+      // 2) Anbardakı (vitrində olmayan) yoxlanılmamış və ya sadə nasaz detalları avto yoxla / təmir et
+      const candidate = this.player.inventory.find(
+        (i) =>
+          !i.shelfPrice &&
+          (!i.isTested ||
+            i.fault === 'DRY_PASTE' ||
+            i.fault === 'CORRUPT_BIOS' ||
+            i.fault === 'BLOWN_CAPACITOR')
+      );
+      if (!candidate) continue;
+
+      candidate.isTested = true;
+      candidate.dieInspected = true;
+      candidate.railsProbed = true;
+      if (candidate.fault === 'FAKE_SILICON_DIE') {
+        this.player.stats.fakesCaught += 1;
+        this.toast(`Usta saxta çip aşkar etdi: ${getSpec(candidate.specId).name}!`, 'danger');
+      } else if (
+        candidate.fault === 'DRY_PASTE' ||
+        candidate.fault === 'CORRUPT_BIOS' ||
+        candidate.fault === 'BLOWN_CAPACITOR'
+      ) {
+        if (candidate.fault === 'DRY_PASTE' && this.player.supplies.thermalPaste > 0) {
+          this.player.supplies.thermalPaste -= 1;
+        } else if (candidate.fault === 'BLOWN_CAPACITOR' && this.player.supplies.capacitors > 0) {
+          this.player.supplies.capacitors -= 1;
+        }
+        candidate.fault = 'NONE';
+        candidate.condition = Math.max(candidate.condition, 92);
+        this.player.stats.repairedCount += 1;
+        p.ledger.repairsCount += 1;
+        this.toast(`Usta detalı təmir etdi: ${getSpec(candidate.specId).name} (92%).`, 'ok');
+      } else {
+        this.player.stats.inspectedCount += 1;
+      }
+      this.updateHud();
+      break;
     }
   }
 
   private checkInspectionRaid(): void {
     const risky = this.player.inventory.filter((i) => i.undocumented && i.shelfPrice);
     if (risky.length === 0) return;
-    const fine = risky.length * 260;
+    const hasActiveManager = this.plots.some((p) => this.isStaffActive(p, 'manager'));
+    const fine = Math.round(risky.length * 260 * (hasActiveManager ? 0.5 : 1));
     this.player.inventory = this.player.inventory.filter((i) => !(i.undocumented && i.shelfPrice));
     this.player.cash = Math.max(0, this.player.cash - fine);
-    this.player.reputation = Math.max(0, this.player.reputation - 10);
+    this.player.reputation = Math.max(0, this.player.reputation - (hasActiveManager ? 5 : 10));
     this.player.stats.raidsFined += 1;
     soundEngine.raidAlert();
-    this.toast(`Yoxlama reydi! ${risky.length} sənədsiz detal müsadirə olundu. Cərimə: -${fine} ₼!`, 'danger');
+    this.toast(
+      `Yoxlama reydi! ${risky.length} sənədsiz detal müsadirə olundu. Cərimə: -${fine} ₼${hasActiveManager ? ' (Müdir 50% azaltdı)' : ''}!`,
+      'danger'
+    );
     this.updateHud();
   }
 
@@ -1967,16 +2221,23 @@ export class GameEngine {
     this.auctionStartedToday = false;
     this.player.dailyCalloutsDone = 0;
 
-    // Collect daily rent, staff salaries & active loan installment
+    // Collect daily rent & active staff salaries (disabled branches/staff pay 0; no refunds)
     let totalCost = 0;
     for (const p of this.plots) {
       if (!p.isPlayerOwned) continue;
-      let cost = p.rentPerDay;
-      if (p.staff.cashier) cost += 80;
-      if (p.staff.technician) cost += 110;
-      if (p.staff.manager) cost += 150;
-      totalCost += cost;
       p.ledger.todayRevenue = 0;
+      if (p.isDisabled) {
+        p.ledger.todayExpense = 0;
+        continue;
+      }
+      let cost = p.rentPerDay;
+      if (this.isStaffActive(p, 'cashier')) cost += 80;
+      if (this.isStaffActive(p, 'technician')) cost += 110;
+      if (this.isStaffActive(p, 'manager')) cost += 150;
+      if (this.isStaffActive(p, 'manager')) {
+        cost = Math.round(cost * 0.85);
+      }
+      totalCost += cost;
       p.ledger.todayExpense = cost;
     }
     if ((this.player.loanDaysRemaining ?? 0) > 0) {

@@ -111,6 +111,39 @@ export const HARDWARE_CATALOG: HardwareSpec[] = [
     perfScore: 122,
     siliconDieCode: 'RAPHAEL-3D',
   },
+  {
+    id: 'cpu-i9-14900ks',
+    name: 'Intel Core i9 14900KS',
+    brand: 'Intel',
+    category: 'CPU',
+    basePrice: 3600,
+    socket: 'LGA1700',
+    tdpWatts: 253,
+    perfScore: 148,
+    siliconDieCode: 'RAPTOR-24KS',
+  },
+  {
+    id: 'cpu-ultra-9-285k',
+    name: 'Intel Core Ultra 9 285K',
+    brand: 'Intel',
+    category: 'CPU',
+    basePrice: 5400,
+    socket: 'LGA1700',
+    tdpWatts: 250,
+    perfScore: 162,
+    siliconDieCode: 'ARROW-24K',
+  },
+  {
+    id: 'cpu-r9-9950x3d',
+    name: 'AMD Ryzen 9 9950X3D',
+    brand: 'AMD',
+    category: 'CPU',
+    basePrice: 5800,
+    socket: 'AM5',
+    tdpWatts: 170,
+    perfScore: 168,
+    siliconDieCode: 'GRANITE-3D',
+  },
 
   // GPUs (9) — siliconDieCode powers the fake BIOS-flashed card mechanic
   {
@@ -211,6 +244,28 @@ export const HARDWARE_CATALOG: HardwareSpec[] = [
     gpuLengthMm: 336,
     perfScore: 195,
     siliconDieCode: 'AD102-300',
+  },
+  {
+    id: 'gpu-rtx-5080',
+    name: 'RTX 5080 16GB',
+    brand: 'NVIDIA',
+    category: 'GPU',
+    basePrice: 6800,
+    tdpWatts: 360,
+    gpuLengthMm: 330,
+    perfScore: 225,
+    siliconDieCode: 'GB203-400',
+  },
+  {
+    id: 'gpu-rtx-5090',
+    name: 'RTX 5090 32GB',
+    brand: 'NVIDIA',
+    category: 'GPU',
+    basePrice: 14500,
+    tdpWatts: 575,
+    gpuLengthMm: 358,
+    perfScore: 290,
+    siliconDieCode: 'GB202-300',
   },
 
   // Motherboards (8)
@@ -318,6 +373,32 @@ export const HARDWARE_CATALOG: HardwareSpec[] = [
     tdpWatts: 60,
     perfScore: 98,
   },
+  {
+    id: 'mb-z890-godlike',
+    name: 'Z890 Meg Godlike DDR5',
+    brand: 'MSI',
+    category: 'MOTHERBOARD',
+    basePrice: 3900,
+    socket: 'LGA1700',
+    ramType: 'DDR5',
+    formFactor: 'ATX',
+    vrmTier: 4,
+    tdpWatts: 75,
+    perfScore: 132,
+  },
+  {
+    id: 'mb-x870e-apex',
+    name: 'X870E Crosshair Extreme',
+    brand: 'ASUS',
+    category: 'MOTHERBOARD',
+    basePrice: 4100,
+    socket: 'AM5',
+    ramType: 'DDR5',
+    formFactor: 'ATX',
+    vrmTier: 4,
+    tdpWatts: 75,
+    perfScore: 136,
+  },
 
   // RAM (6)
   {
@@ -392,6 +473,18 @@ export const HARDWARE_CATALOG: HardwareSpec[] = [
     tdpWatts: 14,
     perfScore: 106,
   },
+  {
+    id: 'ram-128-d5-6800',
+    name: '128GB (2x64) DDR5 6800MHz',
+    brand: 'G.Skill',
+    category: 'RAM',
+    basePrice: 2850,
+    ramType: 'DDR5',
+    ramGb: 128,
+    ramMhz: 6800,
+    tdpWatts: 20,
+    perfScore: 140,
+  },
 
   // Storage (5)
   {
@@ -448,6 +541,17 @@ export const HARDWARE_CATALOG: HardwareSpec[] = [
     storageKind: 'NVME_GEN4',
     tdpWatts: 8,
     perfScore: 98,
+  },
+  {
+    id: 'st-nvme-4tb-gen5',
+    name: '4TB NVMe Gen5 Ultra',
+    brand: 'Samsung',
+    category: 'STORAGE',
+    basePrice: 1950,
+    storageGb: 4000,
+    storageKind: 'NVME_GEN4',
+    tdpWatts: 12,
+    perfScore: 130,
   },
 
   // PSUs (6)
@@ -516,6 +620,17 @@ export const HARDWARE_CATALOG: HardwareSpec[] = [
     psuQuality: 'PLATINUM',
     tdpWatts: 0,
     perfScore: 102,
+  },
+  {
+    id: 'psu-1600-titanium',
+    name: '1600W 80+ Titanium',
+    brand: 'Seasonic',
+    category: 'PSU',
+    basePrice: 2400,
+    psuWatts: 1600,
+    psuQuality: 'PLATINUM',
+    tdpWatts: 0,
+    perfScore: 135,
   },
 
   // Case + Cooler bundles (6)
@@ -590,6 +705,18 @@ export const HARDWARE_CATALOG: HardwareSpec[] = [
     coolingTdp: 320,
     tdpWatts: 22,
     perfScore: 108,
+  },
+  {
+    id: 'cc-custom-loop',
+    name: 'Full Tower Custom Water Loop',
+    brand: 'EKWB',
+    category: 'CASE_COOLER',
+    basePrice: 2900,
+    formFactor: 'ATX',
+    maxGpuLengthMm: 440,
+    coolingTdp: 480,
+    tdpWatts: 30,
+    perfScore: 138,
   },
 ];
 
