@@ -1,6 +1,7 @@
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import {
   AuctionLot,
+  GameSnapshot,
   NetworkStatus,
   PlayerState,
   PublicListing,
@@ -10,10 +11,31 @@ import {
 } from '../types/models';
 
 const CONFIG_KEY = 'silicon_street_supabase_cfg_v1';
+const SESSION_TOKEN_KEY = 'silicon_street_auth_token_v1';
+const LOCAL_ACCOUNTS_KEY = 'silicon_street_local_accounts_v1';
 
 interface StoredConfig {
   url: string;
   anonKey: string;
+}
+
+export interface AuthResult {
+  ok: boolean;
+  error?: string;
+  accountId?: string;
+  username?: string;
+  sessionToken?: string;
+  starterPlotId?: number;
+  ownedPlots?: number[];
+  saveJson?: GameSnapshot | null;
+}
+
+export interface PersistedBranchRow {
+  plot_id: number;
+  owner_id: string;
+  owner_name: string;
+  branch_name: string;
+  rent_per_day: number;
 }
 
 export interface SupabaseCallbacks {
@@ -44,16 +66,44 @@ function readEnvCredentials(): StoredConfig {
   return { url: '', anonKey: '' };
 }
 
+interface LocalAccountRecord {
+  id: string;
+  username: string;
+  password: string;
+  starterPlotId: number;
+  ownedPlots: number[];
+  saveJson: GameSnapshot | null;
+}
+
+function readLocalAccounts(): LocalAccountRecord[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_ACCOUNTS_KEY);
+    return raw ? (JSON.parse(raw) as LocalAccountRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalAccounts(list: LocalAccountRecord[]): void {
+  try {
+    localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}
+
 export class SupabaseService {
   private client: SupabaseClient | null = null;
   private channel: RealtimeChannel | null = null;
   private remoteMap = new Map<string, RemotePlayerState>();
   private lastBroadcastAt = 0;
+  private lastCloudSaveAt = 0;
+  private sessionToken: string | null = null;
   private callbacks: SupabaseCallbacks;
   private status: NetworkStatus = {
     mode: 'HYBRID_LOCAL',
     connected: false,
-    label: 'Yerli Məhəllə (Supabase hazır)',
+    label: 'Yerli Məhəllə',
     url: '',
     onlinePlayers: 1,
     lastSyncAt: null,
@@ -61,6 +111,32 @@ export class SupabaseService {
 
   constructor(callbacks: SupabaseCallbacks) {
     this.callbacks = callbacks;
+    try {
+      this.sessionToken = localStorage.getItem(SESSION_TOKEN_KEY);
+    } catch {
+      this.sessionToken = null;
+    }
+    this.ensureClient();
+  }
+
+  private ensureClient(): SupabaseClient | null {
+    if (this.client) return this.client;
+    const cfg = readEnvCredentials();
+    if (!cfg.url || !cfg.anonKey || !cfg.url.startsWith('https://')) {
+      return null;
+    }
+    try {
+      this.client = createClient(cfg.url, cfg.anonKey, {
+        realtime: { params: { eventsPerSecond: 10 } },
+      });
+      return this.client;
+    } catch {
+      return null;
+    }
+  }
+
+  public isCloudConfigured(): boolean {
+    return this.ensureClient() !== null;
   }
 
   public getStatus(): NetworkStatus {
@@ -71,13 +147,308 @@ export class SupabaseService {
     return readEnvCredentials();
   }
 
+  public getSessionToken(): string | null {
+    return this.sessionToken;
+  }
+
+  private setSessionToken(token: string | null): void {
+    this.sessionToken = token;
+    try {
+      if (token) localStorage.setItem(SESSION_TOKEN_KEY, token);
+      else localStorage.removeItem(SESSION_TOKEN_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  // --- Authentication & Server-Authoritative Plot Allocation ---
+
+  public async registerAccount(username: string, password: string): Promise<AuthResult> {
+    const clean = username.trim();
+    if (clean.length < 3 || clean.length > 18) {
+      return { ok: false, error: 'İstifadəçi adı 3 ilə 18 simvol arası olmalıdır.' };
+    }
+    if (password.length < 4) {
+      return { ok: false, error: 'Şifrə ən azı 4 simvol olmalıdır.' };
+    }
+
+    const client = this.ensureClient();
+    if (client) {
+      const { data, error } = await client.rpc('register_account', {
+        p_username: clean,
+        p_password: password,
+      });
+      if (error) {
+        return { ok: false, error: 'Server xətası: ' + error.message };
+      }
+      const res = data as Record<string, unknown> | null;
+      if (!res || !res.ok) {
+        return { ok: false, error: String(res?.error ?? 'Qeydiyyat alınmadı.') };
+      }
+      const token = String(res.session_token ?? '');
+      this.setSessionToken(token);
+      return {
+        ok: true,
+        accountId: String(res.account_id),
+        username: String(res.username),
+        sessionToken: token,
+        starterPlotId: Number(res.starter_plot_id ?? 1),
+        ownedPlots: Array.isArray(res.owned_plots) ? (res.owned_plots as number[]) : [Number(res.starter_plot_id ?? 1)],
+        saveJson: (res.save_json as GameSnapshot | null) ?? null,
+      };
+    }
+
+    // Offline fallback auth
+    const list = readLocalAccounts();
+    if (list.some((a) => a.username.toLowerCase() === clean.toLowerCase())) {
+      return { ok: false, error: 'Bu istifadəçi adı artıq tutulub.' };
+    }
+    const priority = [1, 2, 4, 6, 7, 9, 11, 12, 3, 5, 8, 10];
+    const taken = new Set(list.flatMap((a) => a.ownedPlots));
+    const starterPlotId = priority.find((p) => !taken.has(p));
+    if (!starterPlotId) {
+      return { ok: false, error: 'Məhəllədə boş obyekt qalmayıb.' };
+    }
+    const rec: LocalAccountRecord = {
+      id: `local-${Date.now()}-${Math.floor(Math.random() * 9999)}`,
+      username: clean,
+      password,
+      starterPlotId,
+      ownedPlots: [starterPlotId],
+      saveJson: null,
+    };
+    list.push(rec);
+    writeLocalAccounts(list);
+    this.setSessionToken(`local:${rec.id}`);
+    return {
+      ok: true,
+      accountId: rec.id,
+      username: rec.username,
+      sessionToken: `local:${rec.id}`,
+      starterPlotId: rec.starterPlotId,
+      ownedPlots: [...rec.ownedPlots],
+      saveJson: null,
+    };
+  }
+
+  public async loginAccount(username: string, password: string): Promise<AuthResult> {
+    const clean = username.trim();
+    if (!clean || !password) {
+      return { ok: false, error: 'İstifadəçi adı və şifrəni daxil et.' };
+    }
+
+    const client = this.ensureClient();
+    if (client) {
+      const { data, error } = await client.rpc('login_account', {
+        p_username: clean,
+        p_password: password,
+      });
+      if (error) {
+        return { ok: false, error: 'Server xətası: ' + error.message };
+      }
+      const res = data as Record<string, unknown> | null;
+      if (!res || !res.ok) {
+        return { ok: false, error: String(res?.error ?? 'İstifadəçi adı və ya şifrə yanlışdır.') };
+      }
+      const token = String(res.session_token ?? '');
+      this.setSessionToken(token);
+      return {
+        ok: true,
+        accountId: String(res.account_id),
+        username: String(res.username),
+        sessionToken: token,
+        starterPlotId: Number(res.starter_plot_id ?? 1),
+        ownedPlots: Array.isArray(res.owned_plots) ? (res.owned_plots as number[]) : [Number(res.starter_plot_id ?? 1)],
+        saveJson: (res.save_json as GameSnapshot | null) ?? null,
+      };
+    }
+
+    const list = readLocalAccounts();
+    const acc = list.find(
+      (a) => a.username.toLowerCase() === clean.toLowerCase() && a.password === password
+    );
+    if (!acc) {
+      return { ok: false, error: 'İstifadəçi adı və ya şifrə yanlışdır.' };
+    }
+    this.setSessionToken(`local:${acc.id}`);
+    return {
+      ok: true,
+      accountId: acc.id,
+      username: acc.username,
+      sessionToken: `local:${acc.id}`,
+      starterPlotId: acc.starterPlotId,
+      ownedPlots: [...acc.ownedPlots],
+      saveJson: acc.saveJson,
+    };
+  }
+
+  public async resumeSession(): Promise<AuthResult> {
+    const token = this.sessionToken;
+    if (!token) return { ok: false };
+
+    const client = this.ensureClient();
+    if (client && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('resume_session', { p_token: token });
+      if (error || !data || !(data as Record<string, unknown>).ok) {
+        this.setSessionToken(null);
+        return { ok: false };
+      }
+      const res = data as Record<string, unknown>;
+      return {
+        ok: true,
+        accountId: String(res.account_id),
+        username: String(res.username),
+        sessionToken: token,
+        starterPlotId: Number(res.starter_plot_id ?? 1),
+        ownedPlots: Array.isArray(res.owned_plots) ? (res.owned_plots as number[]) : [Number(res.starter_plot_id ?? 1)],
+        saveJson: (res.save_json as GameSnapshot | null) ?? null,
+      };
+    }
+
+    if (token.startsWith('local:')) {
+      const id = token.slice(6);
+      const acc = readLocalAccounts().find((a) => a.id === id);
+      if (!acc) {
+        this.setSessionToken(null);
+        return { ok: false };
+      }
+      return {
+        ok: true,
+        accountId: acc.id,
+        username: acc.username,
+        sessionToken: token,
+        starterPlotId: acc.starterPlotId,
+        ownedPlots: [...acc.ownedPlots],
+        saveJson: acc.saveJson,
+      };
+    }
+    return { ok: false };
+  }
+
+  public async logout(): Promise<void> {
+    const token = this.sessionToken;
+    this.setSessionToken(null);
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      await client.rpc('logout_session', { p_token: token }).then(() => undefined, () => undefined);
+    }
+    await this.disconnect();
+  }
+
+  public async fetchAllBranches(): Promise<PersistedBranchRow[]> {
+    const client = this.ensureClient();
+    if (client) {
+      const { data } = await client.from('branches').select('*');
+      if (Array.isArray(data)) return data as PersistedBranchRow[];
+      return [];
+    }
+    const list = readLocalAccounts();
+    const out: PersistedBranchRow[] = [];
+    for (const acc of list) {
+      for (const pid of acc.ownedPlots) {
+        out.push({
+          plot_id: pid,
+          owner_id: acc.id,
+          owner_name: acc.username,
+          branch_name: `${acc.username} #${acc.ownedPlots.indexOf(pid) + 1}`,
+          rent_per_day: 90,
+        });
+      }
+    }
+    return out;
+  }
+
+  public async saveCloudState(snapshot: GameSnapshot, force = false): Promise<void> {
+    const token = this.sessionToken;
+    if (!token) return;
+    const now = Date.now();
+    if (!force && now - this.lastCloudSaveAt < 7000) return;
+    this.lastCloudSaveAt = now;
+
+    const client = this.ensureClient();
+    if (client && !token.startsWith('local:')) {
+      await client
+        .rpc('save_account_state', { p_token: token, p_save_json: snapshot })
+        .then(() => undefined, () => undefined);
+      return;
+    }
+
+    if (token.startsWith('local:')) {
+      const id = token.slice(6);
+      const list = readLocalAccounts();
+      const acc = list.find((a) => a.id === id);
+      if (acc) {
+        acc.saveJson = snapshot;
+        writeLocalAccounts(list);
+      }
+    }
+  }
+
+  public async claimPlotAuthenticated(
+    plot: ShopPlot,
+    branchName: string,
+    player: PlayerState
+  ): Promise<{ ok: boolean; error?: string }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client) {
+      if (!token || token.startsWith('local:')) {
+        return { ok: false, error: 'Online obyekt açmaq üçün hesabla daxil ol.' };
+      }
+      const { data, error } = await client.rpc('claim_plot_auth', {
+        p_token: token,
+        p_plot_id: plot.plotId,
+        p_branch_name: branchName,
+        p_rent_per_day: plot.rentPerDay,
+      });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      const res = data as { ok?: boolean; error?: string } | null;
+      if (!res?.ok) {
+        return { ok: false, error: res?.error ?? 'Bu obyekt artıq başqa oyunçuya aiddir.' };
+      }
+      if (this.channel && this.status.connected) {
+        void this.channel.send({
+          type: 'broadcast',
+          event: 'plot_claim',
+          payload: {
+            plotId: plot.plotId,
+            ownerId: player.id,
+            ownerName: player.name,
+            branchName,
+          },
+        });
+      }
+      return { ok: true };
+    }
+
+    // Local multi-account fallback
+    if (token?.startsWith('local:')) {
+      const id = token.slice(6);
+      const list = readLocalAccounts();
+      const conflict = list.find((a) => a.id !== id && a.ownedPlots.includes(plot.plotId));
+      if (conflict) {
+        return { ok: false, error: `Bu obyekt artıq ${conflict.username} adlı oyunçuya aiddir!` };
+      }
+      const mine = list.find((a) => a.id === id);
+      if (mine && !mine.ownedPlots.includes(plot.plotId)) {
+        mine.ownedPlots.push(plot.plotId);
+        writeLocalAccounts(list);
+      }
+    }
+    return { ok: true };
+  }
+
+  // --- Realtime Channel & Neighborhood Sync ---
+
   public async connectFromSavedOrEnv(localPlayer: PlayerState): Promise<void> {
     const cfg = readEnvCredentials();
     if (!cfg.url || !cfg.anonKey || !cfg.url.startsWith('https://')) {
       this.status = {
         mode: 'HYBRID_LOCAL',
         connected: false,
-        label: 'Yerli Məhəllə Rejimi',
+        label: 'Yerli Məhəllə',
         url: '',
         onlinePlayers: 1,
         lastSyncAt: null,
@@ -97,7 +468,7 @@ export class SupabaseService {
       this.status = {
         mode: 'HYBRID_LOCAL',
         connected: false,
-        label: 'Yerli Məhəllə Rejimi',
+        label: 'Yerli Məhəllə',
         url: '',
         onlinePlayers: 1,
         lastSyncAt: null,
@@ -118,7 +489,6 @@ export class SupabaseService {
       }
     }
     this.channel = null;
-    this.client = null;
     this.remoteMap.clear();
     this.callbacks.onRemotePlayersChange([]);
   }
@@ -161,6 +531,16 @@ export class SupabaseService {
           const p = payload as { listingId: string };
           if (p?.listingId) this.callbacks.onListingRemoved(p.listingId);
         })
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'branches' },
+          (change) => {
+            const row = change.new as PersistedBranchRow | undefined;
+            if (row && row.plot_id && row.owner_id) {
+              this.callbacks.onPlotClaimed(row.plot_id, row.owner_id, row.owner_name, row.branch_name);
+            }
+          }
+        )
         .on('presence', { event: 'sync' }, () => {
           this.emitPlayers();
         })
@@ -169,7 +549,7 @@ export class SupabaseService {
             this.status = {
               mode: 'ONLINE_SUPABASE',
               connected: true,
-              label: 'Online · Supabase Canlı',
+              label: 'Canlı · Supabase',
               url,
               onlinePlayers: 1 + this.remoteMap.size,
               lastSyncAt: Date.now(),
@@ -180,11 +560,11 @@ export class SupabaseService {
             this.status = {
               mode: 'HYBRID_LOCAL',
               connected: false,
-              label: 'Yerli Məhəllə (Əlaqə kəsildi)',
+              label: 'Yerli Məhəllə',
               url,
               onlinePlayers: 1,
               lastSyncAt: null,
-              error: 'Supabase kanalına qoşulmaq alınmadı. Açarları və schema.sql faylını yoxlayın.',
+              error: 'Realtime kanalına qoşulmaq alınmadı.',
             };
           }
           this.callbacks.onStatusChange(this.getStatus());
@@ -193,7 +573,7 @@ export class SupabaseService {
       this.status = {
         mode: 'HYBRID_LOCAL',
         connected: false,
-        label: 'Yerli Məhəllə Rejimi',
+        label: 'Yerli Məhəllə',
         url,
         onlinePlayers: 1,
         lastSyncAt: null,
@@ -218,15 +598,8 @@ export class SupabaseService {
     try {
       const { data: branches } = await this.client.from('branches').select('*');
       if (branches) {
-        for (const b of branches as Array<{
-          plot_id: number;
-          owner_id: string;
-          owner_name: string;
-          branch_name: string;
-        }>) {
-          if (b.owner_id !== localPlayerId) {
-            this.callbacks.onPlotClaimed(b.plot_id, b.owner_id, b.owner_name, b.branch_name);
-          }
+        for (const b of branches as PersistedBranchRow[]) {
+          this.callbacks.onPlotClaimed(b.plot_id, b.owner_id, b.owner_name, b.branch_name);
         }
       }
 
@@ -286,7 +659,7 @@ export class SupabaseService {
       this.status.lastSyncAt = Date.now();
       this.callbacks.onStatusChange(this.getStatus());
     } catch {
-      // Schema might not be run yet; realtime broadcast still works
+      // ignore transient errors
     }
   }
 
@@ -310,31 +683,6 @@ export class SupabaseService {
       lastSeen: now,
     };
     void this.channel.send({ type: 'broadcast', event: 'player_move', payload });
-  }
-
-  public async publishPlotClaim(plot: ShopPlot, player: PlayerState): Promise<void> {
-    if (!this.channel || !this.status.connected) return;
-    void this.channel.send({
-      type: 'broadcast',
-      event: 'plot_claim',
-      payload: {
-        plotId: plot.plotId,
-        ownerId: player.id,
-        ownerName: player.name,
-        branchName: plot.branchName,
-      },
-    });
-    if (this.client) {
-      await this.client
-        .rpc('claim_plot', {
-          p_plot_id: plot.plotId,
-          p_owner_id: player.id,
-          p_owner_name: player.name,
-          p_branch_name: plot.branchName,
-          p_rent_per_day: plot.rentPerDay,
-        })
-        .then(() => undefined, () => undefined);
-    }
   }
 
   public async publishListing(listing: PublicListing): Promise<void> {

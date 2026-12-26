@@ -16,6 +16,7 @@ export interface PcBuilderContext {
   onRefresh: () => void;
   onToast: (text: string, tone?: 'info' | 'ok' | 'danger') => void;
   onPcBuilt: (pc: AssembledPC, deliverToCustomer?: CustomerNPC) => void;
+  onNavigateWholesale?: () => void;
 }
 
 const SLOTS: Array<[PartCategory, string]> = [
@@ -119,6 +120,9 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
           <button class="btn-primary" id="btn-build-save" ${!report.compatible ? 'disabled' : ''}>
             ${orderCustomer ? 'Yığ və Təhvil Ver' : 'Yığ'}
           </button>
+          <button id="btn-nav-ws-pc" style="font-size:11.5px;border-color:var(--accent-info);color:#93c5fd;">
+            Çatışmayan detal al → Topdan Anbara yol göstər
+          </button>
         </div>
       </div>
     </div>
@@ -132,6 +136,10 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       soundEngine.click();
       ctx.onRefresh();
     });
+  });
+
+  container.querySelector('#btn-nav-ws-pc')?.addEventListener('click', () => {
+    ctx.onNavigateWholesale?.();
   });
 
   container.querySelector('#btn-build-save')?.addEventListener('click', () => {

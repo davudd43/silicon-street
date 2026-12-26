@@ -25,6 +25,7 @@ export interface WorkbenchContext {
   onOfferBuy?: (offer: number) => void;
   onDeliverRepair?: () => void;
   onReject?: () => void;
+  onNavigateWholesale?: () => void;
 }
 
 export function renderWorkbenchModal(
@@ -189,7 +190,12 @@ export function renderWorkbenchModal(
                       <button class="btn-danger" id="btn-reject-cust">İmtina</button>
                     </div>`
                   : ''
-              }`
+              }
+              <div style="margin-top:8px;">
+                <button id="btn-nav-ws-wb" style="width:100%;font-size:11.5px;border-color:var(--accent-info);color:#93c5fd;">
+                  Pasta / Kondensator / MOSFET al → Topdan Anbara yol göstər
+                </button>
+              </div>`
         }
       </div>
     </div>
@@ -287,5 +293,9 @@ export function renderWorkbenchModal(
 
   container.querySelector('#btn-reject-cust')?.addEventListener('click', () => {
     ctx.onReject?.();
+  });
+
+  container.querySelector('#btn-nav-ws-wb')?.addEventListener('click', () => {
+    ctx.onNavigateWholesale?.();
   });
 }

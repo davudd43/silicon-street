@@ -1,4 +1,5 @@
 import { TILE_SIZE } from '../data/neighborhoodMap';
+import { ShopPlot } from '../types/models';
 
 export interface GuideStep {
   id: string;
@@ -11,6 +12,69 @@ export interface GuideStep {
   boxH: number;
   zoom: number;
   revealPlotId?: number;
+}
+
+export function getOnboardingStepsForPlot(ownPlot?: ShopPlot): GuideStep[] {
+  const px = ownPlot ? ownPlot.x : 4;
+  const py = ownPlot ? ownPlot.y : 4;
+  const pw = ownPlot ? ownPlot.w : 8;
+  const ph = ownPlot ? ownPlot.h : 6;
+  const pid = ownPlot ? ownPlot.plotId : 1;
+  const doorAtBottom = ownPlot ? ownPlot.doorTileY === ownPlot.y + ownPlot.h - 1 : true;
+  const backRowY = doorAtBottom ? py + 1 : py + ph - 2;
+  const midY = doorAtBottom ? py + 3 : py + 2;
+
+  return [
+    {
+      id: 'shop-intro',
+      badge: `1 / 8 · ${ownPlot ? ownPlot.title.toUpperCase() : 'DÜKANIN'}`,
+      title: ownPlot ? ownPlot.branchName || ownPlot.title : 'Emalatxana #1',
+      description: 'WASD, yerə klik və ya mobil joysticklə gəz.',
+      focusX: (px + pw / 2) * TILE_SIZE,
+      focusY: (py + ph / 2) * TILE_SIZE,
+      boxW: pw * TILE_SIZE,
+      boxH: ph * TILE_SIZE,
+      zoom: 1.45,
+      revealPlotId: pid,
+    },
+    {
+      id: 'cash-counter',
+      badge: '2 / 8 · KASSA',
+      title: 'Müştəri Masası [E]',
+      description: 'Müştərilər burada detal satır, təmir verir və ya PC sifariş edir.',
+      focusX: (px + 1.5) * TILE_SIZE,
+      focusY: (midY + 0.5) * TILE_SIZE,
+      boxW: 48,
+      boxH: 56,
+      zoom: 1.9,
+      revealPlotId: pid,
+    },
+    {
+      id: 'test-bench',
+      badge: '3 / 8 · TEST STENDİ',
+      title: 'Diaqnostika və Lehim',
+      description: 'Vintləri açıb saxta çipləri tut, multimetrlə ölç və təmir et.',
+      focusX: (px + 2.5) * TILE_SIZE,
+      focusY: (backRowY + 0.5) * TILE_SIZE,
+      boxW: 44,
+      boxH: 44,
+      zoom: 1.95,
+      revealPlotId: pid,
+    },
+    {
+      id: 'pc-and-shelves',
+      badge: '4 / 8 · YIĞIM VƏ VİTRİN',
+      title: 'PC Yığımı [B] və Vitrin [I]',
+      description: '7 uyğun detaldan PC yığ, hazır malları vitrinə düzüb qiymət qoy.',
+      focusX: (px + 4.5) * TILE_SIZE,
+      focusY: (py + 2.5) * TILE_SIZE,
+      boxW: 156,
+      boxH: 100,
+      zoom: 1.85,
+      revealPlotId: pid,
+    },
+    ...ONBOARDING_STEPS.slice(4),
+  ];
 }
 
 export const ONBOARDING_STEPS: GuideStep[] = [
@@ -65,8 +129,8 @@ export const ONBOARDING_STEPS: GuideStep[] = [
   {
     id: 'wholesale-depot',
     badge: '5 / 8 · TOPDAN ANBAR',
-    title: 'Təzə Detallar və Ləvazimat',
-    description: 'Çatışmayan zavod detallarını və lehim ehtiyatlarını buradan al.',
+    title: 'Pasta, Ləvazimat və Təzə Detal',
+    description: 'Termopasta, kondensator, MOSFET və təzə detalları buradan al ("Yol" düyməsi yolu göstərir).',
     focusX: 56.5 * TILE_SIZE,
     focusY: 34.5 * TILE_SIZE,
     boxW: 9 * TILE_SIZE,

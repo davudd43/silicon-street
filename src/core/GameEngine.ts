@@ -14,7 +14,7 @@ import {
 } from '../data/neighborhoodMap';
 import { soundEngine } from '../audio/SoundEngine';
 import { WorldRenderer } from '../graphics/Renderer';
-import { SupabaseService } from '../net/SupabaseService';
+import { AuthResult, SupabaseService } from '../net/SupabaseService';
 import {
   getOfferAcceptanceChance,
   spawnAngryReturnCustomer,
@@ -53,6 +53,7 @@ import {
   ErpTab,
   renderAuctionModal,
   renderErpModal,
+  renderNavigationModal,
   renderNetworkModal,
   renderRivalShopModal,
   renderShadyDealerModal,
@@ -62,7 +63,8 @@ import { CatalogTab, renderHardwareGuideModal } from '../ui/HardwareGuideModal';
 import { renderWorkbenchModal } from '../ui/WorkbenchModal';
 import { Icons } from '../ui/Icons';
 import {
-  ONBOARDING_STEPS,
+  GuideStep,
+  getOnboardingStepsForPlot,
   hasSeenOnboardingGuide,
   markOnboardingGuideSeen,
 } from '../ui/OnboardingGuide';
@@ -74,6 +76,7 @@ type ModalKind =
   | 'PC_BUILDER'
   | 'ERP'
   | 'CATALOG'
+  | 'NAV'
   | 'WHOLESALE'
   | 'AUCTION'
   | 'SHADY'
@@ -134,7 +137,13 @@ export class GameEngine {
   private activeRivalPlotId: number | null = null;
   private guideActive = false;
   private guideStepIndex = 0;
+  private guideSteps: GuideStep[] = getOnboardingStepsForPlot();
   private savedPreGuideZoom = 1.5;
+  private authMode: 'LOGIN' | 'REGISTER' = 'LOGIN';
+  private pendingSession: AuthResult | null = null;
+  private starterPlotId = 1;
+  private activeWaypoint: { label: string; x: number; y: number; color: string } | null = null;
+  private mobileDrawerOpen = false;
   private activePcParts: PcPartsMap = {
     CPU: null,
     MOTHERBOARD: null,
@@ -153,22 +162,19 @@ export class GameEngine {
     this.minimapCtx = this.minimapCanvas.getContext('2d')!;
     this.renderer = new WorldRenderer();
 
-    // Load or initialize state
-    const saved = loadGameSnapshot();
-    const localId = saved?.player.id ?? nextUid('plr');
-    const localName = saved?.player.name ?? 'Fazil';
-
-    this.plots = saved?.plots ?? createInitialPlots(localId, localName);
+    // Initialize default preview backdrop until authenticated
+    const localId = '';
+    const localName = '';
+    this.plots = createInitialPlots(localId, localName, 0);
     this.map = buildNeighborhoodMap(this.plots);
-    this.player = saved?.player ?? this.createStarterPlayer(localId, localName);
-    this.day = saved?.day ?? 1;
-    this.gameMinutes = saved?.gameMinutes ?? 540;
-    this.activeNews = saved?.activeNews ?? rollDailyNews(this.day);
-    this.marketMultipliers =
-      saved?.marketMultipliers ?? computeMultipliersFromNews(this.activeNews);
-    this.pendingReturns = saved?.pendingReturns ?? [];
-    this.rivalListings = saved?.rivalListings ?? this.createInitialRivalListings();
-    this.tradeMessages = saved?.tradeMessages ?? [
+    this.player = this.createStarterPlayer('guest', 'Qonaq', 1);
+    this.day = 1;
+    this.gameMinutes = 540;
+    this.activeNews = rollDailyNews(this.day);
+    this.marketMultipliers = computeMultipliersFromNews(this.activeNews);
+    this.pendingReturns = [];
+    this.rivalListings = this.createInitialRivalListings();
+    this.tradeMessages = [
       {
         id: 'sys-init',
         senderId: 'system',
@@ -184,33 +190,6 @@ export class GameEngine {
     this.refreshShadyStock();
     this.initBotRivals();
 
-    // First immediate customer at player's starter shop (with a sneaky fake GPU or fault to showcase!)
-    const starterPlot = this.plots[0];
-    const firstCust = spawnCustomerForPlot(starterPlot, this.marketMultipliers, 'SELL_PART');
-    firstCust.x = (starterPlot.x + 1.5) * TILE_SIZE;
-    firstCust.y = (starterPlot.y + 4.1) * TILE_SIZE;
-    firstCust.waypoints = [];
-    firstCust.state = 'WAITING_COUNTER';
-    firstCust.dir = 'up';
-    firstCust.offeredItem = {
-      uid: nextUid('starter-fake'),
-      specId: 'gpu-rx-580',
-      disguisedAsSpecId: 'gpu-rtx-4070',
-      condition: 74,
-      isUsed: true,
-      isTested: false,
-      dieInspected: false,
-      railsProbed: false,
-      stressTested: false,
-      fault: 'FAKE_SILICON_DIE',
-      undocumented: false,
-      costBasis: 160,
-    };
-    firstCust.askingPrice = 690;
-    firstCust.minAcceptablePrice = 75;
-    firstCust.dialogue = 'Salam usta! Təmiz RTX 4070 satıram, tələsirəm deyə ucuz (690 ₼) verirəm!';
-    this.customers.push(firstCust);
-
     this.supabase = new SupabaseService({
       onRemotePlayersChange: (players) => {
         this.remoteOnlinePlayers = players;
@@ -218,7 +197,15 @@ export class GameEngine {
       onTradeMessage: (msg) => this.pushTradeMessage(msg, false),
       onPlotClaimed: (plotId, ownerId, ownerName, branchName) => {
         const plot = this.plots.find((p) => p.plotId === plotId);
-        if (plot && ownerId !== this.player.id) {
+        if (!plot) return;
+        if (ownerId === this.player.id) {
+          plot.ownerId = ownerId;
+          plot.ownerName = ownerName;
+          plot.branchName = branchName;
+          plot.isPlayerOwned = true;
+          plot.isRivalBot = false;
+          plot.awningColor = '#d9822b';
+        } else {
           plot.ownerId = ownerId;
           plot.ownerName = ownerName;
           plot.branchName = branchName;
@@ -256,9 +243,24 @@ export class GameEngine {
     this.mountHudIcons();
     this.bindEvents();
     this.handleResize();
+    this.syncBusyUiClass();
     this.updateHud();
     this.renderChat();
     this.renderMissions();
+    void this.checkSavedAuthSession();
+  }
+
+  private async checkSavedAuthSession(): Promise<void> {
+    const res = await this.supabase.resumeSession();
+    if (res.ok && res.username) {
+      this.pendingSession = res;
+      const resumeBox = document.getElementById('auth-resume-box');
+      const authForm = document.getElementById('auth-form');
+      const resumeBtn = document.getElementById('btn-resume-session');
+      if (resumeBtn) resumeBtn.textContent = `Davam et (@${res.username})`;
+      if (resumeBox) resumeBox.style.display = 'flex';
+      if (authForm) authForm.style.display = 'none';
+    }
   }
 
   private mountHudIcons(): void {
@@ -267,6 +269,9 @@ export class GameEngine {
       if (el) el.innerHTML = svg;
     };
     setIcon('icon-rep', Icons.star);
+    setIcon('icon-compass', Icons.compass);
+    setIcon('icon-mob-compass', Icons.compass);
+    setIcon('icon-mob-menu', Icons.menu);
     setIcon('icon-shop', Icons.shop);
     setIcon('icon-cpu', Icons.cpu);
     setIcon('icon-catalog', Icons.catalog);
@@ -278,7 +283,7 @@ export class GameEngine {
     setIcon('btn-toggle-sound', Icons.soundOn);
   }
 
-  private createStarterPlayer(id: string, name: string): PlayerState {
+  private createStarterPlayer(id: string, name: string, starterPlotId: number): PlayerState {
     const inv: HardwareItem[] = [
       generateNewWholesaleItem('cpu-r5-5600', 225),
       generateNewWholesaleItem('mb-b550-tomahawk', 235),
@@ -303,11 +308,15 @@ export class GameEngine {
     ];
     inv[0].originNote = 'Başlanğıc stok';
 
+    const plot = this.plots.find((p) => p.plotId === starterPlotId) ?? this.plots[0];
+    const spawnX = (plot.x + plot.w / 2) * TILE_SIZE;
+    const spawnY = (plot.y + plot.h / 2 + 0.5) * TILE_SIZE;
+
     return {
       id,
       name,
-      x: 7.5 * TILE_SIZE,
-      y: 7.6 * TILE_SIZE,
+      x: spawnX,
+      y: spawnY,
       dir: 'down',
       walkFrame: 0,
       cash: 2450,
@@ -392,18 +401,103 @@ export class GameEngine {
     );
   }
 
-  public start(): void {
-    const overlay = document.getElementById('title-overlay');
-    const nameInput = document.getElementById('input-player-name') as HTMLInputElement;
-    const chosen = nameInput.value.trim();
-    if (chosen) {
-      this.player.name = chosen;
-      const own = this.plots.find((p) => p.plotId === 1 && p.isPlayerOwned);
-      if (own) own.ownerName = chosen;
+  private async enterWithSession(auth: AuthResult): Promise<void> {
+    if (!auth.ok || !auth.accountId || !auth.username) return;
+    const starterId = auth.starterPlotId ?? 1;
+    this.starterPlotId = starterId;
+
+    // Fetch authoritative server ownership of all 12 plots FIRST so nobody steals another player's shop
+    const serverBranches = await this.supabase.fetchAllBranches();
+    this.plots = createInitialPlots(auth.accountId, auth.username, starterId);
+
+    for (const row of serverBranches) {
+      const p = this.plots.find((x) => x.plotId === row.plot_id);
+      if (!p) continue;
+      p.ownerId = row.owner_id;
+      p.ownerName = row.owner_name;
+      p.branchName = row.branch_name;
+      p.isPlayerOwned = row.owner_id === auth.accountId;
+      p.isRivalBot = false;
+      p.awningColor = p.isPlayerOwned ? '#d9822b' : '#2ea043';
     }
-    overlay?.classList.add('hidden');
+
+    // Load cloud save if exists, else local save matching this exact accountId, else fresh starter
+    const localSnap = loadGameSnapshot();
+    const snap =
+      auth.saveJson ??
+      (localSnap && localSnap.player.id === auth.accountId ? localSnap : null);
+
+    if (snap && snap.player) {
+      this.player = snap.player;
+      this.player.id = auth.accountId;
+      this.player.name = auth.username;
+      this.day = snap.day ?? 1;
+      this.gameMinutes = snap.gameMinutes ?? 540;
+      this.pendingReturns = snap.pendingReturns ?? [];
+      // Restore owned branch staff & ledgers only for plots still owned by this account
+      for (const savedPlot of snap.plots ?? []) {
+        const cur = this.plots.find((p) => p.plotId === savedPlot.plotId && p.isPlayerOwned);
+        if (cur) {
+          cur.staff = savedPlot.staff ?? cur.staff;
+          cur.ledger = savedPlot.ledger ?? cur.ledger;
+        }
+      }
+    } else {
+      this.player = this.createStarterPlayer(auth.accountId, auth.username, starterId);
+      this.day = 1;
+      this.gameMinutes = 540;
+      this.pendingReturns = [];
+    }
+
+    this.map = buildNeighborhoodMap(this.plots);
+    this.rivalListings = this.createInitialRivalListings();
+    this.initBotRivals();
+    this.customers = [];
+
+    // Spawn starter fake-GPU customer inside THIS player's own starter shop (not hardcoded plot #1!)
+    const myPlot = this.plots.find((p) => p.plotId === starterId) ?? this.plots.find((p) => p.isPlayerOwned) ?? this.plots[0];
+    this.guideSteps = getOnboardingStepsForPlot(myPlot);
+    const firstCust = spawnCustomerForPlot(myPlot, this.marketMultipliers, 'SELL_PART', this.player.cash);
+    const doorAtBottom = myPlot.doorTileY === myPlot.y + myPlot.h - 1;
+    firstCust.x = (myPlot.x + 1.5) * TILE_SIZE;
+    firstCust.y = (doorAtBottom ? myPlot.y + 4.1 : myPlot.y + 3.1) * TILE_SIZE;
+    firstCust.waypoints = [];
+    firstCust.state = 'WAITING_COUNTER';
+    firstCust.dir = 'up';
+    firstCust.offeredItem = {
+      uid: nextUid('starter-fake'),
+      specId: 'gpu-rx-580',
+      disguisedAsSpecId: 'gpu-rtx-4070',
+      condition: 74,
+      isUsed: true,
+      isTested: false,
+      dieInspected: false,
+      railsProbed: false,
+      stressTested: false,
+      fault: 'FAKE_SILICON_DIE',
+      undocumented: false,
+      costBasis: 160,
+    };
+    firstCust.askingPrice = 690;
+    firstCust.minAcceptablePrice = 75;
+    firstCust.dialogue = 'Salam usta! Təmiz RTX 4070 satıram, tələsirəm deyə ucuz (690 ₼) verirəm!';
+    this.customers.push(firstCust);
+
+    this.cameraX = this.player.x;
+    this.cameraY = this.player.y;
+    if (this.viewW < 820) {
+      this.zoom = 1.15;
+    }
+
+    const mobTag = document.getElementById('mob-account-tag');
+    if (mobTag) mobTag.textContent = `@${this.player.name} · ${myPlot.title}`;
+
+    document.getElementById('title-overlay')?.classList.add('hidden');
+    this.syncBusyUiClass();
     soundEngine.unlock();
     soundEngine.click();
+    this.updateHud();
+    this.renderMissions();
     void this.supabase.connectFromSavedOrEnv(this.player);
 
     if (!this.running) {
@@ -414,6 +508,68 @@ export class GameEngine {
     if (!hasSeenOnboardingGuide()) {
       this.openGuide(0);
     }
+    this.toast(`Xoş gəldin, @${this.player.name}! Dükanın: ${myPlot.title}`, 'ok');
+  }
+
+  private setWaypoint(dest: 'WHOLESALE' | 'OWN_SHOP' | 'CUSTOMS' | 'BACK_ALLEY' | 'CLEAR'): void {
+    if (dest === 'CLEAR') {
+      this.activeWaypoint = null;
+      this.toast('Yol göstəricisi söndürüldü.', 'info');
+      return;
+    }
+    if (dest === 'WHOLESALE') {
+      const ws = MAP_ZONES[0];
+      this.activeWaypoint = {
+        label: 'Topdan Anbar (Pasta / Detal)',
+        x: (ws.x + 4.5) * TILE_SIZE,
+        y: (ws.y + 3.5) * TILE_SIZE,
+        color: '#4b8bbe',
+      };
+      this.toast('Topdan Anbar göstərildi — mavi oxu izlə!', 'ok');
+    } else if (dest === 'OWN_SHOP') {
+      const own = this.plots.find((p) => p.plotId === this.starterPlotId) ?? this.plots.find((p) => p.isPlayerOwned);
+      if (own) {
+        this.activeWaypoint = {
+          label: own.branchName || 'Öz Dükanın',
+          x: (own.doorTileX + 0.5) * TILE_SIZE,
+          y: (own.doorTileY + 0.5) * TILE_SIZE,
+          color: '#d9822b',
+        };
+        this.toast('Öz dükanına yol göstərildi.', 'ok');
+      }
+    } else if (dest === 'CUSTOMS') {
+      this.activeWaypoint = {
+        label: 'Gömrük (14:00 Hərrac)',
+        x: 54 * TILE_SIZE,
+        y: 16 * TILE_SIZE,
+        color: '#d9822b',
+      };
+      this.toast('Gömrük Meydanına yol göstərildi.', 'ok');
+    } else if (dest === 'BACK_ALLEY') {
+      this.activeWaypoint = {
+        label: 'Arxa Küçə (20:00+)',
+        x: 8.5 * TILE_SIZE,
+        y: 40.5 * TILE_SIZE,
+        color: '#da3633',
+      };
+      this.toast('Arxa Küçəyə yol göstərildi.', 'ok');
+    }
+  }
+
+  private setMobileDrawer(open: boolean): void {
+    this.mobileDrawerOpen = open;
+    document.getElementById('mobile-drawer')?.classList.toggle('open', open);
+    this.syncBusyUiClass();
+  }
+
+  private syncBusyUiClass(): void {
+    const titleVisible = !document.getElementById('title-overlay')?.classList.contains('hidden');
+    const busy =
+      titleVisible ||
+      this.activeModal !== 'NONE' ||
+      this.guideActive ||
+      this.mobileDrawerOpen;
+    document.getElementById('game-root')?.classList.toggle('ui-busy', busy);
   }
 
   private bindJoystick(): void {
@@ -514,6 +670,9 @@ export class GameEngine {
       } else if (k === 'k') {
         e.preventDefault();
         this.openModal('CATALOG');
+      } else if (k === 'n') {
+        e.preventDefault();
+        this.openModal('NAV');
       } else if (k === '?' || k === '/' || k === 'h') {
         e.preventDefault();
         this.openGuide(0);
@@ -555,21 +714,91 @@ export class GameEngine {
       this.moveTarget = { x: wx, y: wy };
     });
 
-    document.getElementById('btn-start-game')?.addEventListener('click', () => this.start());
-    let titleResetArmed = false;
-    const titleResetBtn = document.getElementById('btn-reset-title') as HTMLButtonElement | null;
-    titleResetBtn?.addEventListener('click', () => {
-      if (!titleResetArmed) {
-        titleResetArmed = true;
-        titleResetBtn.textContent = 'Əminsən?';
-        titleResetBtn.classList.add('btn-danger');
+    // Auth screen handlers (Login / Register / Resume)
+    const tabLogin = document.getElementById('tab-auth-login');
+    const tabReg = document.getElementById('tab-auth-register');
+    const authSubmitBtn = document.getElementById('btn-auth-submit') as HTMLButtonElement | null;
+    const authErr = document.getElementById('auth-error');
+    const setAuthMode = (mode: 'LOGIN' | 'REGISTER') => {
+      this.authMode = mode;
+      tabLogin?.classList.toggle('active', mode === 'LOGIN');
+      tabReg?.classList.toggle('active', mode === 'REGISTER');
+      if (authSubmitBtn) authSubmitBtn.textContent = mode === 'LOGIN' ? 'Daxil Ol' : 'Qeydiyyatdan Keç';
+      if (authErr) authErr.style.display = 'none';
+    };
+    tabLogin?.addEventListener('click', () => setAuthMode('LOGIN'));
+    tabReg?.addEventListener('click', () => setAuthMode('REGISTER'));
+
+    document.getElementById('btn-resume-session')?.addEventListener('click', () => {
+      if (this.pendingSession) void this.enterWithSession(this.pendingSession);
+    });
+    document.getElementById('btn-switch-account')?.addEventListener('click', () => {
+      const resumeBox = document.getElementById('auth-resume-box');
+      const authForm = document.getElementById('auth-form');
+      if (resumeBox) resumeBox.style.display = 'none';
+      if (authForm) authForm.style.display = 'flex';
+    });
+
+    document.getElementById('auth-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const u = (document.getElementById('input-player-name') as HTMLInputElement).value.trim();
+      const p = (document.getElementById('input-player-pass') as HTMLInputElement).value;
+      if (authErr) authErr.style.display = 'none';
+      if (authSubmitBtn) {
+        authSubmitBtn.disabled = true;
+        authSubmitBtn.textContent = 'Yoxlanılır...';
+      }
+      const res =
+        this.authMode === 'REGISTER'
+          ? await this.supabase.registerAccount(u, p)
+          : await this.supabase.loginAccount(u, p);
+      if (authSubmitBtn) {
+        authSubmitBtn.disabled = false;
+        authSubmitBtn.textContent = this.authMode === 'LOGIN' ? 'Daxil Ol' : 'Qeydiyyatdan Keç';
+      }
+      if (!res.ok) {
+        if (authErr) {
+          authErr.textContent = res.error ?? 'Giriş alınmadı.';
+          authErr.style.display = 'block';
+        }
+        soundEngine.errorBuzz();
         return;
       }
-      clearGameSnapshot();
-      window.location.reload();
+      await this.enterWithSession(res);
     });
+
     document.getElementById('modal-close')?.addEventListener('click', () => this.closeModal());
     document.getElementById('btn-interact-trigger')?.addEventListener('click', () => this.triggerInteract());
+    document.getElementById('btn-open-nav')?.addEventListener('click', () => this.openModal('NAV'));
+    document.getElementById('btn-mob-nav')?.addEventListener('click', () => {
+      this.setMobileDrawer(false);
+      this.openModal('NAV');
+    });
+    document.getElementById('btn-mob-menu')?.addEventListener('click', () => {
+      this.setMobileDrawer(!this.mobileDrawerOpen);
+    });
+    document.getElementById('btn-mob-close')?.addEventListener('click', () => this.setMobileDrawer(false));
+    document.querySelectorAll<HTMLButtonElement>('[data-mob]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.mob;
+        this.setMobileDrawer(false);
+        if (act === 'ERP') this.openModal('ERP');
+        else if (act === 'PC') this.openModal('PC_BUILDER');
+        else if (act === 'CATALOG') this.openModal('CATALOG');
+        else if (act === 'AUCTION') this.openModal('AUCTION');
+        else if (act === 'NAV') this.openModal('NAV');
+        else if (act === 'NET') this.openModal('NETWORK');
+        else if (act === 'GUIDE') this.openGuide(0);
+        else if (act === 'CHAT') document.getElementById('hud-chat')?.classList.toggle('open');
+        else if (act === 'SOUND') {
+          const next = !soundEngine.isMuted();
+          soundEngine.setMuted(next);
+          this.toast(next ? 'Səs söndürüldü' : 'Səs açıldı', 'info');
+        } else if (act === 'LOGOUT') {
+          void this.performLogout();
+        }
+      });
+    });
     document.getElementById('btn-open-erp')?.addEventListener('click', () => this.openModal('ERP'));
     document.getElementById('btn-open-pc')?.addEventListener('click', () => this.openModal('PC_BUILDER'));
     document.getElementById('btn-open-catalog')?.addEventListener('click', () => this.openModal('CATALOG'));
@@ -713,7 +942,7 @@ export class GameEngine {
     // Roof fade smoothly when inside any shop (or when onboarding guide reveals a building)
     this.player.activePlotId = getPlotAtPixel(this.plots, this.player.x, this.player.y)?.plotId ?? null;
     const guideRevealPlot = this.guideActive
-      ? ONBOARDING_STEPS[this.guideStepIndex]?.revealPlotId ?? null
+      ? this.guideSteps[this.guideStepIndex]?.revealPlotId ?? null
       : null;
     for (const plot of this.plots) {
       const open =
@@ -795,7 +1024,7 @@ export class GameEngine {
 
     // Camera follow smoothly (pans to onboarding target when guide is open)
     if (this.guideActive) {
-      const step = ONBOARDING_STEPS[this.guideStepIndex];
+      const step = this.guideSteps[this.guideStepIndex];
       if (step) {
         this.cameraX += (step.focusX - this.cameraX) * Math.min(1, dt * 5.5);
         this.cameraY += (step.focusY - this.cameraY) * Math.min(1, dt * 5.5);
@@ -804,6 +1033,14 @@ export class GameEngine {
     } else {
       this.cameraX += (this.player.x - this.cameraX) * Math.min(1, dt * 6);
       this.cameraY += (this.player.y - this.cameraY) * Math.min(1, dt * 6);
+    }
+
+    // Auto-clear waypoint upon arrival
+    if (this.activeWaypoint) {
+      if (Math.hypot(this.player.x - this.activeWaypoint.x, this.player.y - this.activeWaypoint.y) < 76) {
+        this.toast(`Çatdın: ${this.activeWaypoint.label}`, 'ok');
+        this.activeWaypoint = null;
+      }
     }
 
     // Find nearest interactable
@@ -1076,18 +1313,28 @@ export class GameEngine {
   }
 
   private openModal(kind: ModalKind): void {
+    this.setMobileDrawer(false);
     this.activeModal = kind;
     this.keys.clear();
     this.joyX = 0;
     this.joyY = 0;
     this.moveTarget = null;
     document.getElementById('modal-backdrop')?.classList.add('open');
+    this.syncBusyUiClass();
     this.renderActiveModal();
   }
 
   public closeModal(): void {
     this.activeModal = 'NONE';
     document.getElementById('modal-backdrop')?.classList.remove('open');
+    this.syncBusyUiClass();
+  }
+
+  private async performLogout(): Promise<void> {
+    this.save(true);
+    await this.supabase.logout();
+    clearGameSnapshot();
+    window.location.reload();
   }
 
   private renderActiveModal(): void {
@@ -1113,6 +1360,10 @@ export class GameEngine {
         },
         onToast: (t, tone) => this.toast(t, tone),
         onComplete: () => this.closeModal(),
+        onNavigateWholesale: () => {
+          this.closeModal();
+          this.setWaypoint('WHOLESALE');
+        },
       });
     } else if (this.activeModal === 'CUSTOMER_NEGOTIATION') {
       const cust = this.customers.find((c) => c.id === this.activeCustomerId);
@@ -1156,6 +1407,10 @@ export class GameEngine {
           this.closeModal();
           this.updateHud();
         },
+        onNavigateWholesale: () => {
+          this.closeModal();
+          this.setWaypoint('WHOLESALE');
+        },
       });
     } else if (this.activeModal === 'PC_BUILDER') {
       const cust = this.activeCustomerId
@@ -1169,6 +1424,10 @@ export class GameEngine {
         onRefresh: () => this.renderActiveModal(),
         onToast: (t, tone) => this.toast(t, tone),
         onPcBuilt: (pc, orderCust) => this.handlePcBuilt(pc, orderCust),
+        onNavigateWholesale: () => {
+          this.closeModal();
+          this.setWaypoint('WHOLESALE');
+        },
       });
     } else if (this.activeModal === 'ERP') {
       titleEl.textContent = 'Filiallar, Stok və İşçi İdarəetməsi';
@@ -1237,6 +1496,15 @@ export class GameEngine {
         soundEngine.click();
         this.renderActiveModal();
       });
+    } else if (this.activeModal === 'NAV') {
+      winEl.classList.add('narrow');
+      titleEl.textContent = 'Yol Göstər';
+      const own = this.plots.find((p) => p.plotId === this.starterPlotId) ?? this.plots.find((p) => p.isPlayerOwned);
+      renderNavigationModal(bodyEl, own, this.activeWaypoint?.label ?? null, (dest) => {
+        soundEngine.click();
+        this.setWaypoint(dest);
+        this.closeModal();
+      });
     } else if (this.activeModal === 'WHOLESALE') {
       titleEl.textContent = 'Topdan Anbar (Zavod Detalları)';
       renderWholesaleModal(
@@ -1281,16 +1549,25 @@ export class GameEngine {
       );
     } else if (this.activeModal === 'NETWORK') {
       winEl.classList.add('narrow');
-      titleEl.textContent = 'Online Bağlantı və Supabase';
-      renderNetworkModal(bodyEl, this.supabase, this.networkStatus, async (url, key) => {
-        await this.supabase.saveAndConnect(url, key, this.player);
-        this.renderActiveModal();
-        this.updateHud();
-        this.toast(
-          url ? 'Supabase bağlantısı yeniləndi.' : 'Yerli məhəllə rejiminə qayıdıldı.',
-          'ok'
-        );
-      });
+      titleEl.textContent = 'Hesab və Online Bağlantı';
+      renderNetworkModal(
+        bodyEl,
+        this.supabase,
+        this.networkStatus,
+        this.player.name,
+        async (url, key) => {
+          await this.supabase.saveAndConnect(url, key, this.player);
+          this.renderActiveModal();
+          this.updateHud();
+          this.toast(
+            url ? 'Supabase bağlantısı yeniləndi.' : 'Yerli məhəllə rejiminə qayıdıldı.',
+            'ok'
+          );
+        },
+        async () => {
+          await this.performLogout();
+        }
+      );
     }
   }
 
@@ -1369,12 +1646,21 @@ export class GameEngine {
     this.updateHud();
   }
 
-  private rentNewBranch(plotId: number, branchName: string): void {
+  private async rentNewBranch(plotId: number, branchName: string): Promise<void> {
     const plot = this.plots.find((p) => p.plotId === plotId);
-    if (!plot || plot.ownerId) return;
+    if (!plot || plot.ownerId) {
+      this.toast('Bu obyekt artıq tutulub!', 'danger');
+      return;
+    }
     if (this.player.cash < plot.purchaseDeposit) {
       soundEngine.errorBuzz();
       this.toast('Depozit üçün kifayət qədər pul yoxdur.', 'danger');
+      return;
+    }
+    const claim = await this.supabase.claimPlotAuthenticated(plot, branchName, this.player);
+    if (!claim.ok) {
+      soundEngine.errorBuzz();
+      this.toast(claim.error ?? 'Bu obyekt artıq başqa oyunçuya aiddir!', 'danger');
       return;
     }
     this.player.cash -= plot.purchaseDeposit;
@@ -1382,11 +1668,11 @@ export class GameEngine {
     plot.ownerName = this.player.name;
     plot.branchName = branchName;
     plot.isPlayerOwned = true;
+    plot.isRivalBot = false;
     plot.awningColor = '#d9822b';
     this.player.stats.branchesOpened += 1;
     soundEngine.cashChime();
     this.toast(`Yeni filial açıldı: ${branchName}!`, 'ok');
-    void this.supabase.publishPlotClaim(plot, this.player);
     this.pushTradeMessage(
       {
         id: nextUid('claim'),
@@ -1400,6 +1686,7 @@ export class GameEngine {
     );
     this.renderActiveModal();
     this.updateHud();
+    this.save(true);
   }
 
   private hireStaff(plotId: number, role: 'cashier' | 'technician' | 'manager'): void {
@@ -1796,18 +2083,18 @@ export class GameEngine {
       this.savedPreGuideZoom = this.zoom;
     }
     this.guideActive = true;
-    this.guideStepIndex = Math.max(0, Math.min(ONBOARDING_STEPS.length - 1, index));
+    this.guideStepIndex = Math.max(0, Math.min(this.guideSteps.length - 1, index));
     this.keys.clear();
     this.moveTarget = null;
     document.getElementById('guide-card')?.classList.add('active');
-    document.getElementById('hud-controls')?.setAttribute('style', 'display:none');
+    this.syncBusyUiClass();
     this.renderGuideCard();
   }
 
   private stepGuide(delta: number): void {
     soundEngine.click();
     const next = this.guideStepIndex + delta;
-    if (next >= ONBOARDING_STEPS.length) {
+    if (next >= this.guideSteps.length) {
       this.closeGuide();
       return;
     }
@@ -1822,11 +2109,11 @@ export class GameEngine {
     markOnboardingGuideSeen();
     soundEngine.click();
     document.getElementById('guide-card')?.classList.remove('active');
-    document.getElementById('hud-controls')?.removeAttribute('style');
+    this.syncBusyUiClass();
   }
 
   private renderGuideCard(): void {
-    const step = ONBOARDING_STEPS[this.guideStepIndex];
+    const step = this.guideSteps[this.guideStepIndex];
     if (!step) return;
     const badgeEl = document.getElementById('guide-badge');
     const titleEl = document.getElementById('guide-title');
@@ -1841,10 +2128,10 @@ export class GameEngine {
     if (prevBtn) prevBtn.disabled = this.guideStepIndex === 0;
     if (nextBtn) {
       nextBtn.textContent =
-        this.guideStepIndex === ONBOARDING_STEPS.length - 1 ? 'Başla' : 'İrəli →';
+        this.guideStepIndex === this.guideSteps.length - 1 ? 'Başla' : 'İrəli →';
     }
     if (dotsEl) {
-      dotsEl.innerHTML = ONBOARDING_STEPS.map(
+      dotsEl.innerHTML = this.guideSteps.map(
         (_, i) =>
           `<div class="guide-dot ${i === this.guideStepIndex ? 'current' : i < this.guideStepIndex ? 'visited' : ''}" data-gstep="${i}" title="Addım ${i + 1}"></div>`
       ).join('');
@@ -1908,7 +2195,7 @@ export class GameEngine {
   }
 
   private render(): void {
-    const activeGuideStep = this.guideActive ? ONBOARDING_STEPS[this.guideStepIndex] : null;
+    const activeGuideStep = this.guideActive ? this.guideSteps[this.guideStepIndex] : null;
     const state = {
       map: this.map,
       plots: this.plots,
@@ -1932,6 +2219,7 @@ export class GameEngine {
             h: activeGuideStep.boxH,
           }
         : null,
+      activeWaypoint: this.guideActive ? null : this.activeWaypoint,
     };
     this.renderer.render(this.ctx, this.viewW, this.viewH, this.dpr, state);
     this.renderer.renderMinimap(
@@ -1943,8 +2231,9 @@ export class GameEngine {
     );
   }
 
-  private save(): void {
-    saveGameSnapshot({
+  private save(forceCloud = false): void {
+    if (!this.running || this.player.id === 'guest') return;
+    const snap = {
       version: 1,
       savedAt: Date.now(),
       day: this.day,
@@ -1956,6 +2245,8 @@ export class GameEngine {
       pendingReturns: this.pendingReturns,
       rivalListings: this.rivalListings,
       tradeMessages: this.tradeMessages,
-    });
+    };
+    saveGameSnapshot(snap);
+    void this.supabase.saveCloudState(snap, forceCloud);
   }
 }

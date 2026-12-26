@@ -457,14 +457,62 @@ export function renderRivalShopModal(
   });
 }
 
+export function renderNavigationModal(
+  container: HTMLElement,
+  ownPlot: ShopPlot | undefined,
+  activeLabel: string | null,
+  onPick: (dest: 'WHOLESALE' | 'OWN_SHOP' | 'CUSTOMS' | 'BACK_ALLEY' | 'CLEAR') => void
+): void {
+  container.innerHTML = `
+    <div class="box" style="display:flex;flex-direction:column;gap:8px;">
+      <div class="box-title">Haraya Yol Göstərilsin?</div>
+      <button class="btn-primary" data-nav="WHOLESALE" style="text-align:left;padding:10px 12px;">
+        <strong>Topdan Anbar</strong>
+        <div style="font-size:11px;font-weight:400;opacity:0.9;">Termopasta, kondensator, MOSFET və təzə detallar</div>
+      </button>
+      <button data-nav="OWN_SHOP" style="text-align:left;padding:10px 12px;">
+        <strong>${ownPlot ? ownPlot.branchName : 'Öz Dükanın'}</strong>
+        <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">Kassa, Test Stendi, PC Yığımı və vitrin</div>
+      </button>
+      <button data-nav="CUSTOMS" style="text-align:left;padding:10px 12px;">
+        <strong>Gömrük Meydanı</strong>
+        <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">Saat 14:00 canlı konteyner hərracı</div>
+      </button>
+      <button data-nav="BACK_ALLEY" style="text-align:left;padding:10px 12px;">
+        <strong>Arxa Küçə Bazarı</strong>
+        <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">Saat 20:00 sonrası ucuz gizli mallar</div>
+      </button>
+      ${
+        activeLabel
+          ? `<button class="btn-danger" data-nav="CLEAR" style="margin-top:4px;">Yol Göstəricisini Söndür (${activeLabel})</button>`
+          : ''
+      }
+    </div>
+  `;
+  container.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((b) => {
+    b.addEventListener('click', () =>
+      onPick(b.dataset.nav as 'WHOLESALE' | 'OWN_SHOP' | 'CUSTOMS' | 'BACK_ALLEY' | 'CLEAR')
+    );
+  });
+}
+
 export function renderNetworkModal(
   container: HTMLElement,
   supabase: SupabaseService,
   status: NetworkStatus,
-  onConnect: (url: string, key: string) => Promise<void>
+  username: string,
+  onConnect: (url: string, key: string) => Promise<void>,
+  onLogout: () => Promise<void>
 ): void {
   const saved = supabase.getSavedConfig();
   container.innerHTML = `
+    <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div>
+        <div style="font-size:11px;color:#9aa7b6;">Aktiv hesab</div>
+        <strong class="mono">@${username}</strong>
+      </div>
+      <button class="btn-danger" id="btn-account-logout">Hesabdan Çıx</button>
+    </div>
     <div class="box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
         <span class="tag ${status.connected ? 'ok' : 'warn'}">${status.label}</span>
@@ -480,12 +528,11 @@ export function renderNetworkModal(
         </div>
       </div>
     </div>
-    <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-      <span style="font-size:12px;color:var(--text-secondary);">Yerli yaddaşı sil (Gün 1)</span>
-      <button class="btn-danger" id="btn-reset-local-save">Sıfırla</button>
-    </div>
   `;
 
+  container.querySelector('#btn-account-logout')?.addEventListener('click', () => {
+    void onLogout();
+  });
   container.querySelector('#btn-sb-connect')?.addEventListener('click', () => {
     const url = (container.querySelector('#inp-sb-url') as HTMLInputElement).value;
     const key = (container.querySelector('#inp-sb-key') as HTMLInputElement).value;
@@ -493,18 +540,5 @@ export function renderNetworkModal(
   });
   container.querySelector('#btn-sb-clear')?.addEventListener('click', () => {
     void onConnect('', '');
-  });
-
-  let confirmArmed = false;
-  const resetBtn = container.querySelector('#btn-reset-local-save') as HTMLButtonElement | null;
-  resetBtn?.addEventListener('click', () => {
-    if (!confirmArmed) {
-      confirmArmed = true;
-      resetBtn.textContent = 'Əminsən?';
-      return;
-    }
-    localStorage.removeItem('silicon_street_save_v1');
-    localStorage.removeItem('silicon_street_guide_seen_v1');
-    window.location.reload();
   });
 }

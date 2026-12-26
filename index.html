@@ -27,7 +27,10 @@
           </div>
           <div class="hud-market-chip mono" id="news-chip" title="Aktiv bazar dalğası">Bazar sabit</div>
         </div>
-        <div class="hud-group">
+        <div class="hud-group hud-actions-desktop">
+          <button class="hud-btn" id="btn-open-nav" title="Haraya gedim? (N)">
+            <span class="icon-slot" id="icon-compass"></span><span>Yol</span><kbd>N</kbd>
+          </button>
           <button class="hud-btn" id="btn-open-erp" title="Filiallar və Stok (I)">
             <span class="icon-slot" id="icon-shop"></span><span>Dükan</span><kbd>I</kbd>
           </button>
@@ -40,17 +43,44 @@
           <button class="hud-btn" id="btn-open-auction" title="Gömrük Hərracı (14:00)">
             <span class="icon-slot" id="icon-gavel"></span><span>Hərrac</span>
           </button>
-          <button class="hud-btn" id="btn-open-network" title="Online bağlantı">
+          <button class="hud-btn" id="btn-open-network" title="Hesab və online bağlantı">
             <span class="icon-slot" id="icon-globe"></span><span id="net-btn-label">Yerli</span>
           </button>
           <button class="hud-btn icon-only" id="btn-open-guide" title="Bələdçi (?)">?</button>
           <button class="hud-btn icon-only" id="btn-toggle-sound" title="Səs"></button>
         </div>
+        <div class="hud-group hud-actions-mobile">
+          <button class="hud-btn" id="btn-mob-nav" title="Yol Göstər">
+            <span class="icon-slot" id="icon-mob-compass"></span><span>Yol</span>
+          </button>
+          <button class="hud-btn btn-primary" id="btn-mob-menu" title="Menyu">
+            <span class="icon-slot" id="icon-mob-menu"></span><span>Menyu</span>
+          </button>
+        </div>
       </header>
+
+      <div id="mobile-drawer">
+        <div class="panel-head">
+          <span class="mono" id="mob-account-tag">Menyu</span>
+          <button id="btn-mob-close" class="mini-close">×</button>
+        </div>
+        <div class="mob-grid">
+          <button data-mob="ERP">Dükan / Stok</button>
+          <button data-mob="PC">PC Yığımı</button>
+          <button data-mob="CATALOG">Kataloq</button>
+          <button data-mob="AUCTION">Hərrac</button>
+          <button data-mob="NAV">Yol Göstər</button>
+          <button data-mob="CHAT">Məhəllə Lenti</button>
+          <button data-mob="GUIDE">Bələdçi</button>
+          <button data-mob="NET">Online / Hesab</button>
+          <button data-mob="SOUND">Səs</button>
+          <button class="btn-danger" data-mob="LOGOUT">Hesabdan Çıx</button>
+        </div>
+      </div>
 
       <div id="hud-objective">
         <span class="icon-slot" id="icon-target"></span>
-        <span id="objective-text">Kassadakı müştərini yoxla</span>
+        <span id="objective-text">Müştərinin kartını yoxla</span>
         <span class="mono" id="mission-progress">0/4</span>
       </div>
 
@@ -109,6 +139,10 @@
       </div>
 
       <div id="joystick" aria-label="Hərəkət">
+        <span class="joy-dot top"></span>
+        <span class="joy-dot bottom"></span>
+        <span class="joy-dot left"></span>
+        <span class="joy-dot right"></span>
         <div id="joystick-knob"></div>
       </div>
 
@@ -127,12 +161,23 @@
       <div id="title-overlay">
         <div class="title-card">
           <h1>SILIKON MƏHƏLLƏSİ</h1>
-          <p>2D kompüter emalatxanası və məhəllə ticarəti.</p>
-          <input id="input-player-name" type="text" maxlength="18" value="Fazil" placeholder="Adınız" style="width:100%;padding:9px 10px;" />
-          <div style="display:flex;gap:8px;">
-            <button class="btn-primary" id="btn-start-game" style="flex:1;padding:10px 14px;font-size:14px;">Başla</button>
-            <button id="btn-reset-title" title="Yaddaşı sıfırla" style="padding:10px 12px;font-size:12px;">Sıfırla</button>
+          <p>2D online kompüter emalatxanası və məhəllə ticarəti.</p>
+
+          <div id="auth-resume-box" style="display:none;flex-direction:column;gap:8px;">
+            <button class="btn-primary" id="btn-resume-session" style="padding:11px 14px;font-size:14px;">Davam Et</button>
+            <button id="btn-switch-account" style="padding:8px 12px;font-size:12px;">Başqa hesabla gir</button>
           </div>
+
+          <form id="auth-form" style="display:flex;flex-direction:column;gap:9px;">
+            <div class="tabs">
+              <button type="button" class="tab-btn active" id="tab-auth-login" style="flex:1;">Daxil Ol</button>
+              <button type="button" class="tab-btn" id="tab-auth-register" style="flex:1;">Qeydiyyat</button>
+            </div>
+            <input id="input-player-name" type="text" maxlength="18" placeholder="İstifadəçi adı (min 3)" autocomplete="username" style="width:100%;padding:9px 10px;" />
+            <input id="input-player-pass" type="password" maxlength="32" placeholder="Şifrə (min 4)" autocomplete="current-password" style="width:100%;padding:9px 10px;" />
+            <div id="auth-error" style="display:none;color:#ff8a87;font-size:12px;padding:6px 8px;border:1px solid var(--accent-danger);background:#241214;"></div>
+            <button type="submit" class="btn-primary" id="btn-auth-submit" style="padding:10px 14px;font-size:14px;">Daxil Ol</button>
+          </form>
         </div>
       </div>
     </div>

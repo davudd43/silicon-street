@@ -39,6 +39,7 @@ export interface RenderContextState {
   timeSec: number;
   shadyActive: boolean;
   guideSpotlight?: { x: number; y: number; w: number; h: number } | null;
+  activeWaypoint?: { label: string; x: number; y: number; color: string } | null;
 }
 
 interface ScreenTag {
@@ -100,12 +101,14 @@ export class WorldRenderer {
     this.collectZoneSigns(state, tags);
     this.drawInteractHighlight(ctx, state.interactTarget, state.timeSec);
     this.drawGuideSpotlight(ctx, state.guideSpotlight, state.timeSec);
+    this.drawWaypointBeacon(ctx, state.activeWaypoint, state.timeSec);
     this.drawNightLighting(ctx, state);
 
     ctx.restore(); // exit zoomed world transform -> back to crisp 1:1 CSS/DPR screen space!
 
     // Render all world signs, nameplates, and price tags at native 1:1 Retina screen pixels (ZERO blur!)
     this.renderScreenSpaceTags(ctx, viewW, viewH, state, tags);
+    this.renderWaypointPointer(ctx, viewW, viewH, state);
 
     ctx.restore();
   }
@@ -748,6 +751,82 @@ export class WorldRenderer {
     ctx.lineTo(left, top + h);
     ctx.lineTo(left, top + h - corner);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawWaypointBeacon(
+    ctx: CanvasRenderingContext2D,
+    wp: { label: string; x: number; y: number; color: string } | null | undefined,
+    timeSec: number
+  ): void {
+    if (!wp) return;
+    const pulse = (timeSec * 1.8) % 1;
+    const r = 12 + pulse * 26;
+    ctx.save();
+    ctx.strokeStyle = wp.color;
+    ctx.globalAlpha = 1 - pulse;
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(wp.x - r, wp.y - r, r * 2, r * 2);
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = wp.color;
+    ctx.fillRect(wp.x - 4, wp.y - 4, 8, 8);
+    ctx.restore();
+  }
+
+  private renderWaypointPointer(
+    ctx: CanvasRenderingContext2D,
+    viewW: number,
+    viewH: number,
+    state: RenderContextState
+  ): void {
+    const wp = state.activeWaypoint;
+    if (!wp) return;
+
+    const dx = wp.x - state.player.x;
+    const dy = wp.y - state.player.y;
+    const distMeters = Math.max(1, Math.round(Math.hypot(dx, dy) / 24));
+    const sx = (wp.x - state.cameraX) * state.zoom + viewW / 2;
+    const sy = (wp.y - state.cameraY) * state.zoom + viewH / 2;
+
+    const text = `${wp.label} · ${distMeters}m`;
+    ctx.save();
+    ctx.font = "700 11.5px 'Consolas', 'Segoe UI', monospace";
+    const tw = Math.ceil(ctx.measureText(text).width);
+    const boxW = tw + 34;
+    const boxH = 24;
+    const marginX = Math.ceil(boxW / 2) + 12;
+    const marginTop = 86;
+    const marginBot = 96;
+    const clampedX = Math.max(marginX, Math.min(viewW - marginX, sx));
+    const clampedY = Math.max(marginTop, Math.min(viewH - marginBot, sy));
+    const angle = Math.atan2(dy, dx);
+    const bx = Math.round(clampedX - boxW / 2);
+    const by = Math.round(clampedY - boxH / 2);
+
+    ctx.fillStyle = 'rgba(11, 15, 20, 0.96)';
+    ctx.fillRect(bx, by, boxW, boxH);
+    ctx.strokeStyle = wp.color;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+
+    // Directional triangle arrow
+    ctx.save();
+    ctx.translate(bx + 13, by + boxH / 2);
+    ctx.rotate(angle);
+    ctx.fillStyle = wp.color;
+    ctx.beginPath();
+    ctx.moveTo(6, 0);
+    ctx.lineTo(-4, -4.5);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-4, 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = '#ffd48a';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + 24, by + boxH / 2 + 0.5);
     ctx.restore();
   }
 

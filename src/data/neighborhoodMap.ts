@@ -38,7 +38,11 @@ export const DISTRICT_LABELS_AZ: Record<ShopPlot['district'], string> = {
   GOMRUK_MEYDANI: 'Gömrük Meydanı',
 };
 
-export function createInitialPlots(localPlayerId: string, localPlayerName: string): ShopPlot[] {
+export function createInitialPlots(
+  localPlayerId: string,
+  localPlayerName: string,
+  starterPlotId = 1
+): ShopPlot[] {
   const mkLedger = () => ({
     todayRevenue: 0,
     todayExpense: 0,
@@ -48,7 +52,7 @@ export function createInitialPlots(localPlayerId: string, localPlayerName: strin
     repairsCount: 0,
   });
 
-  return [
+  const plots: ShopPlot[] = [
     // Row 1 — Ustalar Döngəsi (North side of Main Avenue, starter district)
     {
       plotId: 1,
@@ -61,21 +65,21 @@ export function createInitialPlots(localPlayerId: string, localPlayerName: strin
       doorTileX: 7,
       doorTileY: 9,
       rentPerDay: 90,
-      purchaseDeposit: 0,
+      purchaseDeposit: 750,
       trafficMultiplier: 1.0,
       maxShelves: 4,
-      ownerId: localPlayerId,
-      ownerName: localPlayerName,
-      branchName: 'Emalatxana #1',
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
       specialty: 'UMUMI',
-      reputation: 50,
-      isPlayerOwned: true,
+      reputation: 45,
+      isPlayerOwned: false,
       isRivalBot: false,
       staff: { cashier: false, technician: false, manager: false },
       ledger: mkLedger(),
       roofAlpha: 1,
       wallColor: '#36414f',
-      awningColor: '#d9822b',
+      awningColor: '#526578',
       floorTone: '#2a241d',
     },
     {
@@ -391,6 +395,19 @@ export function createInitialPlots(localPlayerId: string, localPlayerName: strin
       floorTone: '#1e242d',
     },
   ];
+
+  const starter = plots.find((p) => p.plotId === starterPlotId);
+  if (starter && localPlayerId) {
+    starter.ownerId = localPlayerId;
+    starter.ownerName = localPlayerName;
+    starter.branchName = `${localPlayerName} #1`;
+    starter.isPlayerOwned = true;
+    starter.isRivalBot = false;
+    starter.awningColor = '#d9822b';
+    starter.purchaseDeposit = 0;
+  }
+
+  return plots;
 }
 
 export function getShopFurniture(plot: ShopPlot): ShopFurniture[] {
