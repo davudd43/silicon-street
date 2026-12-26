@@ -1478,9 +1478,9 @@ export class GameEngine {
           this.renderActiveModal();
         },
         onRentPlot: (plotId, branchName) => this.rentNewBranch(plotId, branchName),
-        onToggleBranchActive: (plotId) => this.toggleBranchActive(plotId),
+        onReleaseBranch: (plotId) => this.releaseBranch(plotId),
         onHireStaff: (plotId, role) => this.hireStaff(plotId, role),
-        onToggleStaffActive: (plotId, role) => this.toggleStaffActive(plotId, role),
+        onFireStaff: (plotId, role) => this.fireStaff(plotId, role),
         onTestItem: (uid) => {
           this.activeBenchItemUid = uid;
           this.openModal('WORKBENCH_ITEM');
@@ -1852,16 +1852,58 @@ export class GameEngine {
     this.save(true);
   }
 
-  private toggleBranchActive(plotId: number): void {
+  private releaseBranch(plotId: number): void {
     const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
     if (!plot) return;
-    plot.isDisabled = !plot.isDisabled;
-    soundEngine.click();
-    if (plot.isDisabled) {
-      this.toast(`${plot.branchName} deaktiv edildi. Günlük icarə və maaş çıxılmayacaq (əvvəlki pullar qaytarılmır).`, 'info');
-    } else {
-      this.toast(`${plot.branchName} yenidən aktiv edildi.`, 'ok');
+    const oldName = plot.branchName || plot.title;
+
+    // Vitrindəki detalları və hazır PC-ləri anbara qaytar (silmə)
+    for (const item of this.player.inventory) {
+      if (item.branchPlotId === plotId) {
+        item.branchPlotId = undefined;
+        item.shelfSlotIndex = undefined;
+        item.shelfPrice = undefined;
+      }
     }
+    for (const pc of this.player.assembledPCs) {
+      if (pc.branchPlotId === plotId) {
+        pc.branchPlotId = undefined;
+        pc.shelfSlotIndex = undefined;
+        pc.shelfPrice = undefined;
+      }
+    }
+
+    // Həmin filialda gözləyən müştəriləri uzaqlaşdır
+    for (const c of this.customers) {
+      if (c.targetPlotId === plotId) {
+        this.sendCustomerAway(c);
+      }
+    }
+
+    // Filialı tam boş obyekt kimi sıfırla (pul qaytarılmır)
+    plot.isPlayerOwned = false;
+    plot.isRivalBot = false;
+    plot.isDisabled = false;
+    plot.ownerId = null;
+    plot.ownerName = '';
+    plot.branchName = '';
+    plot.staff = { cashier: false, technician: false, manager: false };
+    plot.disabledStaff = {};
+    plot.wallColor = '#36414f';
+    plot.awningColor = '#526578';
+    plot.floorTone = '#2a241d';
+    plot.ledger = {
+      todayRevenue: 0,
+      todayExpense: 0,
+      totalRevenue: 0,
+      totalExpense: 0,
+      salesCount: 0,
+      repairsCount: 0,
+    };
+
+    void this.supabase.releasePlotAuthenticated(plotId);
+    soundEngine.click();
+    this.toast(`${oldName} icarədən buraxıldı. Detallar anbara qaytarıldı (pul qaytarılmır).`, 'info');
     this.renderActiveModal();
     this.updateHud();
     this.save(true);
@@ -1888,19 +1930,16 @@ export class GameEngine {
     this.save(true);
   }
 
-  private toggleStaffActive(plotId: number, role: 'cashier' | 'technician' | 'manager'): void {
+  private fireStaff(plotId: number, role: 'cashier' | 'technician' | 'manager'): void {
     const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
     if (!plot || !plot.staff[role]) return;
-    if (!plot.disabledStaff) plot.disabledStaff = {};
-    const nextDisabled = !plot.disabledStaff[role];
-    plot.disabledStaff[role] = nextDisabled;
+    plot.staff[role] = false;
+    if (plot.disabledStaff) {
+      delete plot.disabledStaff[role];
+    }
     soundEngine.click();
     const label = role === 'cashier' ? 'Kassir' : role === 'technician' ? 'Usta' : 'Müdir';
-    if (nextDisabled) {
-      this.toast(`${plot.branchName}: ${label} deaktiv edildi. Maaş çıxılmayacaq (əvvəlki pullar qaytarılmır).`, 'info');
-    } else {
-      this.toast(`${plot.branchName}: ${label} yenidən işə salındı.`, 'ok');
-    }
+    this.toast(`${plot.branchName}: ${label} işdən çıxarıldı (pul qaytarılmır).`, 'info');
     this.renderActiveModal();
     this.updateHud();
     this.save(true);

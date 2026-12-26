@@ -504,6 +504,32 @@ export class SupabaseService {
     return { ok: true };
   }
 
+  public async releasePlotAuthenticated(plotId: number): Promise<void> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      try {
+        await client.rpc('release_plot_auth', {
+          p_token: token,
+          p_plot_id: plotId,
+        });
+      } catch {
+        // RPC mövcud deyilsə belə lokal olaraq buraxılma davam edir
+      }
+      return;
+    }
+
+    if (token?.startsWith('local:')) {
+      const id = token.slice(6);
+      const list = readLocalAccounts();
+      const mine = list.find((a) => a.id === id);
+      if (mine) {
+        mine.ownedPlots = mine.ownedPlots.filter((p) => p !== plotId);
+        writeLocalAccounts(list);
+      }
+    }
+  }
+
   // --- Realtime Channel & Neighborhood Sync ---
 
   public async connectFromSavedOrEnv(localPlayer: PlayerState): Promise<void> {
