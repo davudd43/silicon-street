@@ -398,3 +398,18 @@ export interface MapZone {
   doorTileX?: number;
   doorTileY?: number;
 }
+
+export interface LeaderboardEntry {
+  username: string;
+  score: number;
+  cash: number;
+  reputation: number;
+  branchesCount: number;
+  pcsBuilt: number;
+  repairedCount: number;
+  fakesCaught: number;
+  partsSold: number;
+  auctionsWon: number;
+  day: number;
+  updatedAt?: string;
+}

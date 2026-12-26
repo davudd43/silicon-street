@@ -37,6 +37,7 @@ import {
   DelayedReturnEvent,
   HardwareItem,
   InteractTarget,
+  LeaderboardEntry,
   MarketNewsEvent,
   NetworkStatus,
   PartCategory,
@@ -52,6 +53,7 @@ import {
   ErpTab,
   renderAuctionModal,
   renderErpModal,
+  renderLeaderboardModal,
   renderNavigationModal,
   renderNetworkModal,
   renderRivalShopModal,
@@ -80,7 +82,8 @@ type ModalKind =
   | 'AUCTION'
   | 'SHADY'
   | 'RIVAL_SHOP'
-  | 'NETWORK';
+  | 'NETWORK'
+  | 'LEADERBOARD';
 
 export class GameEngine {
   private canvas: HTMLCanvasElement;
@@ -115,6 +118,8 @@ export class GameEngine {
   private auctionStartedToday = false;
   private running = false;
   private unreadChatCount = 0;
+  private leaderboardEntries: LeaderboardEntry[] = [];
+  private leaderboardLoading = false;
 
   private cameraX = 0;
   private cameraY = 0;
@@ -275,6 +280,7 @@ export class GameEngine {
     setIcon('icon-cpu', Icons.cpu);
     setIcon('icon-catalog', Icons.catalog);
     setIcon('icon-gavel', Icons.gavel);
+    setIcon('icon-trophy', Icons.trophy);
     setIcon('icon-globe', Icons.globe);
     setIcon('icon-target', Icons.target);
     setIcon('icon-alert', Icons.alert);
@@ -672,6 +678,9 @@ export class GameEngine {
       } else if (k === 'n') {
         e.preventDefault();
         this.openModal('NAV');
+      } else if (k === 'l') {
+        e.preventDefault();
+        this.openLeaderboard();
       } else if (k === '?' || k === '/' || k === 'h') {
         e.preventDefault();
         this.openGuide(0);
@@ -785,6 +794,7 @@ export class GameEngine {
         else if (act === 'PC') this.openModal('PC_BUILDER');
         else if (act === 'CATALOG') this.openModal('CATALOG');
         else if (act === 'AUCTION') this.openModal('AUCTION');
+        else if (act === 'LEADERBOARD') this.openLeaderboard();
         else if (act === 'NAV') this.openModal('NAV');
         else if (act === 'NET') this.openModal('NETWORK');
         else if (act === 'GUIDE') this.openGuide(0);
@@ -810,6 +820,7 @@ export class GameEngine {
       this.openModal('ERP');
     });
     document.getElementById('btn-open-auction')?.addEventListener('click', () => this.openModal('AUCTION'));
+    document.getElementById('btn-open-leaderboard')?.addEventListener('click', () => this.openLeaderboard());
     document.getElementById('btn-open-network')?.addEventListener('click', () => this.openModal('NETWORK'));
     document.getElementById('btn-open-guide')?.addEventListener('click', () => {
       this.closeModal();
@@ -1305,6 +1316,21 @@ export class GameEngine {
     this.syncBusyUiClass();
   }
 
+  private openLeaderboard(): void {
+    this.openModal('LEADERBOARD');
+    void this.refreshLeaderboard();
+  }
+
+  private async refreshLeaderboard(): Promise<void> {
+    this.leaderboardLoading = true;
+    if (this.activeModal === 'LEADERBOARD') this.renderActiveModal();
+    this.save(true);
+    const list = await this.supabase.fetchLeaderboard(50);
+    this.leaderboardEntries = list;
+    this.leaderboardLoading = false;
+    if (this.activeModal === 'LEADERBOARD') this.renderActiveModal();
+  }
+
   private async performLogout(): Promise<void> {
     this.save(true);
     await this.supabase.logout();
@@ -1529,6 +1555,18 @@ export class GameEngine {
       const list = this.rivalListings.filter((l) => l.plotId === plot.plotId);
       renderRivalShopModal(bodyEl, plot, list, this.player, (listingId) =>
         this.buyRivalListing(listingId)
+      );
+    } else if (this.activeModal === 'LEADERBOARD') {
+      titleEl.textContent = 'Liderlər Cədvəli (Online)';
+      renderLeaderboardModal(
+        bodyEl,
+        this.leaderboardEntries,
+        this.player.name,
+        this.leaderboardLoading,
+        () => {
+          soundEngine.click();
+          void this.refreshLeaderboard();
+        }
       );
     } else if (this.activeModal === 'NETWORK') {
       winEl.classList.add('narrow');

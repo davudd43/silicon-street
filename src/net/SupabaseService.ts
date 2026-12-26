@@ -2,6 +2,7 @@ import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabas
 import {
   AuctionLot,
   GameSnapshot,
+  LeaderboardEntry,
   NetworkStatus,
   PlayerState,
   PublicListing,
@@ -356,6 +357,66 @@ export class SupabaseService {
       }
     }
     return out;
+  }
+
+  public async fetchLeaderboard(limit = 50): Promise<LeaderboardEntry[]> {
+    const client = this.ensureClient();
+    if (client) {
+      const { data, error } = await client.rpc('get_leaderboard', { p_limit: limit });
+      if (error || !Array.isArray(data)) return [];
+      return (data as Array<Record<string, unknown>>).map((row) => ({
+        username: String(row.username ?? ''),
+        score: Number(row.score ?? 0),
+        cash: Number(row.cash ?? 0),
+        reputation: Number(row.reputation ?? 0),
+        branchesCount: Number(row.branches_count ?? 1),
+        pcsBuilt: Number(row.pcs_built ?? 0),
+        repairedCount: Number(row.repaired_count ?? 0),
+        fakesCaught: Number(row.fakes_caught ?? 0),
+        partsSold: Number(row.parts_sold ?? 0),
+        auctionsWon: Number(row.auctions_won ?? 0),
+        day: Number(row.day ?? 1),
+        updatedAt: row.updated_at ? String(row.updated_at) : undefined,
+      }));
+    }
+
+    const list = readLocalAccounts();
+    return list
+      .map((acc) => {
+        const snap = acc.saveJson;
+        const cash = Math.max(0, snap?.player.cash ?? 0);
+        const reputation = Math.max(0, snap?.player.reputation ?? 50);
+        const branchesCount = Math.max(1, acc.ownedPlots.length);
+        const pcsBuilt = Math.max(0, snap?.player.stats.pcsBuilt ?? 0);
+        const repairedCount = Math.max(0, snap?.player.stats.repairedCount ?? 0);
+        const fakesCaught = Math.max(0, snap?.player.stats.fakesCaught ?? 0);
+        const partsSold = Math.max(0, snap?.player.stats.partsSold ?? 0);
+        const auctionsWon = Math.max(0, snap?.player.stats.auctionsWon ?? 0);
+        const score =
+          branchesCount * 250 +
+          reputation * 12 +
+          pcsBuilt * 90 +
+          repairedCount * 40 +
+          fakesCaught * 60 +
+          auctionsWon * 80 +
+          partsSold * 15 +
+          Math.floor(cash / 10);
+        return {
+          username: acc.username,
+          score,
+          cash,
+          reputation,
+          branchesCount,
+          pcsBuilt,
+          repairedCount,
+          fakesCaught,
+          partsSold,
+          auctionsWon,
+          day: snap?.day ?? 1,
+        };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
   }
 
   public async saveCloudState(snapshot: GameSnapshot, force = false): Promise<void> {

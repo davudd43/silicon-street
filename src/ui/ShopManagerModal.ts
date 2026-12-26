@@ -3,6 +3,7 @@ import { DISTRICT_LABELS_AZ } from '../data/neighborhoodMap';
 import {
   AuctionLot,
   HardwareItem,
+  LeaderboardEntry,
   NetworkStatus,
   PartCategory,
   PlayerState,
@@ -657,4 +658,90 @@ export function renderNetworkModal(
   container.querySelector('#btn-sb-clear')?.addEventListener('click', () => {
     void onConnect('', '');
   });
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+export function renderLeaderboardModal(
+  container: HTMLElement,
+  entries: LeaderboardEntry[],
+  currentUsername: string,
+  loading: boolean,
+  onRefresh: () => void
+): void {
+  const myRank = entries.findIndex((e) => e.username.toLowerCase() === currentUsername.toLowerCase());
+  const rows = entries
+    .map((e, idx) => {
+      const isMe = e.username.toLowerCase() === currentUsername.toLowerCase();
+      const rank = idx + 1;
+      const rankColor =
+        rank === 1 ? '#f2cc72' : rank === 2 ? '#cbd5e1' : rank === 3 ? '#d9822b' : '#9aa7b6';
+      return `
+        <tr style="${isMe ? 'background:rgba(217,130,43,0.14);' : ''}">
+          <td class="mono" style="font-weight:700;color:${rankColor};">#${rank}</td>
+          <td><strong>${escapeHtml(e.username)}</strong>${isMe ? ` <span class="tag ok" style="margin-left:4px;">Sən</span>` : ''}</td>
+          <td class="mono" style="color:var(--accent-copper);font-weight:700;">${e.score.toLocaleString('az-AZ')}</td>
+          <td class="mono">${e.branchesCount}</td>
+          <td class="mono">${e.pcsBuilt}</td>
+          <td class="mono">${e.repairedCount}</td>
+          <td class="mono">${e.reputation}</td>
+          <td class="mono">${e.cash.toLocaleString('az-AZ')} ₼</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  container.innerHTML = `
+    <div class="box" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+      <div style="font-size:12px;">
+        <strong>Real Online Oyunçular</strong> · Botlar daxil deyil
+        ${myRank >= 0 ? ` · Sənin sıran: <strong class="mono" style="color:var(--accent-copper);">#${myRank + 1}</strong>` : ''}
+      </div>
+      <button class="btn-primary" id="btn-lb-refresh" ${loading ? 'disabled' : ''} style="padding:4px 10px;font-size:11.5px;">
+        ${loading ? 'Yüklənir...' : 'Yenilə'}
+      </button>
+    </div>
+
+    <div class="box" style="padding:8px 10px;">
+      <div class="box-title">Xal (Puan) Hesablama Sistemi</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--text-secondary);">
+        <span>Filial: <strong class="mono" style="color:var(--text-primary);">+250</strong></span>
+        <span>Hazır PC: <strong class="mono" style="color:var(--text-primary);">+90</strong></span>
+        <span>Hərrac qələbəsi: <strong class="mono" style="color:var(--text-primary);">+80</strong></span>
+        <span>Saxta GPU ifşası: <strong class="mono" style="color:var(--text-primary);">+60</strong></span>
+        <span>Təmir: <strong class="mono" style="color:var(--text-primary);">+40</strong></span>
+        <span>Satış: <strong class="mono" style="color:var(--text-primary);">+15</strong></span>
+        <span>Etibar (×1): <strong class="mono" style="color:var(--text-primary);">+12</strong></span>
+        <span>Kassa (10 ₼): <strong class="mono" style="color:var(--text-primary);">+1</strong></span>
+      </div>
+    </div>
+
+    <div class="box" style="overflow-x:auto;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Oyunçu</th>
+            <th>Xal</th>
+            <th>Filial</th>
+            <th>PC</th>
+            <th>Təmir</th>
+            <th>Etibar</th>
+            <th>Kassa</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            loading && entries.length === 0
+              ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Yüklənir...</td></tr>'
+              : rows || '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Hələ qeydiyyatlı oyunçu yoxdur</td></tr>'
+          }
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  container.querySelector('#btn-lb-refresh')?.addEventListener('click', onRefresh);
 }
