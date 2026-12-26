@@ -1708,7 +1708,7 @@ export class GameEngine {
       }
     }
     if (freeSlot === -1) {
-      this.toast('Bu filialın vitrin rəfləri doludur!', 'danger');
+      this.toast(`${plot.branchName} vitrin rəfləri doludur (${plot.maxShelves}/${plot.maxShelves})! Başqa filial seç.`, 'danger');
       return;
     }
 

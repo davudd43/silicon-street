@@ -14,6 +14,19 @@ import { SupabaseService } from '../net/SupabaseService';
 
 export type ErpTab = 'BRANCHES' | 'INVENTORY' | 'STAFF' | 'RECOVERY';
 
+let selectedShelfPlotId: number | null = null;
+
+function countUsedShelves(player: PlayerState, plotId: number): number {
+  let count = 0;
+  for (const i of player.inventory) {
+    if (i.branchPlotId === plotId && i.shelfSlotIndex !== undefined) count += 1;
+  }
+  for (const p of player.assembledPCs) {
+    if (p.branchPlotId === plotId && p.shelfSlotIndex !== undefined) count += 1;
+  }
+  return count;
+}
+
 export function renderErpModal(
   container: HTMLElement,
   activeTab: ErpTab,
@@ -101,14 +114,51 @@ export function renderErpModal(
       </div>
     `;
   } else if (activeTab === 'INVENTORY') {
+    const insideOwnedPlot = playerPlots.find((p) => p.plotId === player.activePlotId);
+    const currentSelected = playerPlots.find((p) => p.plotId === selectedShelfPlotId);
+    const firstWithSpace = playerPlots.find((p) => countUsedShelves(player, p.plotId) < p.maxShelves);
+    const defaultPlot =
+      insideOwnedPlot ??
+      currentSelected ??
+      firstWithSpace ??
+      playerPlots[0];
+    const targetPlotId =
+      currentSelected && (player.activePlotId === null || currentSelected.plotId === selectedShelfPlotId)
+        ? currentSelected.plotId
+        : (defaultPlot?.plotId ?? 1);
+    selectedShelfPlotId = targetPlotId;
+
+    const branchSelectorHtml =
+      playerPlots.length > 0
+        ? `<div class="box" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 10px;">
+            <strong style="font-size:12px;">Vitrin hədəfi (filial):</strong>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              ${playerPlots
+                .map((p) => {
+                  const used = countUsedShelves(player, p.plotId);
+                  const full = used >= p.maxShelves;
+                  const active = p.plotId === targetPlotId;
+                  return `<button class="${active ? 'btn-primary' : ''}" data-shelf-plot="${p.plotId}" style="padding:4px 9px;font-size:11.5px;${!active && full ? 'opacity:0.65;' : ''}">
+                    ${p.branchName} <span class="mono">(${used}/${p.maxShelves})</span>
+                  </button>`;
+                })
+                .join('')}
+            </div>
+          </div>`
+        : '';
+
     const partRows = player.inventory
       .map((item) => {
         const sp = getSpec(item.dieInspected ? item.specId : item.disguisedAsSpecId ?? item.specId);
         const recPrice = estimateItemMarketValue(item, multipliers, true);
         const onShelf = Boolean(item.shelfPrice);
+        const shelfPlot = onShelf ? playerPlots.find((p) => p.plotId === item.branchPlotId) : undefined;
         return `
           <tr>
-            <td><strong>${sp.name}</strong> <span class="mono" style="font-size:11px;color:#9aa7b6;">${item.condition}%</span></td>
+            <td>
+              <strong>${sp.name}</strong> <span class="mono" style="font-size:11px;color:#9aa7b6;">${item.condition}%</span>
+              ${shelfPlot ? `<div style="font-size:10px;color:var(--accent-green);">Vitrin: ${shelfPlot.branchName}</div>` : ''}
+            </td>
             <td>
               ${item.fault !== 'NONE' && item.isTested ? `<span class="tag bad">Xarab</span>` : item.isTested ? `<span class="tag ok">Təmiz</span>` : `<span class="tag warn">?</span>`}
               ${item.undocumented ? `<span class="tag bad">Gizli</span>` : ''}
@@ -132,9 +182,13 @@ export function renderErpModal(
     const pcRows = player.assembledPCs
       .map((pc) => {
         const rec = Math.round(pc.costBasis * 1.32);
+        const shelfPlot = pc.shelfPrice ? playerPlots.find((p) => p.plotId === pc.branchPlotId) : undefined;
         return `
           <tr>
-            <td><strong>${pc.name}</strong> <span class="mono" style="font-size:11px;color:#9aa7b6;">${pc.estFps1080p} FPS</span></td>
+            <td>
+              <strong>${pc.name}</strong> <span class="mono" style="font-size:11px;color:#9aa7b6;">${pc.estFps1080p} FPS</span>
+              ${shelfPlot ? `<div style="font-size:10px;color:var(--accent-green);">Vitrin: ${shelfPlot.branchName}</div>` : ''}
+            </td>
             <td>${pc.stabilityRisk >= 0.35 ? `<span class="tag bad">Risk</span>` : `<span class="tag ok">OK</span>`}</td>
             <td class="mono">${pc.costBasis} ₼</td>
             <td class="mono">${pc.shelfPrice ? `${pc.shelfPrice} ₼` : `${rec} ₼`}</td>
@@ -151,6 +205,7 @@ export function renderErpModal(
       .join('');
 
     body = `
+      ${branchSelectorHtml}
       <div class="box">
         <div class="box-title">Detallar (${player.inventory.length})</div>
         <table class="data-table">
@@ -254,10 +309,17 @@ export function renderErpModal(
   container.querySelectorAll<HTMLButtonElement>('[data-test]').forEach((b) => {
     b.addEventListener('click', () => actions.onTestItem(b.dataset.test ?? ''));
   });
+  container.querySelectorAll<HTMLButtonElement>('[data-shelf-plot]').forEach((b) => {
+    b.addEventListener('click', () => {
+      selectedShelfPlotId = Number(b.dataset.shelfPlot);
+      renderErpModal(container, activeTab, player, plots, multipliers, actions);
+    });
+  });
   container.querySelectorAll<HTMLButtonElement>('[data-shelf]').forEach((b) => {
     b.addEventListener('click', () => {
       const rec = Number(b.dataset.rec ?? 100);
-      actions.onPutOnShelf(b.dataset.shelf ?? '', playerPlots[0]?.plotId ?? 1, rec, false);
+      const targetId = selectedShelfPlotId ?? playerPlots[0]?.plotId ?? 1;
+      actions.onPutOnShelf(b.dataset.shelf ?? '', targetId, rec, false);
     });
   });
   container.querySelectorAll<HTMLButtonElement>('[data-unshelf]').forEach((b) => {
@@ -266,7 +328,8 @@ export function renderErpModal(
   container.querySelectorAll<HTMLButtonElement>('[data-pcshelf]').forEach((b) => {
     b.addEventListener('click', () => {
       const rec = Number(b.dataset.rec ?? 600);
-      actions.onPutOnShelf(b.dataset.pcshelf ?? '', playerPlots[0]?.plotId ?? 1, rec, true);
+      const targetId = selectedShelfPlotId ?? playerPlots[0]?.plotId ?? 1;
+      actions.onPutOnShelf(b.dataset.pcshelf ?? '', targetId, rec, true);
     });
   });
   container.querySelectorAll<HTMLButtonElement>('[data-unpc]').forEach((b) => {
