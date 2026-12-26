@@ -408,6 +408,7 @@ export interface LeaderboardEntry {
   pcsBuilt: number;
   repairedCount: number;
   fakesCaught: number;
+  inspectedCount: number;
   partsSold: number;
   auctionsWon: number;
   day: number;

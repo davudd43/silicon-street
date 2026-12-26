@@ -373,6 +373,7 @@ export class SupabaseService {
         pcsBuilt: Number(row.pcs_built ?? 0),
         repairedCount: Number(row.repaired_count ?? 0),
         fakesCaught: Number(row.fakes_caught ?? 0),
+        inspectedCount: Number(row.inspected_count ?? 0),
         partsSold: Number(row.parts_sold ?? 0),
         auctionsWon: Number(row.auctions_won ?? 0),
         day: Number(row.day ?? 1),
@@ -390,17 +391,18 @@ export class SupabaseService {
         const pcsBuilt = Math.max(0, snap?.player.stats.pcsBuilt ?? 0);
         const repairedCount = Math.max(0, snap?.player.stats.repairedCount ?? 0);
         const fakesCaught = Math.max(0, snap?.player.stats.fakesCaught ?? 0);
+        const inspectedCount = Math.max(0, snap?.player.stats.inspectedCount ?? 0);
         const partsSold = Math.max(0, snap?.player.stats.partsSold ?? 0);
         const auctionsWon = Math.max(0, snap?.player.stats.auctionsWon ?? 0);
+        // Strictly monotonic score: spending cash or losing reputation never reduces leaderboard points.
         const score =
           branchesCount * 250 +
-          reputation * 12 +
           pcsBuilt * 90 +
-          repairedCount * 40 +
-          fakesCaught * 60 +
           auctionsWon * 80 +
+          fakesCaught * 60 +
+          repairedCount * 40 +
           partsSold * 15 +
-          Math.floor(cash / 10);
+          inspectedCount * 10;
         return {
           username: acc.username,
           score,
@@ -410,6 +412,7 @@ export class SupabaseService {
           pcsBuilt,
           repairedCount,
           fakesCaught,
+          inspectedCount,
           partsSold,
           auctionsWon,
           day: snap?.day ?? 1,

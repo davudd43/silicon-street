@@ -705,7 +705,7 @@ export function renderLeaderboardModal(
     </div>
 
     <div class="box" style="padding:8px 10px;">
-      <div class="box-title">Xal (Puan) Hesablama Sistemi</div>
+      <div class="box-title">Xal Hesablama Sistemi (yalnız artan, əsla azalmır)</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--text-secondary);">
         <span>Filial: <strong class="mono" style="color:var(--text-primary);">+250</strong></span>
         <span>Hazır PC: <strong class="mono" style="color:var(--text-primary);">+90</strong></span>
@@ -713,9 +713,9 @@ export function renderLeaderboardModal(
         <span>Saxta GPU ifşası: <strong class="mono" style="color:var(--text-primary);">+60</strong></span>
         <span>Təmir: <strong class="mono" style="color:var(--text-primary);">+40</strong></span>
         <span>Satış: <strong class="mono" style="color:var(--text-primary);">+15</strong></span>
-        <span>Etibar (×1): <strong class="mono" style="color:var(--text-primary);">+12</strong></span>
-        <span>Kassa (10 ₼): <strong class="mono" style="color:var(--text-primary);">+1</strong></span>
+        <span>Yoxlama (Test): <strong class="mono" style="color:var(--text-primary);">+10</strong></span>
       </div>
+      <div style="margin-top:4px;font-size:11px;color:var(--text-muted);">Kassa və etibar yalnız məlumat kimi göstərilir; pul xərcləmək və ya etibar itirmək xalı azaltmır.</div>
     </div>
 
     <div class="box" style="overflow-x:auto;">
