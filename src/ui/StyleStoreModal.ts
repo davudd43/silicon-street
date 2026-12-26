@@ -1,7 +1,18 @@
-import { PLAYER_SKINS, SHOP_THEMES } from '../data/cosmeticsCatalog';
+import { CosmeticRarity, PLAYER_SKINS, SHOP_THEMES } from '../data/cosmeticsCatalog';
 import { PlayerState } from '../types/models';
 
 export type StoreTab = 'SHOP_THEME' | 'PLAYER_SKIN';
+
+const RARITY_META: Record<CosmeticRarity, { label: string; color: string; border: string }> = {
+  ADI: { label: 'Adi', color: '#9aa7b6', border: 'var(--border-subtle)' },
+  NADIR: { label: 'Nadir', color: '#58a6ff', border: '#2f5a8a' },
+  EFSANEVI: { label: 'Əfsanəvi', color: '#d9822b', border: '#8c531b' },
+  MIFIK: { label: 'Mifik', color: '#e5b842', border: '#a38022' },
+};
+
+function formatPrice(val: number): string {
+  return val.toLocaleString('en-US');
+}
 
 export function renderStyleStoreModal(
   container: HTMLElement,
@@ -39,13 +50,14 @@ export function renderStyleStoreModal(
       const owned = cosmetics.ownedShopThemes.includes(t.id) || t.price === 0;
       const equipped = cosmetics.equippedShopTheme === t.id;
       const canAfford = player.cash >= t.price;
+      const rm = RARITY_META[t.rarity];
       const actionBtn = equipped
         ? `<button disabled style="width:100%;">Aktivdir</button>`
         : owned
           ? `<button class="btn-success" data-equip-theme="${t.id}" style="width:100%;">Tətbiq et</button>`
-          : `<button class="btn-primary" data-buy-theme="${t.id}" ${canAfford ? '' : 'disabled'} style="width:100%;">Al · ${t.price} ₼</button>`;
+          : `<button class="btn-primary" data-buy-theme="${t.id}" ${canAfford ? '' : 'disabled'} style="width:100%;">Al · ${formatPrice(t.price)} ₼</button>`;
       return `
-        <div class="box" style="display:flex;flex-direction:column;gap:8px;${equipped ? 'border-color:var(--accent-green);' : ''}">
+        <div class="box" style="display:flex;flex-direction:column;gap:8px;border-color:${equipped ? 'var(--accent-green)' : rm.border};">
           <div style="display:flex;height:28px;border:1px solid var(--border-subtle);">
             <div style="flex:1;background:${t.wallColor};" title="Divar"></div>
             <div style="flex:1;background:${t.awningColor};" title="Tent"></div>
@@ -53,9 +65,12 @@ export function renderStyleStoreModal(
           </div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">
             <strong style="font-size:13px;">${t.name}</strong>
-            <span class="mono" style="font-size:11px;color:${t.price === 0 ? 'var(--accent-green)' : 'var(--accent-copper)'};">${t.price === 0 ? 'Pulsuz' : `${t.price} ₼`}</span>
+            <span class="mono" style="font-size:10px;color:${rm.color};text-transform:uppercase;">${rm.label}</span>
           </div>
-          <div style="font-size:11px;color:#9aa7b6;">${t.note}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
+            <span style="color:#9aa7b6;">${t.note}</span>
+            <span class="mono" style="color:${t.price === 0 ? 'var(--accent-green)' : rm.color};">${t.price === 0 ? 'Pulsuz' : `${formatPrice(t.price)} ₼`}</span>
+          </div>
           ${actionBtn}
         </div>
       `;
@@ -66,13 +81,14 @@ export function renderStyleStoreModal(
       const owned = cosmetics.ownedSkins.includes(s.id) || s.price === 0;
       const equipped = cosmetics.equippedSkin === s.id;
       const canAfford = player.cash >= s.price;
+      const rm = RARITY_META[s.rarity];
       const actionBtn = equipped
         ? `<button disabled style="width:100%;">Aktivdir</button>`
         : owned
           ? `<button class="btn-success" data-equip-skin="${s.id}" style="width:100%;">Geyin</button>`
-          : `<button class="btn-primary" data-buy-skin="${s.id}" ${canAfford ? '' : 'disabled'} style="width:100%;">Al · ${s.price} ₼</button>`;
+          : `<button class="btn-primary" data-buy-skin="${s.id}" ${canAfford ? '' : 'disabled'} style="width:100%;">Al · ${formatPrice(s.price)} ₼</button>`;
       return `
-        <div class="box" style="display:flex;flex-direction:column;gap:8px;${equipped ? 'border-color:var(--accent-green);' : ''}">
+        <div class="box" style="display:flex;flex-direction:column;gap:8px;border-color:${equipped ? 'var(--accent-green)' : rm.border};">
           <div style="display:flex;align-items:center;gap:10px;padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
             <div style="display:flex;flex-direction:column;align-items:center;width:24px;">
               <div style="width:12px;height:4px;background:${s.palette.hair};"></div>
@@ -89,8 +105,8 @@ export function renderStyleStoreModal(
             </div>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
-            <span style="color:#9aa7b6;">Gödəkçə / Şalvar</span>
-            <span class="mono" style="color:${s.price === 0 ? 'var(--accent-green)' : 'var(--accent-copper)'};">${s.price === 0 ? 'Pulsuz' : `${s.price} ₼`}</span>
+            <span class="mono" style="font-size:10px;color:${rm.color};text-transform:uppercase;">${rm.label}</span>
+            <span class="mono" style="color:${s.price === 0 ? 'var(--accent-green)' : rm.color};">${s.price === 0 ? 'Pulsuz' : `${formatPrice(s.price)} ₼`}</span>
           </div>
           ${actionBtn}
         </div>
