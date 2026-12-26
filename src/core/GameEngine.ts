@@ -114,6 +114,7 @@ export class GameEngine {
   private raidCheckedToday = false;
   private auctionStartedToday = false;
   private running = false;
+  private unreadChatCount = 0;
 
   private cameraX = 0;
   private cameraY = 0;
@@ -192,7 +193,7 @@ export class GameEngine {
       onRemotePlayersChange: (players) => {
         this.remoteOnlinePlayers = players;
       },
-      onTradeMessage: (msg) => this.pushTradeMessage(msg, false),
+      onTradeMessage: (msg, isHistory) => this.pushTradeMessage(msg, false, Boolean(isHistory)),
       onPlotClaimed: (plotId, ownerId, ownerName, branchName) => {
         const plot = this.plots.find((p) => p.plotId === plotId);
         if (!plot) return;
@@ -787,7 +788,11 @@ export class GameEngine {
         else if (act === 'NAV') this.openModal('NAV');
         else if (act === 'NET') this.openModal('NETWORK');
         else if (act === 'GUIDE') this.openGuide(0);
-        else if (act === 'CHAT') document.getElementById('hud-chat')?.classList.toggle('open');
+        else if (act === 'CHAT') {
+          const chatEl = document.getElementById('hud-chat');
+          if (chatEl?.classList.contains('open')) this.closeChatDrawer();
+          else this.openChatDrawer();
+        }
         else if (act === 'SOUND') {
           const next = !soundEngine.isMuted();
           soundEngine.setMuted(next);
@@ -813,14 +818,8 @@ export class GameEngine {
     document.getElementById('btn-guide-prev')?.addEventListener('click', () => this.stepGuide(-1));
     document.getElementById('btn-guide-next')?.addEventListener('click', () => this.stepGuide(1));
     document.getElementById('btn-guide-skip')?.addEventListener('click', () => this.closeGuide());
-    document.getElementById('btn-chat-toggle')?.addEventListener('click', () => {
-      document.getElementById('hud-chat')?.classList.add('open');
-      document.getElementById('btn-chat-toggle')?.classList.add('hidden');
-    });
-    document.getElementById('btn-chat-close')?.addEventListener('click', () => {
-      document.getElementById('hud-chat')?.classList.remove('open');
-      document.getElementById('btn-chat-toggle')?.classList.remove('hidden');
-    });
+    document.getElementById('btn-chat-toggle')?.addEventListener('click', () => this.openChatDrawer());
+    document.getElementById('btn-chat-close')?.addEventListener('click', () => this.closeChatDrawer());
     document.getElementById('btn-toggle-sound')?.addEventListener('click', () => {
       const next = !soundEngine.isMuted();
       soundEngine.setMuted(next);
@@ -2011,12 +2010,67 @@ export class GameEngine {
     return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  private pushTradeMessage(msg: TradeMessage, publish: boolean): void {
+  private openChatDrawer(): void {
+    document.getElementById('hud-chat')?.classList.add('open');
+    document.getElementById('btn-chat-toggle')?.classList.add('hidden');
+    this.unreadChatCount = 0;
+    this.updateChatUnreadBadge();
+    const log = document.getElementById('chat-log');
+    if (log) log.scrollTop = log.scrollHeight;
+  }
+
+  private closeChatDrawer(): void {
+    document.getElementById('hud-chat')?.classList.remove('open');
+    document.getElementById('btn-chat-toggle')?.classList.remove('hidden');
+  }
+
+  private updateChatUnreadBadge(): void {
+    const label = this.unreadChatCount > 0 ? (this.unreadChatCount > 9 ? '9+' : String(this.unreadChatCount)) : '';
+    const desk = document.getElementById('chat-unread-badge');
+    const mob = document.getElementById('mob-chat-badge');
+    if (desk) {
+      desk.textContent = label;
+      desk.classList.toggle('visible', this.unreadChatCount > 0);
+    }
+    if (mob) {
+      mob.textContent = label;
+      mob.classList.toggle('visible', this.unreadChatCount > 0);
+    }
+  }
+
+  private showChatNotification(msg: TradeMessage): void {
+    const wrap = document.getElementById('toast-container');
+    if (!wrap) return;
+    const preview = msg.text.length > 68 ? `${msg.text.slice(0, 68)}...` : msg.text;
+    const div = document.createElement('div');
+    div.className = 'toast chat-notify';
+    div.innerHTML = `<span class="chat-notify-tag">ÇAT</span> <strong>${this.escapeChatText(msg.senderName)}:</strong> ${this.escapeChatText(preview)}`;
+    div.title = 'Çatı açmaq üçün kliklə';
+    div.addEventListener('click', () => {
+      this.openChatDrawer();
+      div.remove();
+    });
+    wrap.appendChild(div);
+    setTimeout(() => div.remove(), 5200);
+  }
+
+  private pushTradeMessage(msg: TradeMessage, publish: boolean, isHistory = false): void {
     if (this.isBotChatMessage(msg)) return;
+    if (this.tradeMessages.some((m) => m.id === msg.id)) return;
     this.tradeMessages.push(msg);
     if (this.tradeMessages.length > 60) this.tradeMessages.shift();
     if (publish) void this.supabase.publishTradeMessage(msg);
     this.renderChat();
+
+    if (!isHistory && !publish && msg.senderId !== this.player.id && msg.kind === 'CHAT') {
+      soundEngine.click();
+      this.showChatNotification(msg);
+      const isOpen = document.getElementById('hud-chat')?.classList.contains('open');
+      if (!isOpen) {
+        this.unreadChatCount += 1;
+        this.updateChatUnreadBadge();
+      }
+    }
   }
 
   private renderChat(): void {

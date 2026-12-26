@@ -584,6 +584,47 @@ kbd {
   border-left-color: var(--accent-danger);
 }
 
+.toast.chat-notify {
+  pointer-events: auto;
+  cursor: pointer;
+  max-width: min(390px, 92vw);
+  text-align: left;
+  border-color: var(--accent-copper);
+  border-left: 3px solid var(--accent-copper);
+  background-color: rgba(14, 19, 25, 0.97);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  word-break: break-word;
+}
+
+.chat-notify-tag {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 1px 5px;
+  background-color: var(--accent-copper);
+  color: #0b0e12;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.chat-badge {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  background-color: var(--accent-copper);
+  color: #0b0e12;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.chat-badge.visible {
+  display: inline-flex;
+}
+
 /* Modals */
 #modal-backdrop {
   position: fixed;

@@ -40,7 +40,7 @@ export interface PersistedBranchRow {
 
 export interface SupabaseCallbacks {
   onRemotePlayersChange: (players: RemotePlayerState[]) => void;
-  onTradeMessage: (msg: TradeMessage) => void;
+  onTradeMessage: (msg: TradeMessage, isHistory?: boolean) => void;
   onPlotClaimed: (plotId: number, ownerId: string, ownerName: string, branchName: string) => void;
   onAuctionBid: (lotId: string, bid: number, bidderId: string, bidderName: string) => void;
   onListingAdded: (listing: PublicListing) => void;
@@ -513,7 +513,7 @@ export class SupabaseService {
         })
         .on('broadcast', { event: 'trade_msg' }, ({ payload }) => {
           const msg = payload as TradeMessage;
-          if (msg) this.callbacks.onTradeMessage(msg);
+          if (msg) this.callbacks.onTradeMessage(msg, false);
         })
         .on('broadcast', { event: 'plot_claim' }, ({ payload }) => {
           const p = payload as { plotId: number; ownerId: string; ownerName: string; branchName: string };
@@ -646,14 +646,17 @@ export class SupabaseService {
           kind: TradeMessage['kind'];
           created_at: string;
         }>).reverse()) {
-          this.callbacks.onTradeMessage({
-            id: m.id,
-            senderId: m.sender_id,
-            senderName: m.sender_name,
-            text: m.text,
-            kind: m.kind,
-            timestamp: new Date(m.created_at).getTime() || Date.now(),
-          });
+          this.callbacks.onTradeMessage(
+            {
+              id: m.id,
+              senderId: m.sender_id,
+              senderName: m.sender_name,
+              text: m.text,
+              kind: m.kind,
+              timestamp: new Date(m.created_at).getTime() || Date.now(),
+            },
+            true
+          );
         }
       }
       this.status.lastSyncAt = Date.now();
