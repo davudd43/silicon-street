@@ -15,6 +15,7 @@ import { SupabaseService } from '../net/SupabaseService';
 export type ErpTab = 'BRANCHES' | 'INVENTORY' | 'STAFF' | 'RECOVERY';
 
 let selectedShelfPlotId: number | null = null;
+let lastObservedActivePlotId: number | null = null;
 
 function countUsedShelves(player: PlayerState, plotId: number): number {
   let count = 0;
@@ -66,9 +67,11 @@ export function renderErpModal(
     const ownedRows = playerPlots
       .map((p) => {
         const profit = p.ledger.todayRevenue - p.ledger.todayExpense;
+        const used = countUsedShelves(player, p.plotId);
         return `
           <tr>
             <td><strong>${p.branchName}</strong><div style="font-size:10px;color:#9aa7b6;">${DISTRICT_LABELS_AZ[p.district]}</div></td>
+            <td class="mono">${used}/${p.maxShelves}</td>
             <td class="mono">${p.trafficMultiplier.toFixed(1)}x</td>
             <td class="mono">${p.rentPerDay} ₼</td>
             <td class="mono" style="color:${profit >= 0 ? 'var(--accent-green)' : 'var(--accent-danger)'};">${profit} ₼</td>
@@ -101,7 +104,7 @@ export function renderErpModal(
       <div class="box">
         <div class="box-title">Sizin Filiallar</div>
         <table class="data-table">
-          <thead><tr><th>Filial</th><th>Axın</th><th>İcarə</th><th>Mənfəət</th><th></th></tr></thead>
+          <thead><tr><th>Filial</th><th>Vitrin</th><th>Axın</th><th>İcarə</th><th>Mənfəət</th><th></th></tr></thead>
           <tbody>${ownedRows}</tbody>
         </table>
       </div>
@@ -115,23 +118,29 @@ export function renderErpModal(
     `;
   } else if (activeTab === 'INVENTORY') {
     const insideOwnedPlot = playerPlots.find((p) => p.plotId === player.activePlotId);
+    if (player.activePlotId !== lastObservedActivePlotId) {
+      lastObservedActivePlotId = player.activePlotId;
+      if (insideOwnedPlot) {
+        selectedShelfPlotId = insideOwnedPlot.plotId;
+      }
+    }
     const currentSelected = playerPlots.find((p) => p.plotId === selectedShelfPlotId);
     const firstWithSpace = playerPlots.find((p) => countUsedShelves(player, p.plotId) < p.maxShelves);
-    const defaultPlot =
-      insideOwnedPlot ??
+    const targetPlot =
       currentSelected ??
+      insideOwnedPlot ??
       firstWithSpace ??
       playerPlots[0];
-    const targetPlotId =
-      currentSelected && (player.activePlotId === null || currentSelected.plotId === selectedShelfPlotId)
-        ? currentSelected.plotId
-        : (defaultPlot?.plotId ?? 1);
+    const targetPlotId = targetPlot?.plotId ?? 1;
     selectedShelfPlotId = targetPlotId;
+
+    const totalUsed = playerPlots.reduce((sum, p) => sum + countUsedShelves(player, p.plotId), 0);
+    const totalMax = playerPlots.reduce((sum, p) => sum + p.maxShelves, 0);
 
     const branchSelectorHtml =
       playerPlots.length > 0
         ? `<div class="box" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 10px;">
-            <strong style="font-size:12px;">Vitrin hədəfi (filial):</strong>
+            <strong style="font-size:12px;">Vitrin hədəfi <span class="mono" style="color:var(--accent-copper);">(Cəmi ${totalUsed}/${totalMax})</span>:</strong>
             <div style="display:flex;gap:5px;flex-wrap:wrap;">
               ${playerPlots
                 .map((p) => {
