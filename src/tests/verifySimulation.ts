@@ -9,7 +9,7 @@ import {
   buildNeighborhoodMap,
   createInitialPlots,
 } from '../data/neighborhoodMap';
-import { PLAYER_SKINS, SHOP_THEMES } from '../data/cosmeticsCatalog';
+import { PLAYER_SKINS, SHOP_THEMES, isWinterGiftActive } from '../data/cosmeticsCatalog';
 import {
   applyRepair,
   getDiscoveredFaults,
@@ -186,6 +186,8 @@ assert.ok(PLAYER_SKINS.some((s) => s.id === 'desert_sheikh' && s.price === 70000
 assert.ok(PLAYER_SKINS.some((s) => s.id === 'gilded_emperor' && s.price === 10000000), '10M Mərmər İmperator olmalıdır');
 assert.ok(PLAYER_SKINS.some((s) => s.id === 'apex_racer' && s.price === 15000000), '15M Karbon Pilot olmalıdır');
 assert.ok(PLAYER_SKINS.some((s) => s.id === 'winter_frost_skin' && s.price === 0 && s.exclusive === 'WINTER'), 'Pulsuz Qış skini olmalıdır');
+assert.equal(isWinterGiftActive(Date.parse('2027-02-28T23:59:59+04:00')), true, '28.02.2027 son saniyədə qış hədiyyəsi aktiv olmalıdır');
+assert.equal(isWinterGiftActive(Date.parse('2027-03-01T00:00:00+04:00')), false, '01.03.2027-də qış hədiyyəsi bitməlidir');
 const auc = generateDailyAuctionLot(1, 840);
 assert.ok(auc.items.length >= 3 && auc.currentBid > 0);
 const cust = spawnCustomerForPlot(plots[0], defaultMarketMultipliers(), 'SELL_PART');

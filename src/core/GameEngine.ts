@@ -74,7 +74,13 @@ import { CatalogTab, renderHardwareGuideModal } from '../ui/HardwareGuideModal';
 import { StoreTab, renderStyleStoreModal } from '../ui/StyleStoreModal';
 import { FriendsTab, renderFriendsModal } from '../ui/FriendsModal';
 import { renderSkinMiniPreviewHtml, renderThemeMiniPreviewHtml, SNOWFLAKE_SVG } from '../ui/AvatarPreview';
-import { PLAYER_SKINS, SHOP_THEMES, getPlayerSkin, getShopTheme } from '../data/cosmeticsCatalog';
+import {
+  PLAYER_SKINS,
+  SHOP_THEMES,
+  getPlayerSkin,
+  getShopTheme,
+  isWinterGiftActive,
+} from '../data/cosmeticsCatalog';
 import { renderWorkbenchModal } from '../ui/WorkbenchModal';
 import { Icons } from '../ui/Icons';
 import {
@@ -655,7 +661,7 @@ export class GameEngine {
     }
 
     this.pendingOgGift = Boolean(auth.ogGiftPending);
-    this.pendingWinterGift = Boolean(auth.winterGiftPending);
+    this.pendingWinterGift = Boolean(auth.winterGiftPending) && isWinterGiftActive();
     this.updateGiftButtonVisibility();
 
     this.map = buildNeighborhoodMap(this.plots);
@@ -2357,14 +2363,14 @@ export class GameEngine {
   private renderGiftModal(bodyEl: HTMLElement): void {
     const sections: string[] = [];
 
-    if (this.pendingWinterGift) {
+    if (this.pendingWinterGift && isWinterGiftActive()) {
       const winterSkin = getPlayerSkin('winter_frost_skin');
       const winterTheme = getShopTheme('winter_frost_hq');
       sections.push(`
         <div class="box" style="border-color:#7dd3fc;background:linear-gradient(135deg, #102437, #19344f);display:flex;flex-direction:column;gap:10px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <strong style="font-size:14px;color:#e0f2fe;display:flex;align-items:center;gap:6px;">${SNOWFLAKE_SVG} Hamıya Pulsuz Qış Hədiyyəsi</strong>
-            <span class="tag ok" style="border-color:#7dd3fc;color:#7dd3fc;">PULSUZ · 0 ₼</span>
+            <span class="tag ok" style="border-color:#7dd3fc;color:#7dd3fc;">PULSUZ · 01.03.2027-dək</span>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <div style="padding:8px;background:rgba(11,15,20,0.62);border:1px solid #355470;display:flex;align-items:center;gap:8px;">
@@ -2450,6 +2456,13 @@ export class GameEngine {
         : `<div class="box" style="text-align:center;color:#9aa7b6;">Gözləyən hədiyyə yoxdur.</div>`;
 
     const claimWinter = async (equipNow: boolean) => {
+      if (!isWinterGiftActive()) {
+        this.pendingWinterGift = false;
+        this.updateGiftButtonVisibility();
+        this.toast('Qış hədiyyəsi 2027 qış fəslinin sonunda bitib.', 'info');
+        this.closeModal();
+        return;
+      }
       const b1 = bodyEl.querySelector<HTMLButtonElement>('#btn-claim-winter-equip');
       const b2 = bodyEl.querySelector<HTMLButtonElement>('#btn-claim-winter-only');
       if (b1) b1.disabled = true;

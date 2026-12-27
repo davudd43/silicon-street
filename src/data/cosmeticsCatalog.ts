@@ -531,3 +531,10 @@ export function getShopTheme(id?: string): ShopThemeItem {
 export function getPlayerSkin(id?: string): PlayerSkinItem {
   return PLAYER_SKINS.find((s) => s.id === id) ?? PLAYER_SKINS[0];
 }
+
+// 2027 qış fəslinin sonu (Bakı vaxtı, 01.03.2027 00:00 +04:00)
+export const WINTER_GIFT_ENDS_AT = Date.parse('2027-03-01T00:00:00+04:00');
+
+export function isWinterGiftActive(nowMs = Date.now()): boolean {
+  return nowMs < WINTER_GIFT_ENDS_AT;
+}

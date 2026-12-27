@@ -1,6 +1,6 @@
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { MAX_BRANCHES_PER_ACCOUNT, TOTAL_PLOTS_COUNT } from '../data/neighborhoodMap';
-import { getPlayerSkin } from '../data/cosmeticsCatalog';
+import { getPlayerSkin, isWinterGiftActive } from '../data/cosmeticsCatalog';
 import {
   DirectMessageEntry,
   FriendEntry,
@@ -252,7 +252,7 @@ export class SupabaseService {
       starterPlotId: rec.starterPlotId,
       ownedPlots: [...rec.ownedPlots],
       saveJson: null,
-      winterGiftPending: true,
+      winterGiftPending: isWinterGiftActive(),
     };
   }
 
@@ -308,7 +308,7 @@ export class SupabaseService {
       starterPlotId: acc.starterPlotId,
       ownedPlots: [...acc.ownedPlots],
       saveJson: acc.saveJson,
-      winterGiftPending: !localStorage.getItem(`silicon_street_winter_claimed_${acc.id}`),
+      winterGiftPending: isWinterGiftActive() && !localStorage.getItem(`silicon_street_winter_claimed_${acc.id}`),
     };
   }
 
@@ -354,7 +354,7 @@ export class SupabaseService {
         starterPlotId: acc.starterPlotId,
         ownedPlots: [...acc.ownedPlots],
         saveJson: acc.saveJson,
-        winterGiftPending: !localStorage.getItem(`silicon_street_winter_claimed_${acc.id}`),
+        winterGiftPending: isWinterGiftActive() && !localStorage.getItem(`silicon_street_winter_claimed_${acc.id}`),
       };
     }
     return { ok: false };
@@ -595,6 +595,9 @@ export class SupabaseService {
   }
 
   public async claimWinterGiftAuthenticated(): Promise<{ ok: boolean; claimed: boolean }> {
+    if (!isWinterGiftActive()) {
+      return { ok: false, claimed: false };
+    }
     const token = this.sessionToken;
     const client = this.ensureClient();
     if (client && token && !token.startsWith('local:')) {
