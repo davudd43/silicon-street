@@ -14,9 +14,13 @@ Canlı versiya: [fazilmemmedzade.github.io/silicon-street](https://fazilmemmedza
 | --- | --- |
 | ![PC Yığım Masası](docs/screenshots/03-pc-builder.png) | ![Detallar və Güc Kataloqu](docs/screenshots/04-parts-catalog.png) |
 
-| Dizayn Mağazası | Liderlər Cədvəli (Online) |
+| Dizayn Mağazası (Dükan) | Xarakter Dizaynı |
 | --- | --- |
-| ![Dizayn Mağazası](docs/screenshots/05-design-store.png) | ![Liderlər Cədvəli](docs/screenshots/06-leaderboard.png) |
+| ![Dizayn Mağazası](docs/screenshots/05-design-store.png) | ![Xarakter Dizaynı](docs/screenshots/07-character-design.png) |
+
+| Liderlər Cədvəli (Online) |
+| --- |
+| ![Liderlər Cədvəli](docs/screenshots/06-leaderboard.png) |
 
 ## Əsas Mexanikalar
 
