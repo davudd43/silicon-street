@@ -5,6 +5,7 @@ import {
 } from '../data/dialogues';
 import { getSpec } from '../data/hardwareCatalog';
 import {
+  MAP_COLS,
   TILE_SIZE,
   getCounterWaitPixel,
   getDoorEntryPixel,
@@ -34,7 +35,7 @@ export function spawnCustomerForPlot(
   const offsetTiles = 5 + Math.random() * 5;
   const startX = Math.max(
     2 * TILE_SIZE,
-    Math.min(44 * TILE_SIZE, door.x + (fromLeft ? -offsetTiles : offsetTiles) * TILE_SIZE)
+    Math.min((MAP_COLS - 3) * TILE_SIZE, door.x + (fromLeft ? -offsetTiles : offsetTiles) * TILE_SIZE)
   );
   const startY =
     (plot.doorTileY < 14
