@@ -1067,12 +1067,12 @@ export class GameEngine {
     // Spawn customers for active owned plots
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = 9 + Math.random() * 6;
+      this.spawnTimer = 6.5 + Math.random() * 4.5;
       const owned = this.plots.filter((p) => p.isPlayerOwned && !p.isDisabled);
-      if (owned.length > 0 && this.customers.length < owned.length * 3 + 2) {
+      if (owned.length > 0 && this.customers.length < owned.length * 4 + 3) {
         const target = owned[Math.floor(Math.random() * owned.length)];
         const mult = target.trafficMultiplier * (this.isStaffActive(target, 'manager') ? 1.45 : 1);
-        if (Math.random() < Math.min(0.95, 0.5 * mult)) {
+        if (Math.random() < Math.min(0.96, 0.65 * mult)) {
           this.customers.push(spawnCustomerForPlot(target, this.marketMultipliers, undefined, this.player.cash));
         }
       }

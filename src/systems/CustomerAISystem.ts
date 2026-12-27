@@ -43,9 +43,9 @@ export function spawnCustomerForPlot(
       else if (r < 0.85) intent = 'BUY_SHELF';
       else intent = 'SELL_PART';
     } else {
-      if (r < 0.36) intent = 'SELL_PART';
-      else if (r < 0.58) intent = 'ORDER_PC';
-      else if (r < 0.8) intent = 'BUY_SHELF';
+      if (r < 0.28) intent = 'SELL_PART';
+      else if (r < 0.52) intent = 'ORDER_PC';
+      else if (r < 0.84) intent = 'BUY_SHELF';
       else intent = 'REPAIR_JOB';
     }
   }
