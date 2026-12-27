@@ -364,7 +364,10 @@ export type InteractTargetType =
   | 'PLOT_SIGN'
   | 'WHOLESALE_DESK'
   | 'CUSTOMS_TRUCK'
-  | 'SHADY_DEALER';
+  | 'SHADY_DEALER'
+  | 'PARK_ATTRACTION';
+
+export type ParkActivityId = 'wheel' | 'arcade' | 'cafe' | 'shoot';
 
 export interface InteractTarget {
   type: InteractTargetType;
@@ -376,6 +379,7 @@ export interface InteractTarget {
   shelfIndex?: number;
   listingId?: string;
   dealerId?: string;
+  parkActivityId?: ParkActivityId;
 }
 
 export interface GameSnapshot {
@@ -405,7 +409,7 @@ export interface NetworkStatus {
 }
 
 export interface MapZone {
-  id: 'WHOLESALE' | 'CUSTOMS' | 'BACK_ALLEY';
+  id: 'WHOLESALE' | 'CUSTOMS' | 'BACK_ALLEY' | 'PARK';
   title: string;
   x: number;
   y: number;

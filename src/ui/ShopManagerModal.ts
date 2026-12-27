@@ -508,35 +508,71 @@ export function renderWholesaleModal(
   });
 }
 
+export interface ShadyDealTerms {
+  price: number;
+  marketValue: number;
+  fineAmount: number;
+  raidChance: number;
+  isHeavilyDamaged: boolean;
+}
+
+export function getShadyDealTerms(
+  it: HardwareItem,
+  multipliers: Record<PartCategory, number>,
+  dealerId = 'gpu'
+): ShadyDealTerms {
+  const sp = getSpec(it.disguisedAsSpecId ?? it.specId);
+  const mult = multipliers[sp.category] ?? 1.0;
+  const marketValue = Math.max(100, Math.round(sp.basePrice * mult));
+  const isHeavilyDamaged =
+    it.condition <= 45 ||
+    it.fault === 'BURNT_VRM' ||
+    it.fault === 'BLOWN_CAPACITOR' ||
+    it.fault === 'CORRUPT_BIOS';
+  const price = Math.max(
+    isHeavilyDamaged ? 25 : 35,
+    Math.round(estimateItemMarketValue(it, multipliers, false) * (isHeavilyDamaged ? 0.22 : 0.35))
+  );
+  // Dynamic raid probability around ~50% (40%..60%)
+  const baseChance =
+    dealerId === 'gpu'
+      ? 0.55
+      : dealerId === 'cpu'
+        ? 0.5
+        : dealerId === 'core'
+          ? 0.45
+          : 0.4;
+  const raidChance = Math.min(0.65, Math.max(0.35, baseChance + (isHeavilyDamaged ? -0.05 : 0.05)));
+  // Heavy penalty: 1.5x true market value (e.g. 10,000 market -> 15,000 fine)
+  const fineAmount = Math.round(marketValue * 1.5);
+  return { price, marketValue, fineAmount, raidChance, isHeavilyDamaged };
+}
+
 export function renderShadyDealerModal(
   container: HTMLElement,
   items: HardwareItem[],
   player: PlayerState,
   multipliers: Record<PartCategory, number>,
   onBuy: (uid: string, price: number) => void,
-  dealerTitle = 'Gecə Bazarı (Reyd riski var · Çox ucuz / nasaz)'
+  dealerTitle = 'Gecə Bazarı',
+  dealerId = 'gpu'
 ): void {
   const rows = items
     .map((it) => {
       const sp = getSpec(it.disguisedAsSpecId ?? it.specId);
-      const isHeavilyDamaged =
-        it.condition <= 45 ||
-        it.fault === 'BURNT_VRM' ||
-        it.fault === 'BLOWN_CAPACITOR' ||
-        it.fault === 'CORRUPT_BIOS';
-      const price = Math.max(
-        isHeavilyDamaged ? 25 : 35,
-        Math.round(estimateItemMarketValue(it, multipliers, false) * (isHeavilyDamaged ? 0.22 : 0.35))
-      );
+      const t = getShadyDealTerms(it, multipliers, dealerId);
+      const pct = Math.round(t.raidChance * 100);
       return `
         <tr>
           <td>
             <strong>${sp.name}</strong>
-            <span class="tag bad">Gizli</span>
-            ${isHeavilyDamaged ? '<span class="tag warn">Çox xarab</span>' : ''}
+            ${t.isHeavilyDamaged ? '<span class="tag warn">Xarab</span>' : '<span class="tag ok">Sağlam</span>'}
           </td>
-          <td class="mono">${price.toLocaleString('en-US')} ₼</td>
-          <td><button class="btn-danger" data-shady="${it.uid}" data-price="${price}" ${player.cash < price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
+          <td class="mono" style="color:var(--accent-green);font-weight:700;">${t.price.toLocaleString('en-US')} ₼</td>
+          <td class="mono" style="color:#9aa7b6;">${t.marketValue.toLocaleString('en-US')} ₼</td>
+          <td class="mono" style="color:${pct >= 50 ? '#ff6b6b' : '#f2cc72'};font-weight:700;">${pct}%</td>
+          <td class="mono" style="color:#ff6b6b;font-weight:700;">-${t.fineAmount.toLocaleString('en-US')} ₼</td>
+          <td><button class="btn-danger" data-shady="${it.uid}" data-price="${t.price}" ${player.cash < t.price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
         </tr>
       `;
     })
@@ -544,11 +580,16 @@ export function renderShadyDealerModal(
 
   container.innerHTML = `
     <div class="box" style="border-color:var(--accent-danger);">
-      <div class="box-title">${dealerTitle}</div>
-      <table class="data-table">
-        <thead><tr><th>Model</th><th>Qiymət</th><th></th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="3">Bitdi</td></tr>'}</tbody>
-      </table>
+      <div class="box-title" style="display:flex;justify-content:space-between;align-items:center;">
+        <span>${dealerTitle}</span>
+        <span class="tag bad">POLİS REYDİ · 1.5× CƏRİMƏ</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="data-table">
+          <thead><tr><th>Model</th><th>Qiymət</th><th>Bazar</th><th>Risk</th><th>Cərimə</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="6">Bitdi</td></tr>'}</tbody>
+        </table>
+      </div>
     </div>
   `;
 
@@ -598,7 +639,7 @@ export function renderNavigationModal(
   container: HTMLElement,
   ownPlot: ShopPlot | undefined,
   activeLabel: string | null,
-  onPick: (dest: 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'CLEAR') => void
+  onPick: (dest: 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'PARK' | 'CLEAR') => void
 ): void {
   container.innerHTML = `
     <div class="box" style="display:flex;flex-direction:column;gap:8px;">
@@ -611,9 +652,13 @@ export function renderNavigationModal(
         <strong>${ownPlot ? ownPlot.branchName : 'Öz Dükanın'}</strong>
         <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">Kassa, Test Stendi, PC Yığımı və vitrin</div>
       </button>
+      <button data-nav="PARK" style="text-align:left;padding:10px 12px;border-color:var(--accent-green);">
+        <strong>Məhəllə Parkı</strong>
+        <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">Bəxt Çarxı, Arkada, Kafe, Tir əyləncələri</div>
+      </button>
       <button data-nav="BACK_ALLEY" style="text-align:left;padding:10px 12px;">
         <strong>Arxa Küçə Bazarı</strong>
-        <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">Saat 20:00 sonrası ucuz gizli mallar</div>
+        <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">20:00+ · Ucuz gizli mallar · Reyd riski</div>
       </button>
       ${
         activeLabel
@@ -624,7 +669,7 @@ export function renderNavigationModal(
   `;
   container.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((b) => {
     b.addEventListener('click', () =>
-      onPick(b.dataset.nav as 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'CLEAR')
+      onPick(b.dataset.nav as 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'PARK' | 'CLEAR')
     );
   });
 }

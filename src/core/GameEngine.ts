@@ -55,6 +55,7 @@ import {
 import { renderPcBuilderModal } from '../ui/PcBuilderModal';
 import {
   ErpTab,
+  getShadyDealTerms,
   renderErpModal,
   renderLeaderboardModal,
   renderNavigationModal,
@@ -63,6 +64,8 @@ import {
   renderShadyDealerModal,
   renderWholesaleModal,
 } from '../ui/ShopManagerModal';
+import { renderParkModal } from '../ui/ParkModal';
+import { ParkActivityId } from '../types/models';
 import { CatalogTab, renderHardwareGuideModal } from '../ui/HardwareGuideModal';
 import { StoreTab, renderStyleStoreModal } from '../ui/StyleStoreModal';
 import { PLAYER_SKINS, SHOP_THEMES, getPlayerSkin, getShopTheme } from '../data/cosmeticsCatalog';
@@ -86,6 +89,7 @@ type ModalKind =
   | 'NAV'
   | 'WHOLESALE'
   | 'SHADY'
+  | 'PARK'
   | 'RIVAL_SHOP'
   | 'NETWORK'
   | 'LEADERBOARD'
@@ -110,6 +114,11 @@ export class GameEngine {
   private tradeMessages: TradeMessage[] = [];
   private shadyInventories: Record<string, HardwareItem[]> = {};
   private activeShadyDealerId = 'gpu';
+  private activeParkActivityId: ParkActivityId = 'wheel';
+  private parkDispose: (() => void) | null = null;
+  private policeBannerTimer: number | null = null;
+  private speedBoostTimer = 0;
+  private speedBoostMult = 1;
   private activeNews: MarketNewsEvent | null = null;
   private marketMultipliers: Record<PartCategory, number>;
 
@@ -670,7 +679,7 @@ export class GameEngine {
     this.toast(`Xoş gəldin, @${this.player.name}! Dükanın: ${myPlot.title}`, 'ok');
   }
 
-  private setWaypoint(dest: 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'CLEAR'): void {
+  private setWaypoint(dest: 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'PARK' | 'CLEAR'): void {
     if (dest === 'CLEAR') {
       this.activeWaypoint = null;
       this.toast('Yol göstəricisi söndürüldü.', 'info');
@@ -695,6 +704,17 @@ export class GameEngine {
           color: '#d9822b',
         };
         this.toast('Öz dükanına yol göstərildi.', 'ok');
+      }
+    } else if (dest === 'PARK') {
+      const park = MAP_ZONES.find((z) => z.id === 'PARK');
+      if (park) {
+        this.activeWaypoint = {
+          label: 'Məhəllə Parkı (Əyləncələr)',
+          x: (park.x + park.w / 2) * TILE_SIZE,
+          y: (park.y + 1.5) * TILE_SIZE,
+          color: '#2ea043',
+        };
+        this.toast('Məhəllə Parkına yol göstərildi.', 'ok');
       }
     } else if (dest === 'BACK_ALLEY') {
       const ba = MAP_ZONES[2];
@@ -1069,6 +1089,13 @@ export class GameEngine {
     }
 
     // Player movement
+    if (this.speedBoostTimer > 0) {
+      this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
+      if (this.speedBoostTimer === 0) {
+        this.speedBoostMult = 1;
+        this.toast('Kafe sürət bonusu bitdi.', 'info');
+      }
+    }
     if (this.activeModal === 'NONE' && !this.guideActive) {
       this.updatePlayerMovement(dt);
     }
@@ -1220,8 +1247,9 @@ export class GameEngine {
     }
 
     if (dx !== 0 || dy !== 0) {
-      const nx = this.player.x + dx * this.player.speed * dt;
-      const ny = this.player.y + dy * this.player.speed * dt;
+      const moveSpeed = this.player.speed * this.speedBoostMult;
+      const nx = this.player.x + dx * moveSpeed * dt;
+      const ny = this.player.y + dy * moveSpeed * dt;
       if (!this.isBlocked(nx, this.player.y)) this.player.x = nx;
       if (!this.isBlocked(this.player.x, ny)) this.player.y = ny;
       this.player.walkFrame += dt * 11;
@@ -1357,6 +1385,19 @@ export class GameEngine {
       }
     }
 
+    // Məhəllə Parkı attractions (open 24/7)
+    for (const p of this.map.props) {
+      if (p.kind !== 'PARK_SPOT' || !p.parkActivityId) continue;
+      consider({
+        type: 'PARK_ATTRACTION',
+        label: p.label ?? 'Park Əyləncəsi',
+        subLabel: 'Oyna / Al',
+        x: (p.tx + 0.5) * TILE_SIZE,
+        y: (p.ty + 0.5) * TILE_SIZE,
+        parkActivityId: p.parkActivityId,
+      });
+    }
+
     return best;
   }
 
@@ -1427,6 +1468,9 @@ export class GameEngine {
     } else if (t.type === 'SHADY_DEALER') {
       this.activeShadyDealerId = t.dealerId ?? 'gpu';
       this.openModal('SHADY');
+    } else if (t.type === 'PARK_ATTRACTION') {
+      this.activeParkActivityId = t.parkActivityId ?? 'wheel';
+      this.openModal('PARK');
     } else if (t.type === 'RIVAL_SHELF' && t.plotId) {
       this.activeRivalPlotId = t.plotId;
       this.openModal('RIVAL_SHOP');
@@ -1474,6 +1518,10 @@ export class GameEngine {
   }
 
   public closeModal(): void {
+    if (this.parkDispose) {
+      this.parkDispose();
+      this.parkDispose = null;
+    }
     this.activeModal = 'NONE';
     document.getElementById('modal-backdrop')?.classList.remove('open');
     this.syncBusyUiClass();
@@ -1505,6 +1553,10 @@ export class GameEngine {
     const titleEl = document.getElementById('modal-title')!;
     const bodyEl = document.getElementById('modal-body')!;
     const winEl = document.getElementById('modal-window')!;
+    if (this.parkDispose) {
+      this.parkDispose();
+      this.parkDispose = null;
+    }
     winEl.classList.remove('narrow');
 
     if (this.activeModal === 'WORKBENCH_ITEM') {
@@ -1738,8 +1790,40 @@ export class GameEngine {
         this.player,
         this.marketMultipliers,
         (uid, price) => this.buyShadyItem(uid, price),
-        `${dealerTitle} (Reyd riski var)`
+        dealerTitle,
+        this.activeShadyDealerId
       );
+    } else if (this.activeModal === 'PARK') {
+      titleEl.textContent = 'Məhəllə Parkı · Əyləncələr';
+      this.parkDispose = renderParkModal(bodyEl, this.activeParkActivityId, this.player, {
+        onSpend: (amount, reason) => {
+          if (this.player.cash < amount) {
+            soundEngine.errorBuzz();
+            this.toast(`${reason} üçün pul çatmır.`, 'danger');
+            return false;
+          }
+          this.player.cash -= amount;
+          this.updateHud();
+          return true;
+        },
+        onReward: (cash, rep, message) => {
+          if (cash > 0) this.player.cash += cash;
+          if (rep > 0) this.player.reputation = Math.min(100, this.player.reputation + rep);
+          this.toast(message, 'ok');
+          this.updateHud();
+          this.save(true);
+        },
+        onSpeedBoost: (mult, sec, label) => {
+          this.speedBoostMult = Math.max(this.speedBoostMult, mult);
+          this.speedBoostTimer = Math.max(this.speedBoostTimer, sec);
+          this.toast(`${label}: ${sec}s sürət bonusu!`, 'ok');
+        },
+        onRefreshHud: () => this.updateHud(),
+        onSwitchActivity: (id) => {
+          this.activeParkActivityId = id;
+          this.renderActiveModal();
+        },
+      });
     } else if (this.activeModal === 'RIVAL_SHOP') {
       const plot = this.plots.find((p) => p.plotId === this.activeRivalPlotId);
       if (!plot) {
@@ -2538,14 +2622,42 @@ export class GameEngine {
   private buyShadyItem(uid: string, price: number): void {
     const stock = this.shadyInventories[this.activeShadyDealerId] ?? [];
     const idx = stock.findIndex((i) => i.uid === uid);
-    if (idx === -1 || this.player.cash < price) return;
-    const item = stock.splice(idx, 1)[0];
-    item.costBasis = price;
-    item.undocumented = true;
-    this.player.cash -= price;
-    this.player.inventory.push(item);
-    soundEngine.cashChime();
-    this.toast('Sənədsiz detal alındı. Yoxlama reydinə diqqət et!', 'info');
+    if (idx === -1) return;
+    const item = stock[idx];
+    const terms = getShadyDealTerms(item, this.marketMultipliers, this.activeShadyDealerId);
+    const chargePrice = terms.price || price;
+    if (this.player.cash < chargePrice) return;
+
+    stock.splice(idx, 1);
+    this.player.cash -= chargePrice;
+
+    const specName = getSpec(item.disguisedAsSpecId ?? item.specId).name;
+    const caught = Math.random() < terms.raidChance;
+    if (caught) {
+      const fine = terms.fineAmount;
+      const repLoss = 12;
+      this.player.cash = Math.max(0, this.player.cash - fine);
+      this.player.reputation = Math.max(0, this.player.reputation - repLoss);
+      this.player.stats.raidsFined += 1;
+      soundEngine.policeSiren();
+      this.showPoliceAlertBanner(
+        'POLİS REYDİ · YAXALANDIN!',
+        `${specName} müsadirə olundu (Bazar: ${terms.marketValue.toLocaleString('en-US')} ₼ · Risk: ${Math.round(terms.raidChance * 100)}%)`,
+        fine,
+        repLoss
+      );
+      this.save(true);
+    } else {
+      item.costBasis = chargePrice;
+      item.undocumented = true;
+      this.player.inventory.push(item);
+      soundEngine.cashChime();
+      this.toast(
+        `${specName} alındı! Polis tutmadı (${Math.round(terms.raidChance * 100)}% risk).`,
+        'ok'
+      );
+    }
+
     this.renderActiveModal();
     this.updateHud();
   }
@@ -2698,12 +2810,47 @@ export class GameEngine {
     this.player.cash = Math.max(0, this.player.cash - fine);
     this.player.reputation = Math.max(0, this.player.reputation - (hasActiveManager ? 5 : 10));
     this.player.stats.raidsFined += 1;
-    soundEngine.raidAlert();
-    this.toast(
-      `Yoxlama reydi! ${risky.length} sənədsiz detal müsadirə olundu. Cərimə: -${fine} ₼${hasActiveManager ? ' (Müdir 50% azaltdı)' : ''}!`,
-      'danger'
+    soundEngine.policeSiren();
+    const repLoss = hasActiveManager ? 5 : 10;
+    this.showPoliceAlertBanner(
+      'YOXLAMA REYDİ!',
+      `${risky.length} sənədsiz detal müsadirə olundu${hasActiveManager ? ' (Müdir 50% azaltdı)' : ''}`,
+      fine,
+      repLoss
     );
     this.updateHud();
+  }
+
+  private showPoliceAlertBanner(
+    title: string,
+    subtitle: string,
+    fineAmount: number,
+    repLoss: number
+  ): void {
+    const el = document.getElementById('police-alert-banner');
+    if (!el) return;
+    el.innerHTML = `
+      <div class="police-stripe"></div>
+      <div class="police-banner-body">
+        <div class="police-banner-left">
+          <span class="police-banner-kicker">Polis Bildirimi</span>
+          <strong class="police-banner-title">${title}</strong>
+          <span class="police-banner-sub">${subtitle}</span>
+        </div>
+        <div class="police-banner-fine">
+          <strong>-${fineAmount.toLocaleString('en-US')} ₼</strong>
+          <span>-${repLoss} Etibar</span>
+        </div>
+      </div>
+    `;
+    el.classList.add('open');
+    if (this.policeBannerTimer !== null) {
+      window.clearTimeout(this.policeBannerTimer);
+    }
+    this.policeBannerTimer = window.setTimeout(() => {
+      el.classList.remove('open');
+      this.policeBannerTimer = null;
+    }, 6200);
   }
 
   private advanceDay(): void {

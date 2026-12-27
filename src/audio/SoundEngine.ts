@@ -137,6 +137,65 @@ class SoundEngineImpl {
     this.playTone(680, 220, 'sawtooth', 0.05, 440);
   }
 
+  public policeSiren(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc2.type = 'square';
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1900, now);
+
+    // Classic two-tone wail + Yelp sweep (~2.35s)
+    const freqs: Array<[number, number]> = [
+      [0.0, 620],
+      [0.32, 1080],
+      [0.64, 620],
+      [0.96, 1080],
+      [1.28, 620],
+      [1.56, 1180],
+      [1.82, 640],
+      [2.08, 1180],
+      [2.32, 660],
+    ];
+    osc.frequency.setValueAtTime(620, now);
+    osc2.frequency.setValueAtTime(310, now);
+    for (const [t, f] of freqs) {
+      osc.frequency.linearRampToValueAtTime(f, now + t);
+      osc2.frequency.linearRampToValueAtTime(f * 0.5, now + t);
+    }
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.095, now + 0.06);
+    gain.gain.setValueAtTime(0.095, now + 2.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+
+    osc.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(now);
+    osc2.start(now);
+    osc.stop(now + 2.45);
+    osc2.stop(now + 2.45);
+  }
+
+  public parkWin(): void {
+    this.playTone(587, 90, 'triangle', 0.055, 0);
+    this.playTone(784, 90, 'triangle', 0.06, 85);
+    this.playTone(1046, 200, 'triangle', 0.065, 170);
+  }
+
+  public tick(): void {
+    this.playTone(920, 22, 'triangle', 0.025);
+  }
+
   public errorBuzz(): void {
     this.playTone(180, 160, 'sawtooth', 0.05);
   }

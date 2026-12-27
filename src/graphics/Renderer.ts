@@ -91,6 +91,7 @@ export class WorldRenderer {
     const maxRow = Math.min(MAP_ROWS - 1, Math.ceil((state.cameraY + halfH) / TILE_SIZE));
 
     this.drawTiles(ctx, state, minCol, maxCol, minRow, maxRow);
+    this.drawParkZone(ctx, state, tags);
     this.drawRoadCurbsAndMarkings(ctx);
     this.drawShopInteriors(ctx, state, tags);
     this.drawWholesaleInterior(ctx, tags);
@@ -236,6 +237,177 @@ export class WorldRenderer {
       accent: state.shadyActive ? '#da3633' : '#526578',
       size: 'md',
     });
+    const park = MAP_ZONES.find((z) => z.id === 'PARK');
+    if (park) {
+      tags.push({
+        wx: (park.x + park.w / 2) * TILE_SIZE,
+        wy: park.y * TILE_SIZE - 10,
+        text: 'MƏHƏLLƏ PARKI',
+        accent: '#2ea043',
+        size: 'sign',
+      });
+    }
+  }
+
+  private drawParkZone(
+    ctx: CanvasRenderingContext2D,
+    state: RenderContextState,
+    tags: ScreenTag[]
+  ): void {
+    const park = MAP_ZONES.find((z) => z.id === 'PARK');
+    if (!park) return;
+    const x = park.x * TILE_SIZE;
+    const y = park.y * TILE_SIZE;
+    const w = park.w * TILE_SIZE;
+    const h = park.h * TILE_SIZE;
+
+    // Trimmed lush lawn checkerboard inside the 10x7 park
+    for (let ry = park.y; ry < park.y + park.h; ry++) {
+      for (let rx = park.x; rx < park.x + park.w; rx++) {
+        ctx.fillStyle = (rx + ry) % 2 === 0 ? '#1f4a2c' : '#245432';
+        ctx.fillRect(rx * TILE_SIZE, ry * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+      }
+    }
+
+    // Crisp stone cross pathways leading to center fountain
+    ctx.fillStyle = '#474e57';
+    ctx.fillRect((park.x + 4) * TILE_SIZE, y + 2, TILE_SIZE * 2, h - 4);
+    ctx.fillRect(x + 2, (park.y + 3) * TILE_SIZE, w - 4, TILE_SIZE);
+    ctx.strokeStyle = '#6c7684';
+    ctx.lineWidth = 1;
+    ctx.strokeRect((park.x + 4) * TILE_SIZE + 0.5, y + 2.5, TILE_SIZE * 2 - 1, h - 5);
+
+    // Subtle stone perimeter curb with top/bottom entrances
+    ctx.fillStyle = '#737d8a';
+    // Top border split
+    ctx.fillRect(x, y, TILE_SIZE * 4, 4);
+    ctx.fillRect(x + TILE_SIZE * 6, y, TILE_SIZE * 4, 4);
+    // Bottom border split
+    ctx.fillRect(x, y + h - 4, TILE_SIZE * 4, 4);
+    ctx.fillRect(x + TILE_SIZE * 6, y + h - 4, TILE_SIZE * 4, 4);
+    // Side borders
+    ctx.fillRect(x, y, 4, h);
+    ctx.fillRect(x + w - 4, y, 4, h);
+
+    // Corner flowerbeds (clean industrial park accents, sharp corners)
+    const beds: Array<[number, number, string]> = [
+      [x + 12, y + 10, '#d9822b'],
+      [x + w - 28, y + 10, '#f2cc72'],
+      [x + 12, y + h - 18, '#e85d75'],
+      [x + w - 28, y + h - 18, '#4b8bbe'],
+    ];
+    for (const [bx, by, col] of beds) {
+      ctx.fillStyle = '#2b241c';
+      ctx.fillRect(bx, by, 16, 8);
+      ctx.fillStyle = col;
+      ctx.fillRect(bx + 2, by + 2, 4, 4);
+      ctx.fillRect(bx + 10, by + 2, 4, 4);
+    }
+
+    // Center animated fountain (tx 28..29, ty 53)
+    const f = state.map.props.find((p) => p.kind === 'FOUNTAIN');
+    if (f) {
+      const fx = (f.tx + 1) * TILE_SIZE;
+      const fy = (f.ty + 0.5) * TILE_SIZE;
+      ctx.fillStyle = '#636d7a';
+      ctx.fillRect(f.tx * TILE_SIZE + 2, f.ty * TILE_SIZE - 4, TILE_SIZE * 2 - 4, TILE_SIZE + 8);
+      ctx.fillStyle = '#1b4f7a';
+      ctx.fillRect(f.tx * TILE_SIZE + 6, f.ty * TILE_SIZE, TILE_SIZE * 2 - 12, TILE_SIZE);
+      const r1 = 4 + ((state.timeSec * 14) % 14);
+      const r2 = 4 + (((state.timeSec * 14) + 7) % 14);
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.72)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, r1 * 1.4, r1 * 0.7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(191, 219, 254, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, r2 * 1.4, r2 * 0.7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#dbeafe';
+      ctx.fillRect(fx - 2, fy - 4 - Math.abs(Math.sin(state.timeSec * 6)) * 4, 4, 6);
+    }
+
+    // 4 interactive park attraction stalls (sharp industrial aesthetic)
+    for (const p of state.map.props) {
+      if (p.kind !== 'PARK_SPOT') continue;
+      const sx = p.tx * TILE_SIZE;
+      const sy = p.ty * TILE_SIZE;
+      const id = p.parkActivityId;
+
+      if (id === 'wheel') {
+        // Spinning Prize Wheel booth
+        ctx.fillStyle = '#1e252e';
+        ctx.fillRect(sx - 2, sy + 6, 36, 24);
+        ctx.strokeStyle = '#d9822b';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(sx - 1.5, sy + 6.5, 35, 23);
+        ctx.save();
+        ctx.translate(sx + 16, sy + 14);
+        ctx.rotate(state.timeSec * 1.6);
+        const cols = ['#2ea043', '#d9822b', '#2f6fad', '#e6edf3'];
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = cols[i];
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, 12, (i * Math.PI) / 2, ((i + 1) * Math.PI) / 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+        ctx.fillStyle = '#f2cc72';
+        ctx.fillRect(sx + 14, sy, 4, 5);
+        tags.push({ wx: sx + 16, wy: sy - 10, text: p.label ?? 'ÇARX', accent: '#d9822b', size: 'sm' });
+      } else if (id === 'arcade') {
+        // Retro Arcade cabinet pair
+        ctx.fillStyle = '#161b22';
+        ctx.fillRect(sx, sy + 2, 32, 28);
+        ctx.strokeStyle = '#2ea043';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(sx + 0.5, sy + 2.5, 31, 27);
+        const blink = Math.floor(state.timeSec * 4) % 2 === 0;
+        ctx.fillStyle = blink ? '#3fb950' : '#1f6feb';
+        ctx.fillRect(sx + 4, sy + 6, 10, 9);
+        ctx.fillStyle = blink ? '#d9822b' : '#f2cc72';
+        ctx.fillRect(sx + 18, sy + 6, 10, 9);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(sx + 4, sy + 18, 24, 6);
+        tags.push({ wx: sx + 16, wy: sy - 10, text: p.label ?? 'ARKADA', accent: '#2ea043', size: 'sm' });
+      } else if (id === 'cafe') {
+        // Coffee & Tea kiosk
+        ctx.fillStyle = '#2d231c';
+        ctx.fillRect(sx - 2, sy + 4, 36, 26);
+        ctx.fillStyle = '#b8682c';
+        ctx.fillRect(sx - 2, sy + 4, 36, 8);
+        ctx.fillStyle = '#f2cc72';
+        ctx.fillRect(sx + 10, sy + 16, 12, 8);
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        const steam = (state.timeSec * 8) % 6;
+        ctx.fillRect(sx + 13, sy + 10 - steam, 2, 4);
+        ctx.fillRect(sx + 18, sy + 11 - steam, 2, 4);
+        tags.push({ wx: sx + 16, wy: sy - 10, text: p.label ?? 'KAFE', accent: '#c97b3e', size: 'sm' });
+      } else if (id === 'shoot') {
+        // Shooting gallery / Target range
+        ctx.fillStyle = '#1b222c';
+        ctx.fillRect(sx - 2, sy + 4, 36, 26);
+        ctx.strokeStyle = '#ff6b6b';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(sx - 1.5, sy + 4.5, 35, 25);
+        ctx.fillStyle = '#e6edf3';
+        ctx.beginPath();
+        ctx.arc(sx + 16, sy + 17, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#da3633';
+        ctx.beginPath();
+        ctx.arc(sx + 16, sy + 17, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f2cc72';
+        ctx.beginPath();
+        ctx.arc(sx + 16, sy + 17, 2, 0, Math.PI * 2);
+        ctx.fill();
+        tags.push({ wx: sx + 16, wy: sy - 10, text: p.label ?? 'TİR', accent: '#da3633', size: 'sm' });
+      }
+    }
   }
 
   private drawShopInteriors(
@@ -491,6 +663,9 @@ export class WorldRenderer {
             size: 'sm',
           });
         }
+        continue;
+      }
+      if (p.kind === 'PARK_SPOT' || p.kind === 'FOUNTAIN') {
         continue;
       }
       const spr = this.atlas.props[p.kind];
@@ -1101,7 +1276,26 @@ export class WorldRenderer {
 
     if (state.shadyActive) {
       ctx.fillStyle = '#da3633';
-      ctx.fillRect(8 * TILE_SIZE * sx - 2, 40 * TILE_SIZE * sy - 2, 5, 5);
+      ctx.fillRect(8 * TILE_SIZE * sx - 2, 46 * TILE_SIZE * sy - 2, 5, 5);
+    }
+
+    const park = MAP_ZONES.find((z) => z.id === 'PARK');
+    if (park) {
+      ctx.fillStyle = '#245432';
+      ctx.fillRect(
+        park.x * TILE_SIZE * sx,
+        park.y * TILE_SIZE * sy,
+        park.w * TILE_SIZE * sx,
+        park.h * TILE_SIZE * sy
+      );
+      ctx.strokeStyle = '#3fb950';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(
+        park.x * TILE_SIZE * sx,
+        park.y * TILE_SIZE * sy,
+        park.w * TILE_SIZE * sx,
+        park.h * TILE_SIZE * sy
+      );
     }
 
     for (const rp of state.remotePlayers) {

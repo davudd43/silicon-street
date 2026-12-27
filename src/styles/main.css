@@ -552,6 +552,236 @@ kbd {
   gap: 6px;
 }
 
+/* Police Raid Alert Banner (top drop-down) */
+#police-alert-banner {
+  position: fixed;
+  top: 48px;
+  left: 50%;
+  transform: translate(-50%, -180%);
+  width: min(520px, 94vw);
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0;
+  transition: transform 0.24s ease-out, opacity 0.2s ease-out;
+  background-color: #170d10;
+  border: 1px solid #da3633;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72);
+}
+
+#police-alert-banner.open {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.police-stripe {
+  height: 5px;
+  background: linear-gradient(90deg, #da3633 0%, #da3633 50%, #1f6feb 50%, #1f6feb 100%);
+  animation: policeFlash 0.34s steps(2, end) infinite;
+}
+
+@keyframes policeFlash {
+  0% {
+    background: linear-gradient(90deg, #ff3b30 0%, #ff3b30 50%, #1f6feb 50%, #1f6feb 100%);
+  }
+  100% {
+    background: linear-gradient(90deg, #1f6feb 0%, #1f6feb 50%, #ff3b30 50%, #ff3b30 100%);
+  }
+}
+
+.police-banner-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.police-banner-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.police-banner-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #ff6b6b;
+  text-transform: uppercase;
+}
+
+.police-banner-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.police-banner-sub {
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.police-banner-fine {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.police-banner-fine strong {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 800;
+  color: #ff5c5c;
+  line-height: 1.1;
+}
+
+.police-banner-fine span {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #93c5fd;
+}
+
+/* Park Attractions Mini-Games */
+.park-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.park-tab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.park-tab-btn.active {
+  border-color: var(--accent-green);
+  background: rgba(46, 160, 67, 0.12);
+}
+
+.park-wheel-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.park-wheel-stage {
+  position: relative;
+  width: 220px;
+  height: 220px;
+}
+
+.park-wheel-pointer {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-top: 16px solid #f2cc72;
+  z-index: 2;
+}
+
+.park-wheel-svg {
+  width: 220px;
+  height: 220px;
+  transition: transform 1.85s cubic-bezier(0.18, 0.85, 0.22, 1);
+}
+
+.arcade-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  max-width: 252px;
+  margin: 10px auto;
+}
+
+.arcade-cell {
+  height: 62px;
+  border: 1px solid var(--border-strong);
+  background: #141920;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.arcade-cell.lit {
+  background: #2ea043;
+  border-color: #7ee787;
+  color: #0b0e12;
+}
+
+.arcade-cell.bonus {
+  background: #d9822b;
+  border-color: #f2cc72;
+  color: #0b0e12;
+}
+
+.shoot-track {
+  position: relative;
+  height: 44px;
+  border: 1px solid var(--border-strong);
+  background: #11161d;
+  margin: 12px 0;
+  overflow: hidden;
+}
+
+.shoot-zone-outer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 34%;
+  width: 32%;
+  background: rgba(217, 130, 43, 0.28);
+  border-left: 1px solid #d9822b;
+  border-right: 1px solid #d9822b;
+}
+
+.shoot-zone-inner {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 44%;
+  width: 12%;
+  background: rgba(46, 160, 67, 0.45);
+  border-left: 1px solid #7ee787;
+  border-right: 1px solid #7ee787;
+}
+
+.shoot-zone-bull {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 48.5%;
+  width: 3%;
+  background: #f2cc72;
+}
+
+.shoot-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: #ff5c5c;
+}
+
 /* Toast notifications */
 #toast-container {
   position: fixed;

@@ -12,11 +12,12 @@ export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
 export type TileType = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 export interface WorldProp {
-  kind: 'TREE' | 'LAMP' | 'BENCH' | 'TRUCK' | 'CRATE' | 'SIGN' | 'TRASH' | 'SHADY_SPOT' | 'VAN';
+  kind: 'TREE' | 'LAMP' | 'BENCH' | 'TRUCK' | 'CRATE' | 'SIGN' | 'TRASH' | 'SHADY_SPOT' | 'VAN' | 'PARK_SPOT' | 'FOUNTAIN';
   tx: number;
   ty: number;
   label?: string;
   dealerId?: string;
+  parkActivityId?: 'wheel' | 'arcade' | 'cafe' | 'shoot';
 }
 
 export interface ShopFurniture {
@@ -30,6 +31,7 @@ export const MAP_ZONES: MapZone[] = [
   { id: 'WHOLESALE', title: 'Topdan Anbar', x: 52, y: 29, w: 9, h: 7, doorTileX: 52, doorTileY: 32 },
   { id: 'CUSTOMS', title: 'Gömrük Meydanı', x: 47, y: 12, w: 15, h: 10 },
   { id: 'BACK_ALLEY', title: 'Arxa Küçə (20:00+)', x: 3, y: 43, w: 10, h: 7 },
+  { id: 'PARK', title: 'Məhəllə Parkı', x: 24, y: 50, w: 10, h: 7 },
 ];
 
 export const DISTRICT_LABELS_AZ: Record<ShopPlot['district'], string> = {
@@ -775,7 +777,8 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     { kind: 'TREE', tx: 64, ty: 32 },
     { kind: 'TREE', tx: 10, ty: 53 },
     { kind: 'TREE', tx: 20, ty: 53 },
-    { kind: 'TREE', tx: 30, ty: 53 },
+    { kind: 'TREE', tx: 22, ty: 55 },
+    { kind: 'TREE', tx: 35, ty: 55 },
     { kind: 'TREE', tx: 40, ty: 53 },
     { kind: 'TREE', tx: 52, ty: 53 },
     { kind: 'TREE', tx: 62, ty: 53 },
@@ -792,6 +795,17 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     { kind: 'SHADY_SPOT', tx: 9, ty: 48, label: 'GECƏ HURDASI', dealerId: 'scrap' },
     { kind: 'CRATE', tx: 4, ty: 44 },
     { kind: 'CRATE', tx: 11, ty: 44 },
+
+    // Məhəllə Parkı (exact same 10x7 size as Back Alley: x=24..33, y=50..56)
+    { kind: 'LAMP', tx: 24, ty: 50 },
+    { kind: 'LAMP', tx: 33, ty: 50 },
+    { kind: 'LAMP', tx: 24, ty: 56 },
+    { kind: 'LAMP', tx: 33, ty: 56 },
+    { kind: 'FOUNTAIN', tx: 28, ty: 53, label: 'FƏVVARƏ' },
+    { kind: 'PARK_SPOT', tx: 25, ty: 51, label: 'BƏXT ÇARXI · 150₼', parkActivityId: 'wheel' },
+    { kind: 'PARK_SPOT', tx: 31, ty: 51, label: 'RETRO ARKADA · 80₼', parkActivityId: 'arcade' },
+    { kind: 'PARK_SPOT', tx: 25, ty: 55, label: 'KAFE & ÇAY · 60₼', parkActivityId: 'cafe' },
+    { kind: 'PARK_SPOT', tx: 31, ty: 55, label: 'HƏDƏF TİR · 100₼', parkActivityId: 'shoot' },
   ];
 
   // Mark solid props
@@ -810,6 +824,10 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
       if (p.kind === 'VAN') {
         solid[p.ty][p.tx + 1] = true;
       }
+    }
+    if (p.kind === 'FOUNTAIN') {
+      solid[p.ty][p.tx] = true;
+      solid[p.ty][p.tx + 1] = true;
     }
   }
 
