@@ -28,8 +28,14 @@ export function spawnCustomerForPlot(
   forceIntent?: CustomerIntent,
   playerCash = 1000
 ): CustomerNPC {
+  const door = getDoorEntryPixel(plot);
+  const counter = getCounterWaitPixel(plot);
   const fromLeft = Math.random() < 0.5;
-  const startX = fromLeft ? 2 * TILE_SIZE : 44 * TILE_SIZE;
+  const offsetTiles = 5 + Math.random() * 5;
+  const startX = Math.max(
+    2 * TILE_SIZE,
+    Math.min(44 * TILE_SIZE, door.x + (fromLeft ? -offsetTiles : offsetTiles) * TILE_SIZE)
+  );
   const startY =
     (plot.doorTileY < 14
       ? 11.4
@@ -38,8 +44,6 @@ export function spawnCustomerForPlot(
         : plot.doorTileY < 37
           ? 28.2
           : 41.4) * TILE_SIZE;
-  const door = getDoorEntryPixel(plot);
-  const counter = getCounterWaitPixel(plot);
 
   const r = Math.random();
   let intent: CustomerIntent = forceIntent ?? 'SELL_PART';
