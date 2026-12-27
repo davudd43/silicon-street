@@ -572,8 +572,9 @@ export class GameEngine {
         const cur = this.plots.find((p) => p.plotId === savedPlot.plotId && p.isPlayerOwned);
         if (cur) {
           cur.staff = savedPlot.staff ?? cur.staff;
-          cur.disabledStaff = savedPlot.disabledStaff ?? {};
-          cur.isDisabled = Boolean(savedPlot.isDisabled);
+          // Legacy disable toggle was removed in favor of full release/fire; clear stuck flags on load.
+          cur.disabledStaff = {};
+          cur.isDisabled = false;
           cur.ledger = savedPlot.ledger ?? cur.ledger;
         }
       }
