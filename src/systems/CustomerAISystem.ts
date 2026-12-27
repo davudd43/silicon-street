@@ -44,7 +44,9 @@ export function spawnCustomerForPlot(
         ? 15.6
         : plot.doorTileY < 37
           ? 28.2
-          : 41.4) * TILE_SIZE;
+          : plot.doorTileY < 49
+            ? 41.4
+            : 49.6) * TILE_SIZE;
 
   const r = Math.random();
   let intent: CustomerIntent = forceIntent ?? 'SELL_PART';

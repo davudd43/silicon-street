@@ -1,10 +1,12 @@
 import { MapZone, ShopPlot } from '../types/models';
 
 export const TILE_SIZE = 32;
-export const MAP_COLS = 68;
+export const MAP_COLS = 77;
 export const MAP_ROWS = 58;
 export const WORLD_WIDTH = MAP_COLS * TILE_SIZE;
 export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
+export const MAX_BRANCHES_PER_ACCOUNT = 7;
+export const TOTAL_PLOTS_COUNT = 28;
 
 // Tile codes:
 // 0 = grass/park, 1 = asphalt road, 2 = sidewalk, 3 = building wall, 4 = shop floor
@@ -28,8 +30,8 @@ export interface ShopFurniture {
 }
 
 export const MAP_ZONES: MapZone[] = [
-  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 52, y: 29, w: 9, h: 7, doorTileX: 52, doorTileY: 32 },
-  { id: 'CUSTOMS', title: 'Gömrük Meydanı', x: 47, y: 12, w: 15, h: 10 },
+  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 47, y: 29, w: 9, h: 7, doorTileX: 47, doorTileY: 32 },
+  { id: 'CUSTOMS', title: 'Gömrük Meydanı', x: 47, y: 12, w: 18, h: 10 },
   { id: 'BACK_ALLEY', title: 'Arxa Küçə (20:00+)', x: 3, y: 43, w: 10, h: 7 },
   { id: 'PARK', title: 'Məhəllə Parkı', x: 24, y: 50, w: 10, h: 7 },
 ];
@@ -565,6 +567,287 @@ export function createInitialPlots(
       awningColor: '#526578',
       floorTone: '#1e242c',
     },
+    // New plots #19..#28 filling existing open spaces (old Customs/Auction plaza, south park flank, wholesale side)
+    {
+      plotId: 19,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #19',
+      x: 58,
+      y: 4,
+      w: 8,
+      h: 6,
+      doorTileX: 61,
+      doorTileY: 9,
+      rentPerDay: 260,
+      purchaseDeposit: 2350,
+      trafficMultiplier: 1.85,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'OYUN_SISTEM',
+      reputation: 50,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#363f4d',
+      awningColor: '#526578',
+      floorTone: '#20252e',
+    },
+    {
+      plotId: 20,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #20',
+      x: 47,
+      y: 17,
+      w: 8,
+      h: 6,
+      doorTileX: 50,
+      doorTileY: 17,
+      rentPerDay: 240,
+      purchaseDeposit: 2150,
+      trafficMultiplier: 1.8,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'TOPDAN',
+      reputation: 48,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#38434a',
+      awningColor: '#526578',
+      floorTone: '#21282d',
+    },
+    {
+      plotId: 21,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #21',
+      x: 57,
+      y: 17,
+      w: 8,
+      h: 6,
+      doorTileX: 60,
+      doorTileY: 17,
+      rentPerDay: 250,
+      purchaseDeposit: 2250,
+      trafficMultiplier: 1.85,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'OYUN_SISTEM',
+      reputation: 50,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#3a414c',
+      awningColor: '#526578',
+      floorTone: '#22262e',
+    },
+    {
+      plotId: 22,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #22',
+      x: 57,
+      y: 30,
+      w: 8,
+      h: 6,
+      doorTileX: 60,
+      doorTileY: 30,
+      rentPerDay: 185,
+      purchaseDeposit: 1620,
+      trafficMultiplier: 1.5,
+      maxShelves: 5,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'TOPDAN',
+      reputation: 45,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#39444a',
+      awningColor: '#526578',
+      floorTone: '#222a2e',
+    },
+    {
+      plotId: 23,
+      district: 'ARXA_KUCE',
+      title: 'Obyekt #23',
+      x: 4,
+      y: 51,
+      w: 8,
+      h: 6,
+      doorTileX: 7,
+      doorTileY: 51,
+      rentPerDay: 85,
+      purchaseDeposit: 720,
+      trafficMultiplier: 0.95,
+      maxShelves: 4,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'IKINCI_EL',
+      reputation: 38,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#373b42',
+      awningColor: '#526578',
+      floorTone: '#23252a',
+    },
+    {
+      plotId: 24,
+      district: 'ARXA_KUCE',
+      title: 'Obyekt #24',
+      x: 14,
+      y: 51,
+      w: 8,
+      h: 6,
+      doorTileX: 17,
+      doorTileY: 51,
+      rentPerDay: 105,
+      purchaseDeposit: 880,
+      trafficMultiplier: 1.1,
+      maxShelves: 5,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'TEMIR',
+      reputation: 40,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#37423e',
+      awningColor: '#526578',
+      floorTone: '#232a27',
+    },
+    {
+      plotId: 25,
+      district: 'MERKEZI_PROSPEKT',
+      title: 'Obyekt #25',
+      x: 35,
+      y: 51,
+      w: 8,
+      h: 6,
+      doorTileX: 38,
+      doorTileY: 51,
+      rentPerDay: 155,
+      purchaseDeposit: 1320,
+      trafficMultiplier: 1.35,
+      maxShelves: 5,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'UMUMI',
+      reputation: 42,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#3b424c',
+      awningColor: '#526578',
+      floorTone: '#252930',
+    },
+    {
+      plotId: 26,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #26',
+      x: 47,
+      y: 51,
+      w: 8,
+      h: 6,
+      doorTileX: 50,
+      doorTileY: 51,
+      rentPerDay: 175,
+      purchaseDeposit: 1520,
+      trafficMultiplier: 1.45,
+      maxShelves: 5,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'UMUMI',
+      reputation: 45,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#3a424d',
+      awningColor: '#526578',
+      floorTone: '#232830',
+    },
+    {
+      plotId: 27,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #27',
+      x: 57,
+      y: 51,
+      w: 8,
+      h: 6,
+      doorTileX: 60,
+      doorTileY: 51,
+      rentPerDay: 205,
+      purchaseDeposit: 1780,
+      trafficMultiplier: 1.6,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'OYUN_SISTEM',
+      reputation: 48,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#363d49',
+      awningColor: '#526578',
+      floorTone: '#20242c',
+    },
+    {
+      plotId: 28,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #28',
+      x: 67,
+      y: 17,
+      w: 8,
+      h: 6,
+      doorTileX: 70,
+      doorTileY: 17,
+      rentPerDay: 280,
+      purchaseDeposit: 2550,
+      trafficMultiplier: 1.9,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'OYUN_SISTEM',
+      reputation: 52,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#343c4a',
+      awningColor: '#526578',
+      floorTone: '#1f2530',
+    },
   ];
 
   const starter = plots.find((p) => p.plotId === starterPlotId);
@@ -667,14 +950,17 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     tiles[i][18] = 7;
     tiles[i][28] = 7;
     tiles[i][38] = 7;
-    tiles[i][51] = 7;
+    tiles[i][50] = 7;
+    tiles[i][60] = 7;
+    tiles[i][70] = 7;
   }
   for (let i = 25; i <= 27; i++) {
     tiles[i][8] = 7;
     tiles[i][18] = 7;
     tiles[i][28] = 7;
     tiles[i][38] = 7;
-    tiles[i][51] = 7;
+    tiles[i][50] = 7;
+    tiles[i][60] = 7;
   }
   for (let i = 38; i <= 40; i++) {
     tiles[i][8] = 7;
@@ -685,16 +971,13 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     tiles[i][60] = 7;
   }
 
-  // Customs Square (stone plaza)
-  fillRect(47, 12, 15, 10, 9);
-
   // Green park border south
   fillRect(0, 51, MAP_COLS, 7, 0);
 
   // Back Alley concrete zone (above south park)
   fillRect(3, 43, 10, 7, 10);
 
-  // Wholesale Depot building (x 52..60, y 31..37)
+  // Wholesale Depot building (x 47..55, y 29..35)
   const ws = MAP_ZONES[0];
   fillRect(ws.x, ws.y, ws.w, ws.h, 8);
   for (let ry = ws.y; ry < ws.y + ws.h; ry++) {
@@ -711,7 +994,7 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   tiles[ws.doorTileY! + 1][ws.doorTileX!] = 5;
   tiles[ws.doorTileY! - 1][ws.doorTileX!] = 5;
 
-  // Build all 12 shop plots
+  // Build all 28 shop plots
   for (const plot of plots) {
     fillRect(plot.x, plot.y, plot.w, plot.h, 4);
     const doorAtBottom = plot.doorTileY === plot.y + plot.h - 1;
@@ -748,16 +1031,22 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     { kind: 'LAMP', tx: 25, ty: 11 },
     { kind: 'LAMP', tx: 35, ty: 11 },
     { kind: 'LAMP', tx: 48, ty: 11 },
+    { kind: 'LAMP', tx: 63, ty: 11 },
+    { kind: 'LAMP', tx: 72, ty: 11 },
     { kind: 'LAMP', tx: 11, ty: 15 },
     { kind: 'LAMP', tx: 21, ty: 15 },
     { kind: 'LAMP', tx: 31, ty: 15 },
     { kind: 'LAMP', tx: 41, ty: 15 },
+    { kind: 'LAMP', tx: 54, ty: 15 },
+    { kind: 'LAMP', tx: 64, ty: 15 },
+    { kind: 'LAMP', tx: 74, ty: 15 },
     // Streetlamps along Avenue 2
     { kind: 'LAMP', tx: 11, ty: 28 },
     { kind: 'LAMP', tx: 21, ty: 28 },
     { kind: 'LAMP', tx: 31, ty: 28 },
     { kind: 'LAMP', tx: 41, ty: 28 },
-    { kind: 'LAMP', tx: 50, ty: 28 },
+    { kind: 'LAMP', tx: 54, ty: 28 },
+    { kind: 'LAMP', tx: 64, ty: 28 },
     // Streetlamps along Avenue 3
     { kind: 'LAMP', tx: 6, ty: 41 },
     { kind: 'LAMP', tx: 16, ty: 41 },
@@ -766,27 +1055,24 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     { kind: 'LAMP', tx: 48, ty: 41 },
     { kind: 'LAMP', tx: 58, ty: 41 },
 
-    // Trees & Benches
+    // Trees & Benches (kept strictly clear of all 28 plots, roads, park, and wholesale)
     { kind: 'TREE', tx: 12, ty: 2 },
     { kind: 'TREE', tx: 22, ty: 2 },
     { kind: 'TREE', tx: 32, ty: 2 },
     { kind: 'TREE', tx: 42, ty: 2 },
     { kind: 'TREE', tx: 60, ty: 2 },
-    { kind: 'TREE', tx: 64, ty: 6 },
-    { kind: 'TREE', tx: 64, ty: 18 },
-    { kind: 'TREE', tx: 64, ty: 32 },
-    { kind: 'TREE', tx: 10, ty: 53 },
-    { kind: 'TREE', tx: 20, ty: 53 },
+    { kind: 'TREE', tx: 68, ty: 2 },
+    { kind: 'TREE', tx: 72, ty: 6 },
+    { kind: 'TREE', tx: 72, ty: 32 },
+    { kind: 'TREE', tx: 72, ty: 46 },
+    { kind: 'TREE', tx: 68, ty: 53 },
     { kind: 'TREE', tx: 22, ty: 55 },
-    { kind: 'TREE', tx: 35, ty: 55 },
-    { kind: 'TREE', tx: 40, ty: 53 },
-    { kind: 'TREE', tx: 52, ty: 53 },
-    { kind: 'TREE', tx: 62, ty: 53 },
-    { kind: 'BENCH', tx: 53, ty: 21 },
-    { kind: 'BENCH', tx: 56, ty: 21 },
+    { kind: 'TREE', tx: 34, ty: 55 },
     { kind: 'BENCH', tx: 12, ty: 24 },
+    { kind: 'BENCH', tx: 55, ty: 24 },
+    { kind: 'BENCH', tx: 68, ty: 24 },
     { kind: 'TRASH', tx: 13, ty: 44 },
-    { kind: 'VAN', tx: 49, ty: 35 },
+    { kind: 'VAN', tx: 52, ty: 36 },
 
     // Back-alley shady vendors (4 distinct night-market dealers)
     { kind: 'SHADY_SPOT', tx: 5, ty: 45, label: 'GPU QAÇAQÇISI', dealerId: 'gpu' },

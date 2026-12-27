@@ -1,5 +1,5 @@
 import { HARDWARE_CATALOG, getSpec } from '../data/hardwareCatalog';
-import { DISTRICT_LABELS_AZ } from '../data/neighborhoodMap';
+import { DISTRICT_LABELS_AZ, MAX_BRANCHES_PER_ACCOUNT } from '../data/neighborhoodMap';
 import {
   HardwareItem,
   LeaderboardEntry,
@@ -53,11 +53,12 @@ export function renderErpModal(
 ): void {
   const playerPlots = plots.filter((p) => p.isPlayerOwned);
   const freePlots = plots.filter((p) => !p.ownerId);
+  const reachedBranchLimit = playerPlots.length >= MAX_BRANCHES_PER_ACCOUNT;
   const lowCash = player.cash < 120;
 
   const tabHeader = `
     <div class="tabs">
-      <button class="tab-btn ${activeTab === 'BRANCHES' ? 'active' : ''}" data-tab="BRANCHES">Filiallar (${playerPlots.length})</button>
+      <button class="tab-btn ${activeTab === 'BRANCHES' ? 'active' : ''}" data-tab="BRANCHES">Filiallar (${playerPlots.length}/${MAX_BRANCHES_PER_ACCOUNT})</button>
       <button class="tab-btn ${activeTab === 'INVENTORY' ? 'active' : ''}" data-tab="INVENTORY">Stok (${player.inventory.length + player.assembledPCs.length})</button>
       <button class="tab-btn ${activeTab === 'STAFF' ? 'active' : ''}" data-tab="STAFF">İşçilər</button>
       <button class="tab-btn ${activeTab === 'RECOVERY' ? 'active' : ''}" data-tab="RECOVERY" style="${lowCash ? 'color:var(--accent-copper);' : ''}">Təcili Qazanc</button>
@@ -100,8 +101,8 @@ export function renderErpModal(
             <td class="mono">${p.rentPerDay} ₼/g</td>
             <td class="mono">${p.purchaseDeposit} ₼</td>
             <td>
-              <button class="btn-primary" data-rent="${p.plotId}" ${player.cash < p.purchaseDeposit ? 'disabled' : ''} style="padding:3px 8px;font-size:11px;">
-                Aç
+              <button class="btn-primary" data-rent="${p.plotId}" ${player.cash < p.purchaseDeposit || reachedBranchLimit ? 'disabled' : ''} style="padding:3px 8px;font-size:11px;">
+                ${reachedBranchLimit ? 'Limit' : 'Aç'}
               </button>
             </td>
           </tr>
@@ -118,7 +119,10 @@ export function renderErpModal(
         </table>
       </div>
       <div class="box">
-        <div class="box-title">Boş Obyektlər</div>
+        <div class="box-title" style="display:flex;justify-content:space-between;align-items:center;">
+          <span>Boş Obyektlər (${freePlots.length})</span>
+          ${reachedBranchLimit ? `<span class="tag bad">MAX ${MAX_BRANCHES_PER_ACCOUNT} FİLİAL</span>` : `<span class="mono" style="font-size:11px;color:#9aa7b6;">Limit: ${playerPlots.length}/${MAX_BRANCHES_PER_ACCOUNT}</span>`}
+        </div>
         <table class="data-table">
           <thead><tr><th>Obyekt</th><th>Axın</th><th>Vitrin</th><th>İcarə</th><th>Depozit</th><th></th></tr></thead>
           <tbody>${rentRows || '<tr><td colspan="6">Boş yer yoxdur</td></tr>'}</tbody>

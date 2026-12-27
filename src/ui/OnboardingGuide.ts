@@ -131,7 +131,7 @@ export const ONBOARDING_STEPS: GuideStep[] = [
     badge: '5 / 7 · TOPDAN ANBAR',
     title: 'Pasta, Ləvazimat və Təzə Detal',
     description: 'Termopasta, kondensator, MOSFET və təzə detalları buradan al ("Yol" düyməsi yolu göstərir).',
-    focusX: 56.5 * TILE_SIZE,
+    focusX: 51.5 * TILE_SIZE,
     focusY: 32.5 * TILE_SIZE,
     boxW: 9 * TILE_SIZE,
     boxH: 7 * TILE_SIZE,

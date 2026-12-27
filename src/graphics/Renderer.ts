@@ -1254,6 +1254,7 @@ export class WorldRenderer {
     ctx.fillStyle = '#252b34';
     ctx.fillRect(0, 12 * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
     ctx.fillRect(0, 25 * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
+    ctx.fillRect(0, 38 * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
     ctx.fillRect(43 * TILE_SIZE * sx, 0, 3 * TILE_SIZE * sx, cssH);
 
     for (const plot of state.plots) {
@@ -1269,10 +1270,6 @@ export class WorldRenderer {
     const ws = MAP_ZONES[0];
     ctx.fillStyle = '#4b8bbe';
     ctx.fillRect(ws.x * TILE_SIZE * sx, ws.y * TILE_SIZE * sy, ws.w * TILE_SIZE * sx, ws.h * TILE_SIZE * sy);
-    const cm = MAP_ZONES[1];
-    ctx.strokeStyle = '#d9822b';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(cm.x * TILE_SIZE * sx, cm.y * TILE_SIZE * sy, cm.w * TILE_SIZE * sx, cm.h * TILE_SIZE * sy);
 
     if (state.shadyActive) {
       ctx.fillStyle = '#da3633';

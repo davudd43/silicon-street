@@ -1,6 +1,7 @@
 import { getSpec } from '../data/hardwareCatalog';
 import {
   MAP_ZONES,
+  MAX_BRANCHES_PER_ACCOUNT,
   NeighborhoodMapData,
   TILE_SIZE,
   WORLD_HEIGHT,
@@ -406,7 +407,7 @@ export class GameEngine {
       assembledPCs: [],
       supplies: { thermalPaste: 4, capacitors: 4, mosfets: 3 },
       activeBenchItemUid: null,
-      activePlotId: 1,
+      activePlotId: starterPlotId,
       speed: 148,
       stats: {
         inspectedCount: 0,
@@ -548,7 +549,7 @@ export class GameEngine {
     const starterId = auth.starterPlotId ?? 1;
     this.starterPlotId = starterId;
 
-    // Fetch authoritative server ownership of all 12 plots FIRST so nobody steals another player's shop
+    // Fetch authoritative server ownership of all plots FIRST so nobody steals another player's shop
     const serverBranches = await this.supabase.fetchAllBranches();
     this.plots = createInitialPlots(auth.accountId, auth.username, starterId);
 
@@ -2031,6 +2032,12 @@ export class GameEngine {
   }
 
   private async rentNewBranch(plotId: number, branchName: string): Promise<void> {
+    const ownedCount = this.plots.filter((p) => p.isPlayerOwned).length;
+    if (ownedCount >= MAX_BRANCHES_PER_ACCOUNT) {
+      soundEngine.errorBuzz();
+      this.toast(`Bir hesabla maksimum ${MAX_BRANCHES_PER_ACCOUNT} filial aça bilərsən!`, 'danger');
+      return;
+    }
     const plot = this.plots.find((p) => p.plotId === plotId);
     if (!plot || plot.ownerId) {
       this.toast('Bu obyekt artıq tutulub!', 'danger');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { HARDWARE_CATALOG, getSpec } from '../data/hardwareCatalog';
-import { createInitialPlots } from '../data/neighborhoodMap';
+import { createInitialPlots, MAX_BRANCHES_PER_ACCOUNT } from '../data/neighborhoodMap';
 import {
   applyRepair,
   getDiscoveredFaults,
@@ -104,7 +104,8 @@ console.log(`[OK] Sağlam PC yığıldı: ${pc.benchmarkScore} xal, ${pc.estFps1
 
 // 5. Plots, Auction & Bargaining leverage
 const plots = createInitialPlots('p1', 'Fazil');
-assert.equal(plots.length, 12, '12 obyekt olmalıdır');
+assert.equal(plots.length, 28, '28 obyekt olmalıdır');
+assert.equal(MAX_BRANCHES_PER_ACCOUNT, 7, 'Bir hesabla max 7 filial olmalıdır');
 assert.equal(plots.filter((p) => p.isPlayerOwned).length, 1);
 assert.equal(plots.filter((p) => p.isRivalBot).length, 4);
 const auc = generateDailyAuctionLot(1, 840);
