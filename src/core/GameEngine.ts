@@ -169,6 +169,8 @@ export class GameEngine {
   private interactTarget: InteractTarget | null = null;
 
   private activeModal: ModalKind = 'NONE';
+  private lastRenderedModal: ModalKind = 'NONE';
+  private toastTimer: number | null = null;
   private activeErpTab: ErpTab = 'BRANCHES';
   private activeCatalogTab: CatalogTab = 'GPU';
   private activeStoreTab: StoreTab = 'SHOP_THEME';
@@ -1655,6 +1657,7 @@ export class GameEngine {
       this.parkDispose = null;
     }
     this.activeModal = 'NONE';
+    this.lastRenderedModal = 'NONE';
     document.getElementById('modal-backdrop')?.classList.remove('open');
     this.syncBusyUiClass();
   }
@@ -1705,7 +1708,9 @@ export class GameEngine {
     }
     this.ideasLoading = false;
     this.updateIdeasBadge();
-    if (this.activeModal === 'IDEAS') this.renderActiveModal();
+    if (this.activeModal === 'IDEAS' && !this.isUserTypingInForm()) {
+      this.renderActiveModal();
+    }
   }
 
   private updateFriendsBadge(): void {
@@ -1734,7 +1739,10 @@ export class GameEngine {
       this.friendsState = res.state;
       this.updateFriendsBadge();
     }
-    if (this.activeModal === 'FRIENDS' || this.activeModal === 'LEADERBOARD') {
+    if (
+      (this.activeModal === 'FRIENDS' || this.activeModal === 'LEADERBOARD') &&
+      !this.isUserTypingInForm()
+    ) {
       this.renderActiveModal();
     }
   }
@@ -1778,9 +1786,12 @@ export class GameEngine {
     if (this.activeModal === 'FRIENDS') this.renderActiveModal();
   }
 
+  private isUserTypingInForm(): boolean {
+    const el = document.activeElement as HTMLElement | null;
+    return Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable));
+  }
+
   private showDmNotification(msg: DirectMessageEntry): void {
-    const wrap = document.getElementById('toast-container');
-    if (!wrap) return;
     const friend = this.friendsState.friends.find((f) => f.accountId === msg.senderId);
     const senderName = msg.senderName ?? friend?.username ?? 'Dost';
     const preview = msg.body.length > 64 ? `${msg.body.slice(0, 64)}...` : msg.body;
@@ -1796,8 +1807,7 @@ export class GameEngine {
       }
       div.remove();
     });
-    wrap.appendChild(div);
-    setTimeout(() => div.remove(), 5500);
+    this.showSingleToast(div, 5000);
   }
 
   private async refreshLeaderboard(): Promise<void> {
@@ -1821,6 +1831,9 @@ export class GameEngine {
     const titleEl = document.getElementById('modal-title')!;
     const bodyEl = document.getElementById('modal-body')!;
     const winEl = document.getElementById('modal-window')!;
+    const sameModal = this.lastRenderedModal === this.activeModal;
+    const prevScroll = sameModal ? bodyEl.scrollTop : 0;
+    this.lastRenderedModal = this.activeModal;
     if (this.parkDispose) {
       this.parkDispose();
       this.parkDispose = null;
@@ -2291,6 +2304,10 @@ export class GameEngine {
           await this.performLogout();
         }
       );
+    }
+
+    if (sameModal && prevScroll > 0) {
+      bodyEl.scrollTop = prevScroll;
     }
   }
 
@@ -3479,9 +3496,7 @@ export class GameEngine {
         changed = true;
       }
     }
-    if (changed && this.activeModal === 'ERP') {
-      this.renderActiveModal();
-    }
+    void changed;
   }
 
   private runAutomatedPcAssembly(): void {
@@ -3554,9 +3569,6 @@ export class GameEngine {
       'ok'
     );
     this.updateHud();
-    if (this.activeModal === 'ERP') {
-      this.renderActiveModal();
-    }
     this.save(false);
   }
 
@@ -3737,8 +3749,6 @@ export class GameEngine {
   }
 
   private showChatNotification(msg: TradeMessage): void {
-    const wrap = document.getElementById('toast-container');
-    if (!wrap) return;
     const preview = msg.text.length > 68 ? `${msg.text.slice(0, 68)}...` : msg.text;
     const div = document.createElement('div');
     div.className = 'toast chat-notify';
@@ -3748,8 +3758,7 @@ export class GameEngine {
       this.openChatDrawer();
       div.remove();
     });
-    wrap.appendChild(div);
-    setTimeout(() => div.remove(), 5200);
+    this.showSingleToast(div, 4800);
   }
 
   private pushTradeMessage(msg: TradeMessage, publish: boolean, isHistory = false): void {
@@ -3933,14 +3942,25 @@ export class GameEngine {
     el.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   }
 
-  private toast(text: string, tone: 'info' | 'ok' | 'danger' = 'info'): void {
+  private showSingleToast(el: HTMLElement, durationMs: number): void {
     const wrap = document.getElementById('toast-container');
     if (!wrap) return;
+    if (this.toastTimer !== null) {
+      window.clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    wrap.replaceChildren(el);
+    this.toastTimer = window.setTimeout(() => {
+      wrap.replaceChildren();
+      this.toastTimer = null;
+    }, durationMs);
+  }
+
+  private toast(text: string, tone: 'info' | 'ok' | 'danger' = 'info'): void {
     const div = document.createElement('div');
     div.className = `toast ${tone}`;
     div.textContent = text;
-    wrap.appendChild(div);
-    setTimeout(() => div.remove(), 4200);
+    this.showSingleToast(div, 3600);
   }
 
   private render(): void {
