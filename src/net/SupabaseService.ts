@@ -44,6 +44,7 @@ export interface SupabaseCallbacks {
   onRemotePlayersChange: (players: RemotePlayerState[]) => void;
   onTradeMessage: (msg: TradeMessage, isHistory?: boolean) => void;
   onPlotClaimed: (plotId: number, ownerId: string, ownerName: string, branchName: string) => void;
+  onPlotReleased: (plotId: number) => void;
   onAuctionBid: (lotId: string, bid: number, bidderId: string, bidderName: string) => void;
   onListingAdded: (listing: PublicListing) => void;
   onListingRemoved: (listingId: string) => void;
@@ -505,19 +506,29 @@ export class SupabaseService {
     return { ok: true };
   }
 
-  public async releasePlotAuthenticated(plotId: number): Promise<void> {
+  public async releasePlotAuthenticated(plotId: number): Promise<{ ok: boolean; error?: string }> {
     const token = this.sessionToken;
     const client = this.ensureClient();
     if (client && token && !token.startsWith('local:')) {
-      try {
-        await client.rpc('release_plot_auth', {
-          p_token: token,
-          p_plot_id: plotId,
-        });
-      } catch {
-        // RPC mövcud deyilsə belə lokal olaraq buraxılma davam edir
+      const { data, error } = await client.rpc('release_plot_auth', {
+        p_token: token,
+        p_plot_id: plotId,
+      });
+      if (error) {
+        return { ok: false, error: error.message };
       }
-      return;
+      const res = data as { ok?: boolean; error?: string } | null;
+      if (!res?.ok) {
+        return { ok: false, error: res?.error ?? 'Filialı bazadan silmək mümkün olmadı.' };
+      }
+      if (this.channel && this.status.connected) {
+        void this.channel.send({
+          type: 'broadcast',
+          event: 'plot_release',
+          payload: { plotId },
+        });
+      }
+      return { ok: true };
     }
 
     if (token?.startsWith('local:')) {
@@ -529,6 +540,7 @@ export class SupabaseService {
         writeLocalAccounts(list);
       }
     }
+    return { ok: true };
   }
 
   // --- Realtime Channel & Neighborhood Sync ---
@@ -610,6 +622,10 @@ export class SupabaseService {
           const p = payload as { plotId: number; ownerId: string; ownerName: string; branchName: string };
           if (p) this.callbacks.onPlotClaimed(p.plotId, p.ownerId, p.ownerName, p.branchName);
         })
+        .on('broadcast', { event: 'plot_release' }, ({ payload }) => {
+          const p = payload as { plotId: number };
+          if (p?.plotId) this.callbacks.onPlotReleased(p.plotId);
+        })
         .on('broadcast', { event: 'auction_bid' }, ({ payload }) => {
           const b = payload as { lotId: string; bid: number; bidderId: string; bidderName: string };
           if (b) this.callbacks.onAuctionBid(b.lotId, b.bid, b.bidderId, b.bidderName);
@@ -626,6 +642,13 @@ export class SupabaseService {
           'postgres_changes',
           { event: '*', schema: 'public', table: 'branches' },
           (change) => {
+            if (change.eventType === 'DELETE') {
+              const oldRow = change.old as Partial<PersistedBranchRow> | undefined;
+              if (oldRow?.plot_id) {
+                this.callbacks.onPlotReleased(oldRow.plot_id);
+              }
+              return;
+            }
             const row = change.new as PersistedBranchRow | undefined;
             if (row && row.plot_id && row.owner_id) {
               this.callbacks.onPlotClaimed(row.plot_id, row.owner_id, row.owner_name, row.branch_name);

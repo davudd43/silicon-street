@@ -271,11 +271,29 @@ export class WorldRenderer {
           }
         }
 
-        // Interior back wall header + copper accent trim
-        ctx.fillStyle = plot.wallColor;
-        ctx.fillRect(px, py, pw, TILE_SIZE);
-        ctx.fillStyle = plot.awningColor;
-        ctx.fillRect(px, py + TILE_SIZE - 3.5, pw, 3.5);
+        // Interior back wall header + copper accent trim (never cover a north-facing door!)
+        const doorAtBottom = plot.doorTileY === plot.y + plot.h - 1;
+        if (doorAtBottom) {
+          ctx.fillStyle = plot.wallColor;
+          ctx.fillRect(px, py, pw, TILE_SIZE);
+          ctx.fillStyle = plot.awningColor;
+          ctx.fillRect(px, py + TILE_SIZE - 3.5, pw, 3.5);
+        } else {
+          const bottomY = py + (plot.h - 1) * TILE_SIZE;
+          ctx.fillStyle = plot.wallColor;
+          ctx.fillRect(px, bottomY, pw, TILE_SIZE);
+          ctx.fillStyle = plot.awningColor;
+          ctx.fillRect(px, bottomY, pw, 3.5);
+        }
+
+        // Clear threshold marker at door tile so the exit is always visible inside
+        const dx = plot.doorTileX * TILE_SIZE;
+        const dy = plot.doorTileY * TILE_SIZE;
+        ctx.fillStyle = 'rgba(217, 130, 43, 0.16)';
+        ctx.fillRect(dx + 2, dy + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+        ctx.strokeStyle = plot.awningColor;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(dx + 2, dy + 2, TILE_SIZE - 4, TILE_SIZE - 4);
 
         const furniture = getShopFurniture(plot);
         for (const f of furniture) {

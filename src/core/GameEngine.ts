@@ -237,6 +237,21 @@ export class GameEngine {
           plot.floorTone = theme.floorTone;
         }
       },
+      onPlotReleased: (plotId) => {
+        const plot = this.plots.find((p) => p.plotId === plotId);
+        if (!plot) return;
+        plot.isPlayerOwned = false;
+        plot.isRivalBot = false;
+        plot.isDisabled = false;
+        plot.ownerId = null;
+        plot.ownerName = '';
+        plot.branchName = '';
+        plot.staff = { cashier: false, technician: false, manager: false };
+        plot.disabledStaff = {};
+        plot.wallColor = '#36414f';
+        plot.awningColor = '#526578';
+        plot.floorTone = '#2a241d';
+      },
       onAuctionBid: (lotId, bid, bidderId, bidderName) => {
         if (this.activeAuction && this.activeAuction.id === lotId && bid > this.activeAuction.currentBid) {
           this.activeAuction.currentBid = bid;
@@ -1492,7 +1507,9 @@ export class GameEngine {
           this.renderActiveModal();
         },
         onRentPlot: (plotId, branchName) => this.rentNewBranch(plotId, branchName),
-        onReleaseBranch: (plotId) => this.releaseBranch(plotId),
+        onReleaseBranch: (plotId) => {
+          void this.releaseBranch(plotId);
+        },
         onHireStaff: (plotId, role) => this.hireStaff(plotId, role),
         onFireStaff: (plotId, role) => this.fireStaff(plotId, role),
         onTestItem: (uid) => {
@@ -1886,10 +1903,17 @@ export class GameEngine {
     this.save(true);
   }
 
-  private releaseBranch(plotId: number): void {
+  private async releaseBranch(plotId: number): Promise<void> {
     const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
     if (!plot) return;
     const oldName = plot.branchName || plot.title;
+
+    const releaseRes = await this.supabase.releasePlotAuthenticated(plotId);
+    if (!releaseRes.ok) {
+      soundEngine.errorBuzz();
+      this.toast(releaseRes.error ?? 'Filialı bazadan buraxmaq mümkün olmadı.', 'danger');
+      return;
+    }
 
     // Vitrindəki detalları və hazır PC-ləri anbara qaytar (silmə)
     for (const item of this.player.inventory) {
@@ -1935,7 +1959,6 @@ export class GameEngine {
       repairsCount: 0,
     };
 
-    void this.supabase.releasePlotAuthenticated(plotId);
     soundEngine.click();
     this.toast(`${oldName} icarədən buraxıldı. Detallar anbara qaytarıldı (pul qaytarılmır).`, 'info');
     this.renderActiveModal();
