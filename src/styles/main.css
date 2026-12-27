@@ -1049,12 +1049,20 @@ kbd {
 }
 
 .modal-body {
+  flex: 1;
+  min-height: 0;
   padding: 12px;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
   user-select: text;
+  -webkit-overflow-scrolling: touch;
+}
+
+.modal-body > * {
+  flex-shrink: 0;
 }
 
 .grid-2 {
@@ -1070,6 +1078,7 @@ kbd {
 }
 
 .box {
+  flex-shrink: 0;
   background-color: var(--bg-input);
   border: 1px solid var(--border-subtle);
   padding: 10px;
@@ -1498,7 +1507,7 @@ select {
     font-size: 20px;
   }
   .box {
-    overflow-x: auto;
+    max-width: 100%;
   }
   .grid-2,
   .grid-3 {
