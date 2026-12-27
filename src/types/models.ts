@@ -375,6 +375,7 @@ export interface InteractTarget {
   plotId?: number;
   shelfIndex?: number;
   listingId?: string;
+  dealerId?: string;
 }
 
 export interface GameSnapshot {

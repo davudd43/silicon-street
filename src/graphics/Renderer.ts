@@ -466,19 +466,27 @@ export class WorldRenderer {
       const py = p.ty * TILE_SIZE;
       if (p.kind === 'SHADY_SPOT') {
         if (state.shadyActive) {
+          const palIdx =
+            p.dealerId === 'cpu'
+              ? 3
+              : p.dealerId === 'core'
+                ? 4
+                : p.dealerId === 'scrap'
+                  ? 5
+                  : 6;
           this.atlas.drawCharacter(
             ctx,
             px + 16,
             py + 20,
             'down',
-            state.timeSec * 0.5,
-            CHARACTER_PALETTES[6],
+            state.timeSec * 0.5 + palIdx,
+            CHARACTER_PALETTES[palIdx],
             1
           );
           tags.push({
             wx: px + 16,
             wy: py - 18,
-            text: 'GİZLİ SATICI',
+            text: p.label ?? 'GİZLİ SATICI',
             accent: '#da3633',
             size: 'sm',
           });

@@ -513,7 +513,8 @@ export function renderShadyDealerModal(
   items: HardwareItem[],
   player: PlayerState,
   multipliers: Record<PartCategory, number>,
-  onBuy: (uid: string, price: number) => void
+  onBuy: (uid: string, price: number) => void,
+  dealerTitle = 'Gecə Bazarı (Reyd riski var · Çox ucuz / nasaz)'
 ): void {
   const rows = items
     .map((it) => {
@@ -534,7 +535,7 @@ export function renderShadyDealerModal(
             <span class="tag bad">Gizli</span>
             ${isHeavilyDamaged ? '<span class="tag warn">Çox xarab</span>' : ''}
           </td>
-          <td class="mono">${price} ₼</td>
+          <td class="mono">${price.toLocaleString('en-US')} ₼</td>
           <td><button class="btn-danger" data-shady="${it.uid}" data-price="${price}" ${player.cash < price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
         </tr>
       `;
@@ -543,7 +544,7 @@ export function renderShadyDealerModal(
 
   container.innerHTML = `
     <div class="box" style="border-color:var(--accent-danger);">
-      <div class="box-title">Gecə Bazarı (Reyd riski var · Çox ucuz / nasaz)</div>
+      <div class="box-title">${dealerTitle}</div>
       <table class="data-table">
         <thead><tr><th>Model</th><th>Qiymət</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="3">Bitdi</td></tr>'}</tbody>

@@ -16,6 +16,7 @@ export interface WorldProp {
   tx: number;
   ty: number;
   label?: string;
+  dealerId?: string;
 }
 
 export interface ShopFurniture {
@@ -784,10 +785,13 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     { kind: 'TRASH', tx: 13, ty: 44 },
     { kind: 'VAN', tx: 49, ty: 35 },
 
-    // Back-alley shady vendor marker
-    { kind: 'SHADY_SPOT', tx: 7, ty: 45, label: 'Arxa Küçə Bazarı' },
-    { kind: 'CRATE', tx: 9, ty: 44 },
-    { kind: 'CRATE', tx: 5, ty: 46 },
+    // Back-alley shady vendors (4 distinct night-market dealers)
+    { kind: 'SHADY_SPOT', tx: 5, ty: 45, label: 'GPU QAÇAQÇISI', dealerId: 'gpu' },
+    { kind: 'SHADY_SPOT', tx: 9, ty: 45, label: 'CPU / PLATA', dealerId: 'cpu' },
+    { kind: 'SHADY_SPOT', tx: 5, ty: 48, label: 'RAM / PSU / DISK', dealerId: 'core' },
+    { kind: 'SHADY_SPOT', tx: 9, ty: 48, label: 'GECƏ HURDASI', dealerId: 'scrap' },
+    { kind: 'CRATE', tx: 4, ty: 44 },
+    { kind: 'CRATE', tx: 11, ty: 44 },
   ];
 
   // Mark solid props

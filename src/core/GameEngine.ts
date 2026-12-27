@@ -103,7 +103,8 @@ export class GameEngine {
   private rivalListings: PublicListing[] = [];
   private pendingReturns: DelayedReturnEvent[] = [];
   private tradeMessages: TradeMessage[] = [];
-  private shadyInventory: HardwareItem[] = [];
+  private shadyInventories: Record<string, HardwareItem[]> = {};
+  private activeShadyDealerId = 'gpu';
   private activeNews: MarketNewsEvent | null = null;
   private marketMultipliers: Record<PartCategory, number>;
 
@@ -459,22 +460,71 @@ export class GameEngine {
 
   private refreshShadyStock(): void {
     const heavyFaults = ['BURNT_VRM', 'BLOWN_CAPACITOR', 'CORRUPT_BIOS'] as const;
-    this.shadyInventory = Array.from({ length: 5 }, (_, idx) => {
+    const mkShady = (
+      specId: string,
+      heavyFault?: (typeof heavyFaults)[number] | 'NONE'
+    ): HardwareItem => {
+      const f = heavyFault ?? (Math.random() < 0.55 ? heavyFaults[Math.floor(Math.random() * heavyFaults.length)] : 'NONE');
+      const cond = f === 'NONE' ? 84 + Math.floor(Math.random() * 14) : 20 + Math.floor(Math.random() * 22);
+      return {
+        uid: nextUid('shady'),
+        specId,
+        condition: cond,
+        isUsed: true,
+        isTested: false,
+        dieInspected: false,
+        railsProbed: false,
+        stressTested: false,
+        fault: f,
+        undocumented: true,
+        costBasis: 0,
+      };
+    };
+
+    // 1) GPU Qaçaqçısı — RTX 5090, 5080, 4090, 4070 / RX 7800 XT
+    this.shadyInventories.gpu = [
+      mkShady('gpu-rtx-5090', heavyFaults[Math.floor(Math.random() * 3)]),
+      mkShady('gpu-rtx-5090', Math.random() < 0.45 ? 'NONE' : 'BLOWN_CAPACITOR'),
+      mkShady('gpu-rtx-5080'),
+      mkShady('gpu-rtx-4090'),
+      mkShady(Math.random() < 0.5 ? 'gpu-rtx-4070' : 'gpu-rx-7800xt', 'NONE'),
+    ];
+
+    // 2) Fləqman CPU & Ana Plata satıcısı
+    this.shadyInventories.cpu = [
+      mkShady('cpu-r9-9950x3d', Math.random() < 0.5 ? 'NONE' : 'CORRUPT_BIOS'),
+      mkShady('cpu-ultra-9-285k'),
+      mkShady('cpu-i9-14900ks'),
+      mkShady('mb-x870e-apex', 'BURNT_VRM'),
+      mkShady('mb-z890-godlike', Math.random() < 0.5 ? 'NONE' : 'BLOWN_CAPACITOR'),
+    ];
+
+    // 3) Yüksək RAM / Disk / PSU / Custom Loop satıcısı
+    this.shadyInventories.core = [
+      mkShady('ram-128-d5-6800', Math.random() < 0.5 ? 'NONE' : 'CORRUPT_BIOS'),
+      mkShady('st-nvme-4tb-gen5', Math.random() < 0.5 ? 'BLOWN_CAPACITOR' : 'NONE'),
+      mkShady('psu-1600-titanium', 'NONE'),
+      mkShady('cc-custom-loop', 'NONE'),
+      mkShady('ram-64-d5-6400', 'NONE'),
+    ];
+
+    // 4) Gecə Hurdası — qarışıq çox xarab fləqman/yüksək mallar (ən ucuz)
+    this.shadyInventories.scrap = Array.from({ length: 5 }, (_, idx) => {
       if (idx < 3) {
         const it = generateUsedHardwareItem({
           allowFake: false,
           forceUndocumented: true,
-          tier: idx === 0 ? 'FLAGSHIP' : 'HIGH',
+          tier: 'FLAGSHIP',
         });
         it.fault = heavyFaults[idx % heavyFaults.length];
-        it.condition = 20 + Math.floor(Math.random() * 22);
+        it.condition = 20 + Math.floor(Math.random() * 20);
         it.undocumented = true;
         return it;
       }
       return generateUsedHardwareItem({
         allowFake: true,
         forceUndocumented: true,
-        tier: Math.random() < 0.5 ? 'HIGH' : 'MID',
+        tier: 'HIGH',
       });
     });
   }
@@ -1281,16 +1331,19 @@ export class GameEngine {
       y: (ws.y + 3.5) * TILE_SIZE,
     });
 
-    // Shady Back-Alley Dealer (20:00+)
+    // Shady Back-Alley Dealers (20:00+, 4 distinct dealers)
     if (this.isShadyActive()) {
-      const ba = MAP_ZONES[2];
-      consider({
-        type: 'SHADY_DEALER',
-        label: 'Gecə Bazarı',
-        subLabel: 'Gizli mal',
-        x: (ba.x + ba.w / 2 - 0.5) * TILE_SIZE,
-        y: (ba.y + 2.5) * TILE_SIZE,
-      });
+      for (const p of this.map.props) {
+        if (p.kind !== 'SHADY_SPOT') continue;
+        consider({
+          type: 'SHADY_DEALER',
+          label: p.label ?? 'Gecə Bazarı',
+          subLabel: 'Gizli mal',
+          x: (p.tx + 0.5) * TILE_SIZE,
+          y: (p.ty + 0.5) * TILE_SIZE,
+          dealerId: p.dealerId ?? 'gpu',
+        });
+      }
     }
 
     return best;
@@ -1361,6 +1414,7 @@ export class GameEngine {
     } else if (t.type === 'WHOLESALE_DESK') {
       this.openModal('WHOLESALE');
     } else if (t.type === 'SHADY_DEALER') {
+      this.activeShadyDealerId = t.dealerId ?? 'gpu';
       this.openModal('SHADY');
     } else if (t.type === 'RIVAL_SHELF' && t.plotId) {
       this.activeRivalPlotId = t.plotId;
@@ -1658,13 +1712,21 @@ export class GameEngine {
         (kind, cost) => this.buySupply(kind, cost)
       );
     } else if (this.activeModal === 'SHADY') {
-      titleEl.textContent = 'Arxa Küçə Gecə Bazarı';
+      const titles: Record<string, string> = {
+        gpu: 'Arxa Küçə · GPU Qaçaqçısı',
+        cpu: 'Arxa Küçə · Fləqman CPU & Plata',
+        core: 'Arxa Küçə · RAM, Disk, PSU & Soyutma',
+        scrap: 'Arxa Küçə · Gecə Hurdası (Çox Xarab / Ucuz)',
+      };
+      const dealerTitle = titles[this.activeShadyDealerId] ?? 'Arxa Küçə Gecə Bazarı';
+      titleEl.textContent = dealerTitle;
       renderShadyDealerModal(
         bodyEl,
-        this.shadyInventory,
+        this.shadyInventories[this.activeShadyDealerId] ?? [],
         this.player,
         this.marketMultipliers,
-        (uid, price) => this.buyShadyItem(uid, price)
+        (uid, price) => this.buyShadyItem(uid, price),
+        `${dealerTitle} (Reyd riski var)`
       );
     } else if (this.activeModal === 'RIVAL_SHOP') {
       const plot = this.plots.find((p) => p.plotId === this.activeRivalPlotId);
@@ -2415,9 +2477,10 @@ export class GameEngine {
   }
 
   private buyShadyItem(uid: string, price: number): void {
-    const idx = this.shadyInventory.findIndex((i) => i.uid === uid);
+    const stock = this.shadyInventories[this.activeShadyDealerId] ?? [];
+    const idx = stock.findIndex((i) => i.uid === uid);
     if (idx === -1 || this.player.cash < price) return;
-    const item = this.shadyInventory.splice(idx, 1)[0];
+    const item = stock.splice(idx, 1)[0];
     item.costBasis = price;
     item.undocumented = true;
     this.player.cash -= price;
