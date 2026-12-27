@@ -515,7 +515,7 @@ export class SpriteAtlas {
     walkFrame: number,
     palette: CharacterPalette,
     scale = 1,
-    badgeKind?: 'FOUNDER' | 'GITHUB' | 'OG' | 'WINTER',
+    badgeKind?: 'FOUNDER' | 'GITHUB' | 'OG' | 'WINTER' | 'IDEA',
     styleVariant?: 'FORGE' | 'OASIS' | 'MARBLE' | 'APEX'
   ): void {
     const bob = Math.abs(Math.sin(walkFrame)) * 1.6;
@@ -604,6 +604,25 @@ export class SpriteAtlas {
       ctx.strokeStyle = '#ffd04d';
       ctx.lineWidth = 0.8;
       ctx.stroke();
+    } else if (badgeKind === 'IDEA') {
+      // Dark navy innovator jacket with crisp amber lightbulb chest emblem
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(-7.5, -20.5 - bob, 1.3, 12.5);
+      ctx.fillRect(6.2, -20.5 - bob, 1.3, 12.5);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-4.2, -18.5 - bob, 8.4, 8.2);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 0.7;
+      ctx.strokeRect(-4.2, -18.5 - bob, 8.4, 8.2);
+      // Lightbulb glass + filament core + base
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(0, -15.4 - bob, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(-0.9, -16.4 - bob, 1.8, 1.8);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-1.3, -12.9 - bob, 2.6, 1.5);
     } else if (badgeKind === 'WINTER') {
       // Cozy white fur trim on parka hem + ice-blue scarf bar
       ctx.fillStyle = '#f8fafc';
@@ -658,16 +677,18 @@ export class SpriteAtlas {
           ? '#f0f6fc'
           : badgeKind === 'WINTER'
             ? '#7dd3fc'
-            : styleVariant === 'FORGE'
-              ? '#e8521c'
-              : styleVariant === 'OASIS'
-                ? '#0e7470'
-                : styleVariant === 'MARBLE'
-                  ? '#e5a91a'
-                  : styleVariant === 'APEX'
-                    ? '#d91e2a'
-                    : 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = badgeKind === 'FOUNDER' || badgeKind === 'GITHUB' || badgeKind === 'WINTER' || styleVariant ? 0.9 : 0.8;
+            : badgeKind === 'IDEA'
+              ? '#fbbf24'
+              : styleVariant === 'FORGE'
+                ? '#e8521c'
+                : styleVariant === 'OASIS'
+                  ? '#0e7470'
+                  : styleVariant === 'MARBLE'
+                    ? '#e5a91a'
+                    : styleVariant === 'APEX'
+                      ? '#d91e2a'
+                      : 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = badgeKind === 'FOUNDER' || badgeKind === 'GITHUB' || badgeKind === 'WINTER' || badgeKind === 'IDEA' || styleVariant ? 0.9 : 0.8;
     ctx.strokeRect(-7.5, -20.5 - bob, 15, 12.5);
 
     // Arms & hands
@@ -723,6 +744,30 @@ export class SpriteAtlas {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+    } else if (badgeKind === 'IDEA') {
+      // Crisp glowing amber lightbulb floating above head (distinct from Founder crown)
+      const by = -36.5 - bob;
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(0, by - 5.8);
+      ctx.lineTo(0, by - 4.0);
+      ctx.moveTo(-4.8, by - 3.6);
+      ctx.lineTo(-3.4, by - 2.4);
+      ctx.moveTo(4.8, by - 3.6);
+      ctx.lineTo(3.4, by - 2.4);
+      ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(0, by, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(-1.1, by - 1.2, 2.2, 2.2);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-1.5, by + 2.8, 3, 1.8);
     } else if (badgeKind === 'WINTER') {
       // Cozy red-and-white winter knit beanie with white pom-pom
       ctx.fillStyle = '#dc2626';

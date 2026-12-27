@@ -468,3 +468,15 @@ export interface DirectMessageEntry {
   body: string;
   createdAt: string;
 }
+
+export interface GameIdeaEntry {
+  id: string;
+  accountId?: string;
+  username: string;
+  skinId?: string;
+  hasIdeaSkin?: boolean;
+  title: string;
+  bodyHtml: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+}

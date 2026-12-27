@@ -771,22 +771,39 @@ export class WorldRenderer {
             !rp.isBot &&
             (rp.skinId === 'founder_skin' || rp.name.trim().toLowerCase() === 'fazil');
           const isGithubRemote = !rp.isBot && rp.skinId === 'github_contrib';
+          const isIdeaRemote = !rp.isBot && rp.skinId === 'idea_innovator';
+          const remoteHatOffset =
+            skinObj?.badgeKind === 'FOUNDER' ||
+            skinObj?.badgeKind === 'WINTER' ||
+            skinObj?.badgeKind === 'IDEA'
+              ? 54
+              : 46;
           tags.push({
             wx: rp.x,
-            wy: rp.y - (skinObj?.badgeKind === 'FOUNDER' ? 46 : 38),
+            wy: rp.y - remoteHatOffset,
             text: isFounderRemote
               ? `★ FOUNDER · ${rp.name}`
               : isGithubRemote
                 ? `GH · ${rp.name}`
-                : `${rp.isBot ? '' : 'ONL · '}${rp.name}`,
+                : isIdeaRemote
+                  ? `✦ İDEYA · ${rp.name}`
+                  : `${rp.isBot ? '' : 'ONL · '}${rp.name}`,
             accent: isFounderRemote
               ? '#ffbe2e'
               : isGithubRemote
                 ? '#f0f6fc'
-                : rp.isBot
-                  ? '#6c8299'
-                  : '#2ea043',
-            textColor: isFounderRemote ? '#ffe082' : isGithubRemote ? '#ffffff' : undefined,
+                : isIdeaRemote
+                  ? '#fbbf24'
+                  : rp.isBot
+                    ? '#6c8299'
+                    : '#2ea043',
+            textColor: isFounderRemote
+              ? '#ffe082'
+              : isGithubRemote
+                ? '#ffffff'
+                : isIdeaRemote
+                  ? '#fef08a'
+                  : undefined,
             size: 'sm',
           });
         },
@@ -822,16 +839,37 @@ export class WorldRenderer {
           playerSkin.id === 'founder_skin' ||
           state.player.name.trim().toLowerCase() === 'fazil';
         const isGithubSelf = playerSkin.id === 'github_contrib';
+        const isIdeaSelf = playerSkin.id === 'idea_innovator';
+        const selfHatOffset =
+          playerSkin.badgeKind === 'FOUNDER' ||
+          playerSkin.badgeKind === 'WINTER' ||
+          playerSkin.badgeKind === 'IDEA'
+            ? 57
+            : 49;
         tags.push({
           wx: state.player.x,
-          wy: state.player.y - (playerSkin.badgeKind === 'FOUNDER' ? 49 : 41),
+          wy: state.player.y - selfHatOffset,
           text: isFounderSelf
             ? `★ FOUNDER · ${state.player.name}`
             : isGithubSelf
               ? `GH · ${state.player.name}`
-              : state.player.name,
-          accent: isFounderSelf ? '#ffbe2e' : isGithubSelf ? '#f0f6fc' : '#d9822b',
-          textColor: isFounderSelf ? '#ffe082' : isGithubSelf ? '#ffffff' : '#ffd48a',
+              : isIdeaSelf
+                ? `✦ İDEYA · ${state.player.name}`
+                : state.player.name,
+          accent: isFounderSelf
+            ? '#ffbe2e'
+            : isGithubSelf
+              ? '#f0f6fc'
+              : isIdeaSelf
+                ? '#fbbf24'
+                : '#d9822b',
+          textColor: isFounderSelf
+            ? '#ffe082'
+            : isGithubSelf
+              ? '#ffffff'
+              : isIdeaSelf
+                ? '#fef08a'
+                : '#ffd48a',
           size: 'sm',
         });
       },
@@ -999,6 +1037,41 @@ export class WorldRenderer {
           ctx.lineTo(cx - 7, cy);
           ctx.closePath();
           ctx.fill();
+        } else if (plot.themeId === 'idea_studio_hq') {
+          // Dark navy roof with amber lightbulb emblem & sharp ray ticks
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(cx - 22, cy - 18, 44, 36);
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(cx - 22, cy - 18, 44, 36);
+          // Rays
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 14);
+          ctx.lineTo(cx, cy - 10);
+          ctx.moveTo(cx - 12, cy - 10);
+          ctx.lineTo(cx - 8, cy - 6);
+          ctx.moveTo(cx + 12, cy - 10);
+          ctx.lineTo(cx + 8, cy - 6);
+          ctx.moveTo(cx - 15, cy);
+          ctx.lineTo(cx - 11, cy);
+          ctx.moveTo(cx + 11, cy);
+          ctx.lineTo(cx + 15, cy);
+          ctx.stroke();
+          // Bulb
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(cx, cy - 1, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fef9c3';
+          ctx.fillRect(cx - 2.5, cy - 3.5, 5, 5);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(cx - 4, cy + 6.5, 8, 3.5);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(cx - 2.8, cy + 10.5, 5.6, 2.5);
         } else if (plot.themeId === 'winter_frost_hq') {
           // Crisp settled snow cap ledges + pale frost border + geometric snowflake emblem
           const cx = px + pw / 2;
@@ -1100,19 +1173,22 @@ export class WorldRenderer {
                 ? '#4fd1c5'
                 : plot.themeId === 'winter_frost_hq'
                   ? '#7dd3fc'
-                  : plot.themeId === 'volcanic_forge'
-                    ? '#e8521c'
-                    : plot.themeId === 'dune_oasis'
-                      ? '#0e7470'
-                      : plot.themeId === 'solar_marble'
-                        ? '#e5a91a'
-                        : plot.themeId === 'carbon_apex'
-                          ? '#d91e2a'
-                          : '#526275';
+                  : plot.themeId === 'idea_studio_hq'
+                    ? '#fbbf24'
+                    : plot.themeId === 'volcanic_forge'
+                      ? '#e8521c'
+                      : plot.themeId === 'dune_oasis'
+                        ? '#0e7470'
+                        : plot.themeId === 'solar_marble'
+                          ? '#e5a91a'
+                          : plot.themeId === 'carbon_apex'
+                            ? '#d91e2a'
+                            : '#526275';
         ctx.lineWidth =
           plot.themeId === 'founder_hq' ||
           plot.themeId === 'github_hq' ||
           plot.themeId === 'winter_frost_hq' ||
+          plot.themeId === 'idea_studio_hq' ||
           plot.themeId === 'volcanic_forge' ||
           plot.themeId === 'dune_oasis' ||
           plot.themeId === 'solar_marble' ||

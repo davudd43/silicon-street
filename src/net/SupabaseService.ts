@@ -6,6 +6,7 @@ import {
   FriendEntry,
   FriendListState,
   FriendRequestEntry,
+  GameIdeaEntry,
   GameSnapshot,
   LeaderboardEntry,
   NetworkStatus,
@@ -61,6 +62,8 @@ export interface SupabaseCallbacks {
   onPlotClaimed: (plotId: number, ownerId: string, ownerName: string, branchName: string) => void;
   onPlotReleased: (plotId: number) => void;
   onGithubSkinChanged?: (targetUsername: string, granted: boolean) => void;
+  onIdeaSkinChanged?: (targetUsername: string, granted: boolean) => void;
+  onIdeaSubmitted?: (ev: { username: string; title: string }) => void;
   onFriendEvent?: (ev: { kind: 'REQUEST' | 'ACCEPT' | 'REMOVE'; targetAccountId: string; fromUsername: string }) => void;
   onDirectMessage?: (msg: DirectMessageEntry) => void;
   onListingAdded: (listing: PublicListing) => void;
@@ -910,7 +913,137 @@ export class SupabaseService {
     return { ok: false, error: 'Online bağlantı tələb olunur.' };
   }
 
-  // --- Realtime Channel & Neighborhood Sync ---
+  public async setIdeaSkinForUser(
+    targetUsername: string,
+    grant: boolean
+  ): Promise<{ ok: boolean; username?: string; granted?: boolean; error?: string }> {
+    const clean = targetUsername.trim();
+    if (!clean) return { ok: false, error: 'İstifadəçi adı yaz.' };
+
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('founder_set_idea_skin', {
+        p_token: token,
+        p_target_username: clean,
+        p_grant: grant,
+      });
+      if (error) return { ok: false, error: error.message };
+      const res = data as { ok?: boolean; username?: string; granted?: boolean; error?: string } | null;
+      if (!res?.ok) {
+        return { ok: false, error: res?.error ?? 'Əməliyyat alınmadı.' };
+      }
+      if (this.channel && this.status.connected) {
+        void this.channel.send({
+          type: 'broadcast',
+          event: 'idea_skin_grant',
+          payload: { username: res.username ?? clean, granted: Boolean(res.granted) },
+        });
+      }
+      return { ok: true, username: res.username ?? clean, granted: Boolean(res.granted) };
+    }
+
+    return { ok: false, error: 'Online bağlantı tələb olunur.' };
+  }
+
+  // --- Player Ideas Submission & Founder Review ---
+
+  public async submitGameIdea(
+    title: string,
+    bodyHtml: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: false, error: 'Fikir göndərmək üçün online bağlantı lazımdır.' };
+    }
+    const { data, error } = await client.rpc('submit_game_idea', {
+      p_token: token,
+      p_title: title,
+      p_body_html: bodyHtml,
+    });
+    if (error) return { ok: false, error: error.message };
+    const res = data as { ok?: boolean; username?: string; title?: string; error?: string } | null;
+    if (!res?.ok) return { ok: false, error: res?.error ?? 'Fikir göndərilmədi.' };
+
+    if (this.channel && this.status.connected) {
+      void this.channel.send({
+        type: 'broadcast',
+        event: 'idea_submitted',
+        payload: { username: res.username ?? '', title: res.title ?? title },
+      });
+    }
+    return { ok: true };
+  }
+
+  public async listMyIdeas(): Promise<{ ok: boolean; ideas: GameIdeaEntry[]; error?: string }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: true, ideas: [] };
+    }
+    const { data, error } = await client.rpc('list_my_ideas', { p_token: token });
+    if (error) return { ok: false, ideas: [], error: error.message };
+    const res = data as { ok?: boolean; ideas?: Array<Record<string, unknown>>; error?: string } | null;
+    if (!res?.ok) return { ok: false, ideas: [], error: res?.error ?? 'Fikirlər yüklənmədi.' };
+    return {
+      ok: true,
+      ideas: (res.ideas ?? []).map((r) => ({
+        id: String(r.id ?? ''),
+        username: String(r.username ?? ''),
+        title: String(r.title ?? ''),
+        bodyHtml: String(r.body_html ?? ''),
+        status: (r.status as GameIdeaEntry['status']) ?? 'pending',
+        createdAt: String(r.created_at ?? ''),
+      })),
+    };
+  }
+
+  public async listIdeasForFounder(): Promise<{ ok: boolean; ideas: GameIdeaEntry[]; error?: string }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: true, ideas: [] };
+    }
+    const { data, error } = await client.rpc('founder_list_ideas', { p_token: token });
+    if (error) return { ok: false, ideas: [], error: error.message };
+    const res = data as { ok?: boolean; ideas?: Array<Record<string, unknown>>; error?: string } | null;
+    if (!res?.ok) return { ok: false, ideas: [], error: res?.error ?? 'İcazə yoxdur.' };
+    return {
+      ok: true,
+      ideas: (res.ideas ?? []).map((r) => ({
+        id: String(r.id ?? ''),
+        accountId: r.account_id ? String(r.account_id) : undefined,
+        username: String(r.username ?? ''),
+        skinId: r.skin_id ? String(r.skin_id) : 'classic',
+        hasIdeaSkin: Boolean(r.has_idea_skin),
+        title: String(r.title ?? ''),
+        bodyHtml: String(r.body_html ?? ''),
+        status: (r.status as GameIdeaEntry['status']) ?? 'pending',
+        createdAt: String(r.created_at ?? ''),
+      })),
+    };
+  }
+
+  public async reviewIdeaForFounder(
+    ideaId: string,
+    status: 'pending' | 'approved' | 'rejected'
+  ): Promise<{ ok: boolean; error?: string }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: false, error: 'Online bağlantı tələb olunur.' };
+    }
+    const { data, error } = await client.rpc('founder_review_idea', {
+      p_token: token,
+      p_idea_id: ideaId,
+      p_status: status,
+    });
+    if (error) return { ok: false, error: error.message };
+    const res = data as { ok?: boolean; error?: string } | null;
+    if (!res?.ok) return { ok: false, error: res?.error ?? 'Status dəyişdirilmədi.' };
+    return { ok: true };
+  }
 
   public async connectFromSavedOrEnv(localPlayer: PlayerState): Promise<void> {
     const cfg = readEnvCredentials();
@@ -996,6 +1129,14 @@ export class SupabaseService {
         .on('broadcast', { event: 'github_skin_grant' }, ({ payload }) => {
           const p = payload as { username: string; granted: boolean };
           if (p?.username) this.callbacks.onGithubSkinChanged?.(p.username, Boolean(p.granted));
+        })
+        .on('broadcast', { event: 'idea_skin_grant' }, ({ payload }) => {
+          const p = payload as { username: string; granted: boolean };
+          if (p?.username) this.callbacks.onIdeaSkinChanged?.(p.username, Boolean(p.granted));
+        })
+        .on('broadcast', { event: 'idea_submitted' }, ({ payload }) => {
+          const p = payload as { username: string; title: string };
+          if (p?.title) this.callbacks.onIdeaSubmitted?.(p);
         })
         .on('broadcast', { event: 'friend_event' }, ({ payload }) => {
           const p = payload as { kind: 'REQUEST' | 'ACCEPT' | 'REMOVE'; targetAccountId: string; fromUsername: string };

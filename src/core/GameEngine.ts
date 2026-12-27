@@ -43,6 +43,7 @@ import {
   DirectMessageEntry,
   FriendEntry,
   FriendListState,
+  GameIdeaEntry,
   HardwareItem,
   InteractTarget,
   LeaderboardEntry,
@@ -73,7 +74,8 @@ import { ParkActivityId } from '../types/models';
 import { CatalogTab, renderHardwareGuideModal } from '../ui/HardwareGuideModal';
 import { StoreTab, renderStyleStoreModal } from '../ui/StyleStoreModal';
 import { FriendsTab, renderFriendsModal } from '../ui/FriendsModal';
-import { renderSkinMiniPreviewHtml, renderThemeMiniPreviewHtml, SNOWFLAKE_SVG } from '../ui/AvatarPreview';
+import { IdeasTab, renderIdeasModal } from '../ui/IdeasModal';
+import { LIGHTBULB_SVG, renderSkinMiniPreviewHtml, renderThemeMiniPreviewHtml, SNOWFLAKE_SVG } from '../ui/AvatarPreview';
 import {
   PLAYER_SKINS,
   SHOP_THEMES,
@@ -106,6 +108,7 @@ type ModalKind =
   | 'NETWORK'
   | 'LEADERBOARD'
   | 'FRIENDS'
+  | 'IDEAS'
   | 'GIFT';
 
 export class GameEngine {
@@ -171,7 +174,12 @@ export class GameEngine {
   private pendingWinterGift = false;
   private pendingStarterGift = false;
   private pendingGithubNotice = false;
+  private pendingIdeaNotice = false;
   private activeFriendsTab: FriendsTab = 'FRIENDS';
+  private activeIdeasTab: IdeasTab = 'SUBMIT';
+  private myIdeas: GameIdeaEntry[] = [];
+  private founderIdeas: GameIdeaEntry[] = [];
+  private ideasLoading = false;
   private friendsState: FriendListState = { friends: [], incoming: [], outgoing: [] };
   private friendsLoading = false;
   private activeChatFriend: FriendEntry | null = null;
@@ -324,6 +332,45 @@ export class GameEngine {
         if (this.activeModal === 'STORE') this.renderActiveModal();
         this.save(true);
       },
+      onIdeaSkinChanged: (targetUsername, granted) => {
+        if (targetUsername.trim().toLowerCase() !== this.player.name.trim().toLowerCase()) return;
+        const cos = this.ensureCosmetics();
+        if (granted) {
+          if (!cos.ownedSkins.includes('idea_innovator')) cos.ownedSkins.push('idea_innovator');
+          if (!cos.ownedShopThemes.includes('idea_studio_hq')) cos.ownedShopThemes.push('idea_studio_hq');
+          this.pendingIdeaNotice = true;
+          this.updateGiftButtonVisibility();
+          soundEngine.cashChime();
+          this.toast('Founder sənə İdeya İşığı skini və İşıq Studiyası filialı verdi!', 'ok');
+          if (this.activeModal === 'NONE') {
+            this.openModal('GIFT');
+          }
+        } else {
+          cos.ownedSkins = cos.ownedSkins.filter((id) => id !== 'idea_innovator');
+          cos.ownedShopThemes = cos.ownedShopThemes.filter((id) => id !== 'idea_studio_hq');
+          this.pendingIdeaNotice = false;
+          this.updateGiftButtonVisibility();
+          if (cos.equippedSkin === 'idea_innovator') cos.equippedSkin = 'classic';
+          if (cos.equippedShopTheme === 'idea_studio_hq') {
+            cos.equippedShopTheme = 'classic';
+            this.applyEquippedShopTheme();
+          }
+          this.toast('İdeya İşığı skini geri alındı.', 'info');
+        }
+        this.supabase.broadcastPlayer(
+          this.player,
+          this.plots.filter((p) => p.isPlayerOwned).length,
+          true
+        );
+        if (this.activeModal === 'STORE') this.renderActiveModal();
+        this.save(true);
+      },
+      onIdeaSubmitted: (ev) => {
+        if (!this.isFounderUser()) return;
+        soundEngine.click();
+        this.toast(`Yeni fikir (@${ev.username}): ${ev.title}`, 'info');
+        void this.refreshIdeasState();
+      },
       onListingAdded: (listing) => {
         if (!this.rivalListings.some((l) => l.id === listing.id)) {
           this.rivalListings.push(listing);
@@ -407,6 +454,7 @@ export class GameEngine {
     setIcon('icon-store', Icons.store);
     setIcon('icon-trophy', Icons.trophy);
     setIcon('icon-friends', Icons.users);
+    setIcon('icon-bulb', Icons.bulb);
     setIcon('icon-globe', Icons.globe);
     setIcon('icon-target', Icons.target);
     setIcon('icon-alert', Icons.alert);
@@ -731,6 +779,9 @@ export class GameEngine {
       this.openModal('GIFT');
     }
     void this.refreshFriendsState();
+    if (this.isFounderUser()) {
+      void this.refreshIdeasState();
+    }
     this.toast(`Xoş gəldin, @${this.player.name}! Dükanın: ${myPlot.title}`, 'ok');
   }
 
@@ -852,14 +903,15 @@ export class GameEngine {
     document.addEventListener(
       'touchmove',
       (e) => {
-        if (!(e.target as HTMLElement)?.closest?.('#modal-body, #chat-log, #dm-chat-log')) e.preventDefault();
+        if (!(e.target as HTMLElement)?.closest?.('#modal-body, #chat-log, #dm-chat-log, #ideas-editor')) e.preventDefault();
       },
       { passive: false }
     );
     window.addEventListener('resize', () => this.handleResize());
 
     window.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') {
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl?.tagName === 'INPUT' || targetEl?.tagName === 'TEXTAREA' || targetEl?.isContentEditable) {
         if (e.key === 'Escape') this.closeModal();
         return;
       }
@@ -1025,6 +1077,7 @@ export class GameEngine {
         else if (act === 'GIFT') this.openModal('GIFT');
         else if (act === 'LEADERBOARD') this.openLeaderboard();
         else if (act === 'FRIENDS') this.openFriends();
+        else if (act === 'IDEAS') this.openIdeas();
         else if (act === 'NAV') this.openModal('NAV');
         else if (act === 'NET') this.openModal('NETWORK');
         else if (act === 'GUIDE') this.openGuide(0);
@@ -1053,6 +1106,7 @@ export class GameEngine {
     });
     document.getElementById('btn-open-leaderboard')?.addEventListener('click', () => this.openLeaderboard());
     document.getElementById('btn-open-friends')?.addEventListener('click', () => this.openFriends());
+    document.getElementById('btn-open-ideas')?.addEventListener('click', () => this.openIdeas());
     document.getElementById('btn-open-network')?.addEventListener('click', () => this.openModal('NETWORK'));
     document.getElementById('btn-open-guide')?.addEventListener('click', () => {
       this.closeModal();
@@ -1599,6 +1653,43 @@ export class GameEngine {
     void this.refreshFriendsState();
   }
 
+  private openIdeas(): void {
+    this.activeIdeasTab = this.isFounderUser() ? 'FOUNDER_INBOX' : 'SUBMIT';
+    this.openModal('IDEAS');
+    void this.refreshIdeasState();
+  }
+
+  private updateIdeasBadge(): void {
+    const pending = this.isFounderUser()
+      ? this.founderIdeas.filter((i) => i.status === 'pending').length
+      : 0;
+    const label = pending > 0 ? (pending > 9 ? '9+' : String(pending)) : '';
+    const desk = document.getElementById('ideas-badge');
+    const mob = document.getElementById('mob-ideas-badge');
+    if (desk) {
+      desk.textContent = label;
+      desk.classList.toggle('visible', pending > 0);
+    }
+    if (mob) {
+      mob.textContent = label;
+      mob.classList.toggle('visible', pending > 0);
+    }
+  }
+
+  private async refreshIdeasState(): Promise<void> {
+    if (!this.player.id || this.player.id === 'guest') return;
+    this.ideasLoading = true;
+    const mineRes = await this.supabase.listMyIdeas();
+    if (mineRes.ok) this.myIdeas = mineRes.ideas;
+    if (this.isFounderUser()) {
+      const fRes = await this.supabase.listIdeasForFounder();
+      if (fRes.ok) this.founderIdeas = fRes.ideas;
+    }
+    this.ideasLoading = false;
+    this.updateIdeasBadge();
+    if (this.activeModal === 'IDEAS') this.renderActiveModal();
+  }
+
   private updateFriendsBadge(): void {
     const incoming = this.friendsState.incoming.length;
     const unread = this.friendsState.friends.reduce((sum, f) => sum + (f.unreadCount || 0), 0);
@@ -1915,6 +2006,9 @@ export class GameEngine {
         onSetGithubSkin: (username, grant) => {
           void this.setGithubSkinForUser(username, grant);
         },
+        onSetIdeaSkin: (username, grant) => {
+          void this.setIdeaSkinForUser(username, grant);
+        },
       });
     } else if (this.activeModal === 'NAV') {
       winEl.classList.add('narrow');
@@ -2106,6 +2200,52 @@ export class GameEngine {
             f.lastAt = res.message.createdAt;
           }
           this.renderActiveModal();
+        },
+      });
+    } else if (this.activeModal === 'IDEAS') {
+      titleEl.textContent = this.isFounderUser() ? 'Fikirlər və İdeya İşığı' : 'Fikir Göndər';
+      renderIdeasModal(bodyEl, {
+        activeTab: this.activeIdeasTab,
+        isFounder: this.isFounderUser(),
+        myIdeas: this.myIdeas,
+        founderIdeas: this.founderIdeas,
+        loading: this.ideasLoading,
+        onTab: (tab) => {
+          this.activeIdeasTab = tab;
+          soundEngine.click();
+          this.renderActiveModal();
+        },
+        onRefresh: () => {
+          soundEngine.click();
+          void this.refreshIdeasState();
+        },
+        onSubmitIdea: async (title, bodyHtml) => {
+          const res = await this.supabase.submitGameIdea(title, bodyHtml);
+          if (!res.ok) {
+            soundEngine.errorBuzz();
+            this.toast(res.error ?? 'Fikir göndərilmədi.', 'danger');
+            return;
+          }
+          soundEngine.cashChime();
+          this.toast('Fikrin Fazilə göndərildi! Təşəkkürlər.', 'ok');
+          await this.refreshIdeasState();
+        },
+        onReviewIdea: async (ideaId, status) => {
+          const res = await this.supabase.reviewIdeaForFounder(ideaId, status);
+          if (!res.ok) {
+            soundEngine.errorBuzz();
+            this.toast(res.error ?? 'Status dəyişdirilmədi.', 'danger');
+            return;
+          }
+          soundEngine.click();
+          this.toast(
+            status === 'approved' ? 'Fikir bəyənildi.' : 'Fikir rədd edildi.',
+            status === 'approved' ? 'ok' : 'info'
+          );
+          await this.refreshIdeasState();
+        },
+        onSetIdeaSkin: (username, grant) => {
+          void this.setIdeaSkinForUser(username, grant);
         },
       });
     } else if (this.activeModal === 'GIFT') {
@@ -2353,7 +2493,8 @@ export class GameEngine {
       this.pendingWinterGift ||
       this.pendingOgGift ||
       this.pendingStarterGift ||
-      this.pendingGithubNotice;
+      this.pendingGithubNotice ||
+      this.pendingIdeaNotice;
     const desktopBtn = document.getElementById('btn-open-gift');
     const mobBtn = document.getElementById('btn-mob-gift');
     if (desktopBtn) desktopBtn.style.display = hasAny ? '' : 'none';
@@ -2445,6 +2586,24 @@ export class GameEngine {
           <div style="display:flex;gap:8px;">
             <button class="btn-primary" id="btn-equip-gh-gift" style="flex:1;padding:8px 12px;">Dərhal Geyin</button>
             <button id="btn-close-gh-gift" style="padding:8px 14px;">Bağla</button>
+          </div>
+        </div>
+      `);
+    }
+
+    if (this.pendingIdeaNotice) {
+      sections.push(`
+        <div class="box" style="border-color:#fbbf24;background:linear-gradient(135deg, #161f2e, #242116);display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:14px;color:#fef08a;display:flex;align-items:center;gap:6px;">${LIGHTBULB_SVG} İdeya İşığı Mükafatı</strong>
+            <span class="tag ok" style="border-color:#fbbf24;color:#fef08a;">Özəl İşıq</span>
+          </div>
+          <div style="font-size:12.5px;color:#cbd5e1;">
+            · <strong>İdeya İşığı</strong> Xarakter Skini + <strong>İşıq Studiyası</strong> Filial Görünüşü
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-primary" id="btn-equip-idea-gift" style="flex:1;padding:8px 12px;">Dərhal Geyin</button>
+            <button id="btn-close-idea-gift" style="padding:8px 14px;">Bağla</button>
           </div>
         </div>
       `);
@@ -2592,6 +2751,32 @@ export class GameEngine {
       this.updateGiftButtonVisibility();
       this.closeModal();
     });
+
+    bodyEl.querySelector<HTMLButtonElement>('#btn-equip-idea-gift')?.addEventListener('click', () => {
+      const cos = this.ensureCosmetics();
+      if (!cos.ownedSkins.includes('idea_innovator')) cos.ownedSkins.push('idea_innovator');
+      if (!cos.ownedShopThemes.includes('idea_studio_hq')) cos.ownedShopThemes.push('idea_studio_hq');
+      cos.equippedSkin = 'idea_innovator';
+      cos.equippedShopTheme = 'idea_studio_hq';
+      this.applyEquippedShopTheme();
+      this.supabase.broadcastPlayer(
+        this.player,
+        this.plots.filter((p) => p.isPlayerOwned).length,
+        true
+      );
+      this.pendingIdeaNotice = false;
+      this.updateGiftButtonVisibility();
+      soundEngine.click();
+      this.toast('İdeya İşığı skini və İşıq Studiyası aktiv edildi!', 'ok');
+      this.save(true);
+      this.closeModal();
+    });
+
+    bodyEl.querySelector<HTMLButtonElement>('#btn-close-idea-gift')?.addEventListener('click', () => {
+      this.pendingIdeaNotice = false;
+      this.updateGiftButtonVisibility();
+      this.closeModal();
+    });
   }
 
   private isFounderUser(): boolean {
@@ -2679,6 +2864,43 @@ export class GameEngine {
       this.save(true);
     }
     await this.refreshFounderAccounts();
+  }
+
+  private async setIdeaSkinForUser(targetUsername: string, grant: boolean): Promise<void> {
+    if (!this.isFounderUser()) return;
+    const res = await this.supabase.setIdeaSkinForUser(targetUsername, grant);
+    if (!res.ok) {
+      soundEngine.errorBuzz();
+      this.toast(res.error ?? 'İşıq skini dəyişdirilə bilmədi.', 'danger');
+      return;
+    }
+    soundEngine.cashChime();
+    this.toast(
+      grant
+        ? `${res.username} üçün İdeya İşığı skini verildi.`
+        : `${res.username} hesabından İdeya İşığı skini geri alındı.`,
+      'ok'
+    );
+    if (targetUsername.trim().toLowerCase() === this.player.name.trim().toLowerCase()) {
+      const cos = this.ensureCosmetics();
+      if (grant) {
+        if (!cos.ownedSkins.includes('idea_innovator')) cos.ownedSkins.push('idea_innovator');
+        if (!cos.ownedShopThemes.includes('idea_studio_hq')) cos.ownedShopThemes.push('idea_studio_hq');
+      } else {
+        cos.ownedSkins = cos.ownedSkins.filter((id) => id !== 'idea_innovator');
+        cos.ownedShopThemes = cos.ownedShopThemes.filter((id) => id !== 'idea_studio_hq');
+        if (cos.equippedSkin === 'idea_innovator') cos.equippedSkin = 'classic';
+        if (cos.equippedShopTheme === 'idea_studio_hq') {
+          cos.equippedShopTheme = 'classic';
+          this.applyEquippedShopTheme();
+        }
+      }
+      this.save(true);
+    }
+    await this.refreshFounderAccounts();
+    if (this.activeModal === 'IDEAS') {
+      await this.refreshIdeasState();
+    }
   }
 
   private applyEquippedShopTheme(): void {

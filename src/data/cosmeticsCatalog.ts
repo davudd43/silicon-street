@@ -1,7 +1,7 @@
 import { CharacterPalette } from '../graphics/SpriteGenerator';
 
 export type CosmeticRarity = 'ADI' | 'NADIR' | 'EFSANEVI' | 'MIFIK' | 'IMPERATOR' | 'OZEL';
-export type CosmeticBadge = 'FOUNDER' | 'GITHUB' | 'OG' | 'WINTER';
+export type CosmeticBadge = 'FOUNDER' | 'GITHUB' | 'OG' | 'WINTER' | 'IDEA';
 
 export interface ShopThemeItem {
   id: string;
@@ -189,6 +189,18 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#7dd3fc',
     floorTone: '#2b221a',
     note: 'Hamıya pulsuz qış hədiyyəsi',
+  },
+  {
+    id: 'idea_studio_hq',
+    name: 'İşıq Studiyası',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'IDEA',
+    badgeKind: 'IDEA',
+    wallColor: '#161f2e',
+    awningColor: '#fbbf24',
+    floorTone: '#262319',
+    note: 'Bəyənilən fikir mükafatı',
   },
   {
     id: 'founder_hq',
@@ -469,6 +481,23 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
       shirt: '#f1f5f9',
       pants: '#172536',
       shoes: '#cbd5e1',
+    },
+  },
+  {
+    id: 'idea_innovator',
+    name: 'İdeya İşığı',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'IDEA',
+    badgeKind: 'IDEA',
+    note: 'Bəyənilən fikir mükafatı',
+    palette: {
+      skin: '#eac09e',
+      hair: '#181b22',
+      jacket: '#172030',
+      shirt: '#fef08a',
+      pants: '#101622',
+      shoes: '#f59e0b',
     },
   },
   {

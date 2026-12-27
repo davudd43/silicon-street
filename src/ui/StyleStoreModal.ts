@@ -7,6 +7,7 @@ import {
 import { FounderAccountRow } from '../net/SupabaseService';
 import { PlayerState } from '../types/models';
 import {
+  LIGHTBULB_SVG,
   SNOWFLAKE_SVG,
   renderSkinMiniPreviewHtml,
   renderThemeMiniPreviewHtml,
@@ -35,6 +36,9 @@ function badgeIconHtml(badge?: CosmeticBadge): string {
   }
   if (badge === 'WINTER') {
     return SNOWFLAKE_SVG;
+  }
+  if (badge === 'IDEA') {
+    return LIGHTBULB_SVG;
   }
   return '';
 }
@@ -66,6 +70,7 @@ export function renderStyleStoreModal(
     onEquipSkin: (skinId: string) => void;
     onRefreshFounderAccounts: () => void;
     onSetGithubSkin: (username: string, grant: boolean) => void;
+    onSetIdeaSkin: (username: string, grant: boolean) => void;
   }
 ): void {
   const cosmetics = player.cosmetics ?? {
@@ -91,7 +96,7 @@ export function renderStyleStoreModal(
       <button class="tab-btn ${safeTab === 'PLAYER_SKIN' ? 'active' : ''}" data-store-tab="PLAYER_SKIN">Xarakter dizaynı (${visibleSkins.length})</button>
       ${
         actions.isFounder
-          ? `<button class="tab-btn ${safeTab === 'FOUNDER_ADMIN' ? 'active' : ''}" data-store-tab="FOUNDER_ADMIN" style="color:#ffbe2e;">Founder · GitHub</button>`
+          ? `<button class="tab-btn ${safeTab === 'FOUNDER_ADMIN' ? 'active' : ''}" data-store-tab="FOUNDER_ADMIN" style="color:#ffbe2e;">Founder Panel</button>`
           : ''
       }
     </div>
@@ -116,7 +121,7 @@ export function renderStyleStoreModal(
           ? `<button class="btn-success" data-equip-theme="${t.id}" style="width:100%;">Tətbiq et</button>`
           : `<button class="btn-primary" data-buy-theme="${t.id}" ${canAfford ? '' : 'disabled'} style="width:100%;">Al · ${formatPrice(t.price)} ₼</button>`;
       return `
-        <div class="box" style="display:flex;flex-direction:column;gap:8px;background:${t.badgeKind === 'GITHUB' ? 'linear-gradient(135deg, #0d1117, #1c2128)' : t.badgeKind === 'WINTER' ? 'linear-gradient(135deg, #132436, #1b3650)' : rm.bg};border-color:${equipped ? 'var(--accent-green)' : t.badgeKind === 'GITHUB' ? '#f0f6fc' : t.badgeKind === 'WINTER' ? '#7dd3fc' : rm.border};">
+        <div class="box" style="display:flex;flex-direction:column;gap:8px;background:${t.badgeKind === 'GITHUB' ? 'linear-gradient(135deg, #0d1117, #1c2128)' : t.badgeKind === 'WINTER' ? 'linear-gradient(135deg, #132436, #1b3650)' : t.badgeKind === 'IDEA' ? 'linear-gradient(135deg, #161f2e, #242116)' : rm.bg};border-color:${equipped ? 'var(--accent-green)' : t.badgeKind === 'GITHUB' ? '#f0f6fc' : t.badgeKind === 'WINTER' ? '#7dd3fc' : t.badgeKind === 'IDEA' ? '#fbbf24' : rm.border};">
           ${renderThemeMiniPreviewHtml(t, badge)}
           <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">
             <strong style="font-size:13px;">${t.name}</strong>
@@ -145,8 +150,8 @@ export function renderStyleStoreModal(
           ? `<button class="btn-success" data-equip-skin="${s.id}" style="width:100%;">Geyin</button>`
           : `<button class="btn-primary" data-buy-skin="${s.id}" ${canAfford ? '' : 'disabled'} style="width:100%;">Al · ${formatPrice(s.price)} ₼</button>`;
       return `
-        <div class="box" style="display:flex;flex-direction:column;gap:8px;background:${s.badgeKind === 'GITHUB' ? 'linear-gradient(135deg, #0d1117, #1c2128)' : s.badgeKind === 'WINTER' ? 'linear-gradient(135deg, #132436, #1b3650)' : rm.bg};border-color:${equipped ? 'var(--accent-green)' : s.badgeKind === 'GITHUB' ? '#f0f6fc' : s.badgeKind === 'WINTER' ? '#7dd3fc' : rm.border};">
-          <div style="display:flex;align-items:center;gap:10px;padding:6px;background:var(--bg-panel);border:1px solid ${s.badgeKind === 'GITHUB' ? '#f0f6fc' : s.badgeKind === 'WINTER' ? '#7dd3fc' : rm.border};">
+        <div class="box" style="display:flex;flex-direction:column;gap:8px;background:${s.badgeKind === 'GITHUB' ? 'linear-gradient(135deg, #0d1117, #1c2128)' : s.badgeKind === 'WINTER' ? 'linear-gradient(135deg, #132436, #1b3650)' : s.badgeKind === 'IDEA' ? 'linear-gradient(135deg, #161f2e, #242116)' : rm.bg};border-color:${equipped ? 'var(--accent-green)' : s.badgeKind === 'GITHUB' ? '#f0f6fc' : s.badgeKind === 'WINTER' ? '#7dd3fc' : s.badgeKind === 'IDEA' ? '#fbbf24' : rm.border};">
+          <div style="display:flex;align-items:center;gap:10px;padding:6px;background:var(--bg-panel);border:1px solid ${s.badgeKind === 'GITHUB' ? '#f0f6fc' : s.badgeKind === 'WINTER' ? '#7dd3fc' : s.badgeKind === 'IDEA' ? '#fbbf24' : rm.border};">
             ${renderSkinMiniPreviewHtml(s)}
             <div style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;">
               <strong style="font-size:13px;">${s.name}</strong>
@@ -164,20 +169,27 @@ export function renderStyleStoreModal(
     }).join('');
     body = `<div class="grid-3">${cards}</div>`;
   } else {
-    // Founder · GitHub Admin Panel
+    // Founder Admin Panel (GitHub & İşıq skinləri)
     const rows = actions.founderAccounts
       .map((acc) => {
         const hasGh = acc.grantedSkins.includes('github_contrib') || acc.grantedShopThemes.includes('github_hq');
+        const hasIdea = acc.grantedSkins.includes('idea_innovator') || acc.grantedShopThemes.includes('idea_studio_hq');
         const safeName = escapeHtml(acc.username);
         return `
           <tr>
             <td><strong>${safeName}</strong></td>
-            <td>${hasGh ? '<span class="tag ok">Var</span>' : '<span class="tag">Yox</span>'}</td>
-            <td style="text-align:right;">
+            <td>
               ${
                 hasGh
-                  ? `<button data-gh-revoke="${safeName}" style="padding:3px 9px;font-size:11px;border-color:var(--accent-danger);color:#ff9b98;">Geri Al</button>`
-                  : `<button class="btn-primary" data-gh-grant="${safeName}" style="padding:3px 9px;font-size:11px;">Ver</button>`
+                  ? `<button data-gh-revoke="${safeName}" style="padding:3px 8px;font-size:11px;border-color:var(--accent-danger);color:#ff9b98;">GH Geri Al</button>`
+                  : `<button class="btn-primary" data-gh-grant="${safeName}" style="padding:3px 8px;font-size:11px;">GH Ver</button>`
+              }
+            </td>
+            <td>
+              ${
+                hasIdea
+                  ? `<button data-idea-revoke="${safeName}" style="padding:3px 8px;font-size:11px;border-color:var(--accent-danger);color:#ff9b98;">İşıq Geri Al</button>`
+                  : `<button class="btn-success" data-idea-grant="${safeName}" style="padding:3px 8px;font-size:11px;">İşıq Ver</button>`
               }
             </td>
           </tr>
@@ -186,26 +198,38 @@ export function renderStyleStoreModal(
       .join('');
 
     body = `
-      <div class="box" style="display:flex;align-items:center;gap:12px;background:#0d1117;border-color:#f0f6fc;">
-        <div style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:1px solid #f0f6fc;background:#161b22;flex-shrink:0;">
-          ${GITHUB_LOGO_SVG}
+      <div class="grid-2">
+        <div class="box" style="display:flex;align-items:center;gap:10px;background:#0d1117;border-color:#f0f6fc;">
+          <div style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid #f0f6fc;background:#161b22;flex-shrink:0;">
+            ${GITHUB_LOGO_SVG}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:2px;">
+            <strong style="font-size:12.5px;color:#ffffff;">GitHub Töhfəçisi</strong>
+            <span style="font-size:10.5px;color:#9aa7b6;">Kod qatqısı mükafatı</span>
+          </div>
         </div>
-        <div style="display:flex;flex-direction:column;gap:2px;">
-          <strong style="font-size:13px;color:#ffffff;">GitHub Töhfəçisi Skini (Ağ / Qara)</strong>
-          <span style="font-size:11px;color:#9aa7b6;">Layihəyə GitHub-da qatqı edən oyunçulara həm geyim, həm də dükan mövzusu verir.</span>
+        <div class="box" style="display:flex;align-items:center;gap:10px;background:#161f2e;border-color:#fbbf24;">
+          <div style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid #fbbf24;background:#0f172a;flex-shrink:0;">
+            ${LIGHTBULB_SVG}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:2px;">
+            <strong style="font-size:12.5px;color:#fef08a;">İdeya İşığı</strong>
+            <span style="font-size:10.5px;color:#cbd5e1;">Bəyənilən fikir mükafatı</span>
+          </div>
         </div>
       </div>
 
       <div class="box" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <input id="founder-gh-input" type="text" maxlength="18" placeholder="İstifadəçi adı..." style="flex:1;min-width:160px;padding:7px 9px;" />
-        <button class="btn-primary" id="btn-founder-gh-grant" style="padding:7px 12px;">GitHub Skini Ver</button>
-        <button id="btn-founder-gh-refresh" style="padding:7px 12px;">${actions.founderLoading ? 'Yüklənir...' : 'Yenilə'}</button>
+        <input id="founder-gh-input" type="text" maxlength="18" placeholder="İstifadəçi adı..." style="flex:1;min-width:140px;padding:7px 9px;" />
+        <button class="btn-primary" id="btn-founder-gh-grant" style="padding:7px 10px;">GitHub Ver</button>
+        <button class="btn-success" id="btn-founder-idea-grant" style="padding:7px 10px;">İşıq Ver</button>
+        <button id="btn-founder-gh-refresh" style="padding:7px 10px;">${actions.founderLoading ? '...' : 'Yenilə'}</button>
       </div>
 
-      <div class="box">
+      <div class="box" style="overflow-x:auto;">
         <div class="box-title">Qeydiyyatlı Oyunçular (${actions.founderAccounts.length})</div>
         <table class="data-table">
-          <thead><tr><th>İstifadəçi</th><th>GitHub Skini</th><th style="text-align:right;">Əməliyyat</th></tr></thead>
+          <thead><tr><th>İstifadəçi</th><th>GitHub Skini</th><th>İşıq Skini</th></tr></thead>
           <tbody>${rows || `<tr><td colspan="3">${actions.founderLoading ? 'Yüklənir...' : 'Siyahı boşdur.'}</td></tr>`}</tbody>
         </table>
       </div>
@@ -236,6 +260,10 @@ export function renderStyleStoreModal(
       const name = inputEl?.value.trim() ?? '';
       if (name) actions.onSetGithubSkin(name, true);
     });
+    container.querySelector('#btn-founder-idea-grant')?.addEventListener('click', () => {
+      const name = inputEl?.value.trim() ?? '';
+      if (name) actions.onSetIdeaSkin(name, true);
+    });
     container.querySelector('#btn-founder-gh-refresh')?.addEventListener('click', () => {
       actions.onRefreshFounderAccounts();
     });
@@ -244,6 +272,12 @@ export function renderStyleStoreModal(
     });
     container.querySelectorAll<HTMLButtonElement>('[data-gh-revoke]').forEach((b) => {
       b.addEventListener('click', () => actions.onSetGithubSkin(b.dataset.ghRevoke ?? '', false));
+    });
+    container.querySelectorAll<HTMLButtonElement>('[data-idea-grant]').forEach((b) => {
+      b.addEventListener('click', () => actions.onSetIdeaSkin(b.dataset.ideaGrant ?? '', true));
+    });
+    container.querySelectorAll<HTMLButtonElement>('[data-idea-revoke]').forEach((b) => {
+      b.addEventListener('click', () => actions.onSetIdeaSkin(b.dataset.ideaRevoke ?? '', false));
     });
   }
 }
