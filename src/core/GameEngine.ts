@@ -86,7 +86,8 @@ type ModalKind =
   | 'SHADY'
   | 'RIVAL_SHOP'
   | 'NETWORK'
-  | 'LEADERBOARD';
+  | 'LEADERBOARD'
+  | 'GIFT';
 
 export class GameEngine {
   private canvas: HTMLCanvasElement;
@@ -143,6 +144,9 @@ export class GameEngine {
   private activeStoreTab: StoreTab = 'SHOP_THEME';
   private founderAccounts: FounderAccountRow[] = [];
   private founderLoading = false;
+  private pendingOgGift = false;
+  private pendingStarterGift = false;
+  private pendingGithubNotice = false;
   private activeBenchItemUid: string | null = null;
   private activeCustomerId: string | null = null;
   private activeRivalPlotId: number | null = null;
@@ -263,11 +267,18 @@ export class GameEngine {
         if (granted) {
           if (!cos.ownedSkins.includes('github_contrib')) cos.ownedSkins.push('github_contrib');
           if (!cos.ownedShopThemes.includes('github_hq')) cos.ownedShopThemes.push('github_hq');
+          this.pendingGithubNotice = true;
+          this.updateGiftButtonVisibility();
           soundEngine.cashChime();
           this.toast('Founder sənə GitHub Töhfəçisi skin və dükan mövzusu verdi!', 'ok');
+          if (this.activeModal === 'NONE') {
+            this.openModal('GIFT');
+          }
         } else {
           cos.ownedSkins = cos.ownedSkins.filter((id) => id !== 'github_contrib');
           cos.ownedShopThemes = cos.ownedShopThemes.filter((id) => id !== 'github_hq');
+          this.pendingGithubNotice = false;
+          this.updateGiftButtonVisibility();
           if (cos.equippedSkin === 'github_contrib') cos.equippedSkin = 'classic';
           if (cos.equippedShopTheme === 'github_hq') {
             cos.equippedShopTheme = 'classic';
@@ -378,9 +389,6 @@ export class GameEngine {
       },
     ];
     inv[0].originNote = 'Başlanğıc stok';
-    const starter5090 = generateNewWholesaleItem('gpu-rtx-5090', 0);
-    starter5090.originNote = 'Yeni hesab hədiyyəsi';
-    inv.push(starter5090);
 
     const plot = this.plots.find((p) => p.plotId === starterPlotId) ?? this.plots[0];
     const spawnX = (plot.x + plot.w / 2) * TILE_SIZE;
@@ -533,27 +541,13 @@ export class GameEngine {
       this.day = 1;
       this.gameMinutes = 540;
       this.pendingReturns = [];
+      this.pendingStarterGift = true;
       this.syncServerExclusiveCosmetics(auth.grantedSkins ?? [], auth.grantedShopThemes ?? []);
       this.applyEquippedShopTheme();
     }
 
-    if (auth.ogGiftPending) {
-      const ogRes = await this.supabase.claimOgGiftAuthenticated();
-      if (ogRes.ok && ogRes.claimed) {
-        this.player.cash += 15000;
-        for (let i = 0; i < 5; i++) {
-          const giftGpu = generateNewWholesaleItem('gpu-rtx-5090', 0);
-          giftGpu.originNote = 'İlk 3 oyunçu hədiyyəsi';
-          this.player.inventory.push(giftGpu);
-        }
-        const cos = this.ensureCosmetics();
-        if (!cos.ownedSkins.includes('og_pioneer')) cos.ownedSkins.push('og_pioneer');
-        if (!cos.ownedShopThemes.includes('og_pioneer_hq')) cos.ownedShopThemes.push('og_pioneer_hq');
-        soundEngine.cashChime();
-        this.toast('İlk 3 oyunçu hədiyyəsi: +15,000 ₼, 5× RTX 5090 və Özəl OG Skini!', 'ok');
-        this.save(true);
-      }
-    }
+    this.pendingOgGift = Boolean(auth.ogGiftPending);
+    this.updateGiftButtonVisibility();
 
     this.map = buildNeighborhoodMap(this.plots);
     this.rivalListings = this.createInitialRivalListings();
@@ -613,6 +607,9 @@ export class GameEngine {
     }
     if (!hasSeenOnboardingGuide()) {
       this.openGuide(0);
+    }
+    if (this.pendingOgGift || this.pendingStarterGift) {
+      this.openModal('GIFT');
     }
     this.toast(`Xoş gəldin, @${this.player.name}! Dükanın: ${myPlot.title}`, 'ok');
   }
@@ -898,6 +895,7 @@ export class GameEngine {
         else if (act === 'PC') this.openModal('PC_BUILDER');
         else if (act === 'CATALOG') this.openModal('CATALOG');
         else if (act === 'STORE') this.openModal('STORE');
+        else if (act === 'GIFT') this.openModal('GIFT');
         else if (act === 'AUCTION') this.openModal('AUCTION');
         else if (act === 'LEADERBOARD') this.openLeaderboard();
         else if (act === 'NAV') this.openModal('NAV');
@@ -921,6 +919,7 @@ export class GameEngine {
     document.getElementById('btn-open-pc')?.addEventListener('click', () => this.openModal('PC_BUILDER'));
     document.getElementById('btn-open-catalog')?.addEventListener('click', () => this.openModal('CATALOG'));
     document.getElementById('btn-open-store')?.addEventListener('click', () => this.openModal('STORE'));
+    document.getElementById('btn-open-gift')?.addEventListener('click', () => this.openModal('GIFT'));
     document.getElementById('hud-lowcash')?.addEventListener('click', () => {
       this.activeErpTab = 'RECOVERY';
       this.openModal('ERP');
@@ -1707,16 +1706,28 @@ export class GameEngine {
       );
     } else if (this.activeModal === 'LEADERBOARD') {
       titleEl.textContent = 'Liderlər Cədvəli (Online)';
+      const onlineSet = new Set<string>([
+        ...this.supabase.getOnlineUsernames(),
+        ...this.remoteOnlinePlayers
+          .filter((p) => !p.isBot)
+          .map((p) => p.name.trim().toLowerCase()),
+        this.player.name.trim().toLowerCase(),
+      ]);
       renderLeaderboardModal(
         bodyEl,
         this.leaderboardEntries,
         this.player.name,
+        onlineSet,
         this.leaderboardLoading,
         () => {
           soundEngine.click();
           void this.refreshLeaderboard();
         }
       );
+    } else if (this.activeModal === 'GIFT') {
+      winEl.classList.add('narrow');
+      titleEl.textContent = 'Gözləyən Hədiyyələr';
+      this.renderGiftModal(bodyEl);
     } else if (this.activeModal === 'NETWORK') {
       winEl.classList.add('narrow');
       titleEl.textContent = 'Hesab və Online Bağlantı';
@@ -1873,6 +1884,150 @@ export class GameEngine {
       };
     }
     return this.player.cosmetics;
+  }
+
+  private updateGiftButtonVisibility(): void {
+    const hasAny = this.pendingOgGift || this.pendingStarterGift || this.pendingGithubNotice;
+    const desktopBtn = document.getElementById('btn-open-gift');
+    const mobBtn = document.getElementById('btn-mob-gift');
+    if (desktopBtn) desktopBtn.style.display = hasAny ? '' : 'none';
+    if (mobBtn) mobBtn.style.display = hasAny ? '' : 'none';
+  }
+
+  private renderGiftModal(bodyEl: HTMLElement): void {
+    const sections: string[] = [];
+
+    if (this.pendingOgGift) {
+      sections.push(`
+        <div class="box" style="border-color:#4fd1c5;background:linear-gradient(135deg, rgba(79,209,197,0.16), rgba(15,23,42,0.35));display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:14px;color:#4fd1c5;">İlk 3 Oyunçu Hədiyyə Paketi</strong>
+            <span class="tag ok">Özəl OG</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;font-size:12.5px;">
+            <div>· <strong class="mono" style="color:var(--accent-green);">+15,000 ₼</strong> Nağd Kassa</div>
+            <div>· <strong class="mono" style="color:#ffd04d;">5× RTX 5090 32GB</strong> (100% təzə)</div>
+            <div>· <strong>İlk Üçlük OG</strong> Xarakter Skini + <strong>İlk Üçlük Salonu</strong> Dükan Dizaynı</div>
+          </div>
+          <button class="btn-primary" id="btn-claim-og-gift" style="padding:9px 14px;font-size:13px;">Hədiyyələri Götür</button>
+        </div>
+      `);
+    }
+
+    if (this.pendingStarterGift) {
+      sections.push(`
+        <div class="box" style="border-color:#ffbe2e;background:linear-gradient(135deg, rgba(255,190,46,0.16), rgba(15,23,42,0.35));display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:14px;color:#ffe082;">Yeni Hesab Hədiyyəsi</strong>
+            <span class="tag warn">Xoş gəldin</span>
+          </div>
+          <div style="font-size:12.5px;">
+            · <strong class="mono" style="color:#ffd04d;">1× RTX 5090 32GB</strong> (100% təzə)
+          </div>
+          <button class="btn-primary" id="btn-claim-starter-gift" style="padding:9px 14px;font-size:13px;">Hədiyyəni Götür</button>
+        </div>
+      `);
+    }
+
+    if (this.pendingGithubNotice) {
+      sections.push(`
+        <div class="box" style="border-color:#f0f6fc;background:linear-gradient(135deg, #0d1117, #1c2128);display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:14px;color:#ffffff;">GitHub Töhfəçisi Mükafatı</strong>
+            <span class="tag" style="border-color:#f0f6fc;color:#f0f6fc;">Ağ / Qara</span>
+          </div>
+          <div style="font-size:12.5px;color:#cbd5e1;">
+            · <strong>GitHub Töhfəçisi</strong> Xarakter Skini + <strong>GitHub Emalatxanası</strong> Dükan Dizaynı
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-primary" id="btn-equip-gh-gift" style="flex:1;padding:8px 12px;">Dərhal Geyin</button>
+            <button id="btn-close-gh-gift" style="padding:8px 14px;">Bağla</button>
+          </div>
+        </div>
+      `);
+    }
+
+    bodyEl.innerHTML =
+      sections.length > 0
+        ? `<div style="display:flex;flex-direction:column;gap:10px;">${sections.join('')}</div>`
+        : `<div class="box" style="text-align:center;color:#9aa7b6;">Gözləyən hədiyyə yoxdur.</div>`;
+
+    bodyEl.querySelector<HTMLButtonElement>('#btn-claim-og-gift')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      btn.disabled = true;
+      btn.textContent = 'Götürülür...';
+      const ogRes = await this.supabase.claimOgGiftAuthenticated();
+      if (!ogRes.ok || !ogRes.claimed) {
+        this.pendingOgGift = false;
+        this.updateGiftButtonVisibility();
+        this.toast('Bu hədiyyə artıq götürülüb.', 'info');
+        this.closeModal();
+        return;
+      }
+      this.player.cash += 15000;
+      for (let i = 0; i < 5; i++) {
+        const giftGpu = generateNewWholesaleItem('gpu-rtx-5090', 0);
+        giftGpu.originNote = 'İlk 3 oyunçu hədiyyəsi';
+        this.player.inventory.push(giftGpu);
+      }
+      const cos = this.ensureCosmetics();
+      if (!cos.ownedSkins.includes('og_pioneer')) cos.ownedSkins.push('og_pioneer');
+      if (!cos.ownedShopThemes.includes('og_pioneer_hq')) cos.ownedShopThemes.push('og_pioneer_hq');
+      this.pendingOgGift = false;
+      this.updateGiftButtonVisibility();
+      soundEngine.cashChime();
+      this.toast('Hədiyyə götürüldü: +15,000 ₼, 5× RTX 5090 və OG Skini!', 'ok');
+      this.updateHud();
+      this.save(true);
+      if (this.pendingStarterGift || this.pendingGithubNotice) {
+        this.renderActiveModal();
+      } else {
+        this.closeModal();
+      }
+    });
+
+    bodyEl.querySelector<HTMLButtonElement>('#btn-claim-starter-gift')?.addEventListener('click', () => {
+      const starter5090 = generateNewWholesaleItem('gpu-rtx-5090', 0);
+      starter5090.originNote = 'Yeni hesab hədiyyəsi';
+      this.player.inventory.push(starter5090);
+      this.pendingStarterGift = false;
+      this.updateGiftButtonVisibility();
+      soundEngine.cashChime();
+      this.toast('Yeni hesab hədiyyəsi götürüldü: 1× RTX 5090 32GB!', 'ok');
+      this.updateHud();
+      this.save(true);
+      if (this.pendingOgGift || this.pendingGithubNotice) {
+        this.renderActiveModal();
+      } else {
+        this.closeModal();
+      }
+    });
+
+    bodyEl.querySelector<HTMLButtonElement>('#btn-equip-gh-gift')?.addEventListener('click', () => {
+      const cos = this.ensureCosmetics();
+      if (!cos.ownedSkins.includes('github_contrib')) cos.ownedSkins.push('github_contrib');
+      if (!cos.ownedShopThemes.includes('github_hq')) cos.ownedShopThemes.push('github_hq');
+      cos.equippedSkin = 'github_contrib';
+      cos.equippedShopTheme = 'github_hq';
+      this.applyEquippedShopTheme();
+      this.supabase.broadcastPlayer(
+        this.player,
+        this.plots.filter((p) => p.isPlayerOwned).length,
+        true
+      );
+      this.pendingGithubNotice = false;
+      this.updateGiftButtonVisibility();
+      soundEngine.click();
+      this.toast('GitHub Töhfəçisi skini və dükan dizaynı aktiv edildi!', 'ok');
+      this.save(true);
+      this.closeModal();
+    });
+
+    bodyEl.querySelector<HTMLButtonElement>('#btn-close-gh-gift')?.addEventListener('click', () => {
+      this.pendingGithubNotice = false;
+      this.updateGiftButtonVisibility();
+      this.closeModal();
+    });
   }
 
   private isFounderUser(): boolean {

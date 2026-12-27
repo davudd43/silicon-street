@@ -1,5 +1,12 @@
 import { getSpec } from '../data/hardwareCatalog';
-import { AssembledPC, HardwareItem, PcPartsMap, PcValidationReport } from '../types/models';
+import {
+  AssembledPC,
+  HardwareItem,
+  PartCategory,
+  PcPartsMap,
+  PcRequirement,
+  PcValidationReport,
+} from '../types/models';
 
 export function validatePcBuild(parts: PcPartsMap): PcValidationReport {
   const hardErrors: string[] = [];
@@ -181,5 +188,164 @@ export function buildAssembledPC(name: string, parts: PcPartsMap, report: PcVali
     stabilityRisk: report.stabilityRisk,
     riskReasons: [...report.riskReasons],
     costBasis: Math.round(costBasis),
+  };
+}
+
+export function findBestCompatibleBuild(
+  inventory: HardwareItem[],
+  req?: PcRequirement
+): { parts: PcPartsMap | null; missingCategories: PartCategory[]; reason?: string } {
+  const cats: PartCategory[] = [
+    'CPU',
+    'MOTHERBOARD',
+    'RAM',
+    'GPU',
+    'STORAGE',
+    'PSU',
+    'CASE_COOLER',
+  ];
+  const byCat: Record<PartCategory, HardwareItem[]> = {
+    CPU: [],
+    MOTHERBOARD: [],
+    RAM: [],
+    GPU: [],
+    STORAGE: [],
+    PSU: [],
+    CASE_COOLER: [],
+  };
+
+  for (const item of inventory) {
+    if (item.shelfPrice) continue;
+    if (
+      item.fault === 'BURNT_VRM' ||
+      item.fault === 'BLOWN_CAPACITOR' ||
+      item.fault === 'CORRUPT_BIOS' ||
+      item.fault === 'FAKE_SILICON_DIE'
+    ) {
+      continue;
+    }
+    const cat = getSpec(item.specId).category;
+    byCat[cat].push(item);
+  }
+
+  for (const cat of cats) {
+    byCat[cat].sort((a, b) => {
+      const diff = getSpec(b.specId).perfScore - getSpec(a.specId).perfScore;
+      return diff !== 0 ? diff : b.condition - a.condition;
+    });
+  }
+
+  const missingCategories = cats.filter((c) => byCat[c].length === 0);
+  if (missingCategories.length > 0) {
+    return { parts: null, missingCategories, reason: 'Bütün kateqoriyalardan sağlam detal yoxdur.' };
+  }
+
+  let bestBuild: PcPartsMap | null = null;
+  let bestScore = -1;
+  let bestRisk = 99;
+  let bestMeetsReq = false;
+
+  for (const cpu of byCat.CPU) {
+    const cpuSpec = getSpec(cpu.specId);
+    for (const mb of byCat.MOTHERBOARD) {
+      const mbSpec = getSpec(mb.specId);
+      if (cpuSpec.socket !== mbSpec.socket) continue;
+
+      const compatibleRams = byCat.RAM.filter((r) => getSpec(r.specId).ramType === mbSpec.ramType);
+      const ram =
+        (req
+          ? compatibleRams.find((r) => (getSpec(r.specId).ramGb ?? 0) >= req.minRamGb)
+          : compatibleRams[0]) ?? compatibleRams[0];
+      if (!ram) continue;
+
+      const compatibleCases = byCat.CASE_COOLER.filter((cc) => {
+        const ccSpec = getSpec(cc.specId);
+        return !(mbSpec.formFactor === 'ATX' && ccSpec.formFactor === 'mATX');
+      });
+      if (compatibleCases.length === 0) continue;
+
+      const storage = byCat.STORAGE[0];
+
+      // Pick the strongest GPU that fits into one of the compatible cases
+      let chosenGpu: HardwareItem | null = null;
+      let chosenCc: HardwareItem | null = null;
+      for (const cc of compatibleCases) {
+        const maxLen = getSpec(cc.specId).maxGpuLengthMm ?? 999;
+        const fitGpu = byCat.GPU.find((g) => (getSpec(g.specId).gpuLengthMm ?? 0) <= maxLen);
+        if (!fitGpu) continue;
+        if (
+          !chosenGpu ||
+          getSpec(fitGpu.specId).perfScore > getSpec(chosenGpu.specId).perfScore ||
+          (getSpec(fitGpu.specId).perfScore === getSpec(chosenGpu.specId).perfScore &&
+            getSpec(cc.specId).perfScore > getSpec(chosenCc!.specId).perfScore)
+        ) {
+          chosenGpu = fitGpu;
+          chosenCc = cc;
+        }
+      }
+      if (!chosenGpu || !chosenCc) continue;
+
+      const draftBase: PcPartsMap = {
+        CPU: cpu,
+        MOTHERBOARD: mb,
+        RAM: ram,
+        GPU: chosenGpu,
+        STORAGE: storage,
+        PSU: byCat.PSU[0],
+        CASE_COOLER: chosenCc,
+      };
+      const baseWatts =
+        cpuSpec.tdpWatts +
+        mbSpec.tdpWatts +
+        getSpec(ram.specId).tdpWatts +
+        getSpec(chosenGpu.specId).tdpWatts +
+        getSpec(storage.specId).tdpWatts +
+        getSpec(chosenCc.specId).tdpWatts +
+        25;
+      const recWatts = Math.ceil((baseWatts * 1.32) / 50) * 50;
+
+      const psu =
+        byCat.PSU.find((p) => {
+          const ps = getSpec(p.specId);
+          return (ps.psuWatts ?? 400) >= recWatts && ps.psuQuality !== 'NONAME';
+        }) ??
+        byCat.PSU.find((p) => (getSpec(p.specId).psuWatts ?? 400) >= recWatts) ??
+        byCat.PSU.find((p) => (getSpec(p.specId).psuWatts ?? 400) >= baseWatts) ??
+        byCat.PSU[0];
+
+      const candidate: PcPartsMap = { ...draftBase, PSU: psu };
+      const rep = validatePcBuild(candidate);
+      if (!rep.compatible) continue;
+
+      const ramGb = getSpec(ram.specId).ramGb ?? 0;
+      const meetsReq = !req || (rep.benchmarkScore >= req.minBenchmark && ramGb >= req.minRamGb);
+
+      const isBetter =
+        (meetsReq && !bestMeetsReq) ||
+        (meetsReq === bestMeetsReq &&
+          (rep.benchmarkScore > bestScore ||
+            (rep.benchmarkScore === bestScore && rep.stabilityRisk < bestRisk)));
+
+      if (isBetter) {
+        bestBuild = candidate;
+        bestScore = rep.benchmarkScore;
+        bestRisk = rep.stabilityRisk;
+        bestMeetsReq = meetsReq;
+      }
+    }
+  }
+
+  if (!bestBuild) {
+    return {
+      parts: null,
+      missingCategories: [],
+      reason: 'Anbardakı detallar bir-birinə uyğun deyil (soket / RAM / korpus).',
+    };
+  }
+
+  return {
+    parts: bestBuild,
+    missingCategories: [],
+    reason: bestMeetsReq ? undefined : 'Ən güclü uyğun yığım sifariş tələbindən aşağıdır.',
   };
 }

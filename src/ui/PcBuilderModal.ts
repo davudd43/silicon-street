@@ -1,5 +1,9 @@
 import { getSpec } from '../data/hardwareCatalog';
-import { buildAssembledPC, validatePcBuild } from '../systems/PcBuilderSystem';
+import {
+  buildAssembledPC,
+  findBestCompatibleBuild,
+  validatePcBuild,
+} from '../systems/PcBuilderSystem';
 import { soundEngine } from '../audio/SoundEngine';
 import {
   AssembledPC,
@@ -78,7 +82,10 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
     }
     <div class="grid-2">
       <div class="box">
-        <div class="box-title">Hissələr</div>
+        <div class="box-title" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span>Hissələr</span>
+          <button class="btn-success" id="btn-auto-build-pc" style="padding:3px 9px;font-size:11px;">Avtomatik Ən Güclü Yığ</button>
+        </div>
         <div style="display:flex;flex-direction:column;gap:5px;">
           ${slotsHtml}
         </div>
@@ -145,6 +152,57 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       soundEngine.click();
       ctx.onRefresh();
     });
+  });
+
+  container.querySelector('#btn-auto-build-pc')?.addEventListener('click', () => {
+    const best = findBestCompatibleBuild(player.inventory, orderCustomer?.pcRequirement);
+    if (!best.parts) {
+      soundEngine.errorBuzz();
+      const missingText =
+        best.missingCategories.length > 0
+          ? `Çatışmayan detal: ${best.missingCategories.join(', ')}`
+          : best.reason ?? 'Uyğun yığım tapılmadı.';
+      ctx.onToast(missingText, 'danger');
+      return;
+    }
+
+    Object.assign(activeParts, best.parts);
+    const autoReport = validatePcBuild(activeParts);
+
+    if (orderCustomer?.pcRequirement) {
+      const ramSpec = activeParts.RAM ? getSpec(activeParts.RAM.specId) : null;
+      if (autoReport.benchmarkScore < orderCustomer.pcRequirement.minBenchmark) {
+        soundEngine.errorBuzz();
+        ctx.onToast(
+          `Ən güclü yığım dolduruldu, amma xal azdır (${autoReport.benchmarkScore}/${orderCustomer.pcRequirement.minBenchmark}).`,
+          'danger'
+        );
+        ctx.onRefresh();
+        return;
+      }
+      if ((ramSpec?.ramGb ?? 0) < orderCustomer.pcRequirement.minRamGb) {
+        soundEngine.errorBuzz();
+        ctx.onToast(
+          `Ən güclü yığım dolduruldu, amma RAM azdır (${ramSpec?.ramGb ?? 0}GB/${orderCustomer.pcRequirement.minRamGb}GB).`,
+          'danger'
+        );
+        ctx.onRefresh();
+        return;
+      }
+    }
+
+    if (!autoReport.compatible) {
+      soundEngine.errorBuzz();
+      ctx.onRefresh();
+      return;
+    }
+
+    const nameInput = container.querySelector<HTMLInputElement>('#input-pc-name')?.value.trim();
+    const pcName = nameInput || (orderCustomer ? `${orderCustomer.name} PC` : `Sistem #${player.stats.pcsBuilt + 1}`);
+    const pc = buildAssembledPC(pcName, activeParts, autoReport);
+    soundEngine.biosPostOk();
+    soundEngine.cashChime();
+    ctx.onPcBuilt(pc, orderCustomer);
   });
 
   container.querySelector('#btn-nav-ws-pc')?.addEventListener('click', () => {

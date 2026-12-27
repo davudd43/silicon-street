@@ -220,7 +220,7 @@ export class SupabaseService {
     if (list.some((a) => a.username.toLowerCase() === clean.toLowerCase())) {
       return { ok: false, error: 'Bu istifadəçi adı artıq tutulub.' };
     }
-    const priority = [1, 2, 4, 6, 7, 9, 11, 12, 3, 5, 8, 10];
+    const priority = [1, 2, 4, 6, 7, 9, 11, 12, 13, 14, 15, 16, 17, 18, 3, 5, 8, 10];
     const taken = new Set(list.flatMap((a) => a.ownedPlots));
     const starterPlotId = priority.find((p) => !taken.has(p));
     if (!starterPlotId) {
@@ -777,7 +777,7 @@ export class SupabaseService {
               onlinePlayers: 1 + this.remoteMap.size,
               lastSyncAt: Date.now(),
             };
-            void this.channel?.track({ id: localPlayer.id, name: localPlayer.name });
+            void this.channel?.track({ id: localPlayer.id, name: localPlayer.name, onlineAt: Date.now() });
             void this.pullPersistedWorld(localPlayer.id);
           } else if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') {
             this.status = {
@@ -804,6 +804,22 @@ export class SupabaseService {
       };
       this.callbacks.onStatusChange(this.getStatus());
     }
+  }
+
+  public getOnlineUsernames(): string[] {
+    const names = new Set<string>();
+    for (const rp of this.remoteMap.values()) {
+      if (!rp.isBot && rp.name) names.add(rp.name.trim().toLowerCase());
+    }
+    if (this.channel) {
+      const state = this.channel.presenceState() as Record<string, Array<{ name?: string }>>;
+      for (const list of Object.values(state)) {
+        for (const entry of list) {
+          if (entry?.name) names.add(String(entry.name).trim().toLowerCase());
+        }
+      }
+    }
+    return Array.from(names);
   }
 
   private emitPlayers(): void {

@@ -718,6 +718,7 @@ export function renderLeaderboardModal(
   container: HTMLElement,
   entries: LeaderboardEntry[],
   currentUsername: string,
+  onlineUsernames: Set<string>,
   loading: boolean,
   onRefresh: () => void
 ): void {
@@ -725,13 +726,17 @@ export function renderLeaderboardModal(
   const rows = entries
     .map((e, idx) => {
       const isMe = e.username.toLowerCase() === currentUsername.toLowerCase();
+      const isOnline = onlineUsernames.has(e.username.trim().toLowerCase());
       const rank = idx + 1;
       const rankColor =
         rank === 1 ? '#f2cc72' : rank === 2 ? '#cbd5e1' : rank === 3 ? '#d9822b' : '#9aa7b6';
+      const dotHtml = isOnline
+        ? `<span title="Online" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#2ea043;box-shadow:0 0 6px rgba(46,160,67,0.85);margin-left:6px;vertical-align:middle;"></span>`
+        : '';
       return `
         <tr style="${isMe ? 'background:rgba(217,130,43,0.14);' : ''}">
           <td class="mono" style="font-weight:700;color:${rankColor};">#${rank}</td>
-          <td><strong>${escapeHtml(e.username)}</strong>${isMe ? ` <span class="tag ok" style="margin-left:4px;">Sən</span>` : ''}</td>
+          <td><strong>${escapeHtml(e.username)}</strong>${dotHtml}${isMe ? ` <span class="tag ok" style="margin-left:4px;">Sən</span>` : ''}</td>
           <td class="mono" style="color:var(--accent-copper);font-weight:700;">${e.score.toLocaleString('az-AZ')}</td>
           <td class="mono">${e.branchesCount}</td>
           <td class="mono">${e.pcsBuilt}</td>
