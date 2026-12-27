@@ -49,6 +49,16 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     note: 'Sənaye üslubu',
   },
   {
+    id: 'rose_atelier',
+    name: 'Qızılgül Atelye',
+    price: 2000,
+    rarity: 'ADI',
+    wallColor: '#3d2431',
+    awningColor: '#e26b9a',
+    floorTone: '#291b22',
+    note: 'Çəhrayı dizayn',
+  },
+  {
     id: 'emerald_lab',
     name: 'Zümrüd Lab',
     price: 2800,
@@ -195,6 +205,21 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
       shirt: '#94a3b8',
       pants: '#12171d',
       shoes: '#090b0e',
+    },
+  },
+  {
+    id: 'rose_tech',
+    name: 'Çəhrayı Usta',
+    price: 1400,
+    rarity: 'ADI',
+    note: 'Çəhrayı forma',
+    palette: {
+      skin: '#eac09e',
+      hair: '#24181f',
+      jacket: '#e26b9a',
+      shirt: '#fde8f0',
+      pants: '#281d24',
+      shoes: '#140e12',
     },
   },
   {
