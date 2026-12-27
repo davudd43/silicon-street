@@ -28,6 +28,7 @@ import {
   rollDailyNews,
 } from '../systems/EconomySystem';
 import { estimateItemMarketValue } from '../systems/DiagnosticsSystem';
+import { resolveBuildWithInventory } from '../systems/PcBuilderSystem';
 import { clearGameSnapshot, loadGameSnapshot, saveGameSnapshot } from '../systems/SaveSystem';
 import {
   AssembledPC,
@@ -1379,6 +1380,31 @@ export class GameEngine {
     if (kind === 'STORE' && this.isFounderUser()) {
       void this.refreshFounderAccounts();
     }
+    if (kind === 'PC_BUILDER') {
+      // Remove stale or shelf-placed references from activePcParts
+      const validIds = new Set(
+        this.player.inventory.filter((i) => !i.shelfPrice).map((i) => i.uid)
+      );
+      for (const k of Object.keys(this.activePcParts) as Array<keyof PcPartsMap>) {
+        const cur = this.activePcParts[k];
+        if (cur && !validIds.has(cur.uid)) {
+          this.activePcParts[k] = null;
+        }
+      }
+      // If all slots are empty, auto-populate from inventory so owned parts are immediately selected
+      if (Object.values(this.activePcParts).every((v) => !v)) {
+        const cust = this.activeCustomerId
+          ? this.customers.find((c) => c.id === this.activeCustomerId)
+          : undefined;
+        const initPlan = resolveBuildWithInventory(
+          this.activePcParts,
+          this.player.inventory,
+          this.marketMultipliers,
+          cust?.pcRequirement
+        );
+        Object.assign(this.activePcParts, initPlan.fromInventory);
+      }
+    }
     this.renderActiveModal();
   }
 
@@ -1499,6 +1525,10 @@ export class GameEngine {
         onToast: (t, tone) => this.toast(t, tone),
         onPcBuilt: (pc, orderCust) => this.handlePcBuilt(pc, orderCust),
         onQuickBuyParts: (items) => this.quickBuyPartsForBuilder(items),
+        onRepairItem: (uid) => {
+          this.activeBenchItemUid = uid;
+          this.openModal('WORKBENCH_ITEM');
+        },
         onRejectOrder: (orderCust) => {
           soundEngine.click();
           this.toast(`${orderCust.name} sifarişi rədd edildi.`, 'info');

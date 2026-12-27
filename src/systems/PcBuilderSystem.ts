@@ -560,6 +560,8 @@ export function suggestMissingParts(
 export interface ResolvedBuildPlan {
   fromInventory: PcPartsMap;
   missingToBuy: MissingPartSuggestion[];
+  skipReasons: Partial<Record<PartCategory, string>>;
+  brokenUidByCat: Partial<Record<PartCategory, string>>;
 }
 
 export function resolveBuildWithInventory(
@@ -586,18 +588,29 @@ export function resolveBuildWithInventory(
     PSU: [],
     CASE_COOLER: [],
   };
+  const brokenByCat: Record<PartCategory, HardwareItem[]> = {
+    CPU: [],
+    MOTHERBOARD: [],
+    RAM: [],
+    GPU: [],
+    STORAGE: [],
+    PSU: [],
+    CASE_COOLER: [],
+  };
 
   for (const item of inventory) {
     if (item.shelfPrice) continue;
+    const cat = getSpec(item.specId).category;
     if (
       item.fault === 'BURNT_VRM' ||
       item.fault === 'BLOWN_CAPACITOR' ||
       item.fault === 'CORRUPT_BIOS' ||
       item.fault === 'FAKE_SILICON_DIE'
     ) {
+      brokenByCat[cat].push(item);
       continue;
     }
-    byCat[getSpec(item.specId).category].push(item);
+    byCat[cat].push(item);
   }
 
   for (const cat of cats) {
@@ -714,6 +727,35 @@ export function resolveBuildWithInventory(
       ) ?? null;
   }
 
+  const skipReasons: Partial<Record<PartCategory, string>> = {};
+  const brokenUidByCat: Partial<Record<PartCategory, string>> = {};
+
+  for (const cat of cats) {
+    if (fromInventory[cat]) continue;
+    const healthyCount = byCat[cat].length;
+    const brokenCount = brokenByCat[cat].length;
+    if (healthyCount === 0 && brokenCount > 0) {
+      skipReasons[cat] = 'Əldəki detal xarabdır (təmir et)';
+      brokenUidByCat[cat] = brokenByCat[cat][0].uid;
+    } else if (healthyCount > 0) {
+      if (cat === 'CASE_COOLER') {
+        const maxLen = Math.max(...byCat.CASE_COOLER.map((i) => getSpec(i.specId).maxGpuLengthMm ?? 0));
+        skipReasons[cat] = `Əldəki korpus uyğun deyil (max ${maxLen}mm)`;
+      } else if (cat === 'PSU') {
+        const maxW = Math.max(...byCat.PSU.map((i) => getSpec(i.specId).psuWatts ?? 0));
+        skipReasons[cat] = `Əldəki ${maxW}W blok bu sistemə çatmır`;
+      } else if (cat === 'MOTHERBOARD') {
+        skipReasons[cat] = 'Əldəki ana plata soket/RAM uyğun deyil';
+      } else if (cat === 'CPU') {
+        skipReasons[cat] = 'Əldəki CPU bu platformaya uyğun deyil';
+      } else if (cat === 'RAM') {
+        skipReasons[cat] = 'Əldəki RAM tipi (DDR4/DDR5) uyğun deyil';
+      } else if (cat === 'GPU') {
+        skipReasons[cat] = 'Əldəki GPU seçilən korpusa sığmır';
+      }
+    }
+  }
+
   const missingToBuy = suggestMissingParts(fromInventory, multipliers, req);
-  return { fromInventory, missingToBuy };
+  return { fromInventory, missingToBuy, skipReasons, brokenUidByCat };
 }

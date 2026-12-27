@@ -23,6 +23,7 @@ export interface PcBuilderContext {
   onToast: (text: string, tone?: 'info' | 'ok' | 'danger') => void;
   onPcBuilt: (pc: AssembledPC, deliverToCustomer?: CustomerNPC) => void;
   onQuickBuyParts: (items: Array<{ category: PartCategory; specId: string; price: number }>) => void;
+  onRepairItem?: (uid: string) => void;
   onRejectOrder?: (customer: CustomerNPC) => void;
   onNavigateWholesale?: () => void;
 }
@@ -54,9 +55,24 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
     const chosen = activeParts[cat];
     const invCandidate = !chosen ? plan.fromInventory[cat] : null;
     const sug = !chosen ? missingByCat.get(cat) : undefined;
+    const skipReason = !chosen ? plan.skipReasons[cat] : undefined;
+    const brokenUid = !chosen ? plan.brokenUidByCat[cat] : undefined;
     const available = player.inventory.filter(
       (i) => !i.shelfPrice && getSpec(i.specId).category === cat
     );
+    const brokenCount = available.filter(
+      (i) =>
+        i.fault === 'BURNT_VRM' ||
+        i.fault === 'BLOWN_CAPACITOR' ||
+        i.fault === 'CORRUPT_BIOS' ||
+        i.fault === 'FAKE_SILICON_DIE'
+    ).length;
+    const healthyCount = available.length - brokenCount;
+    const emptyLabel =
+      brokenCount > 0
+        ? `Seç (${healthyCount} sağlam, ${brokenCount} xarab)`
+        : `Seç (${available.length})`;
+
     const options = available
       .map((item) => {
         const sp = getSpec(item.specId);
@@ -69,20 +85,26 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       })
       .join('');
 
+    const repairBtn = brokenUid
+      ? `<button data-repair-slot-uid="${brokenUid}" title="Xarab detalı test stendində təmir et" style="padding:4px 7px;font-size:11px;white-space:nowrap;flex-shrink:0;border-color:var(--accent-copper);color:var(--accent-copper);">Təmir</button>`
+      : '';
     const rightBtn = invCandidate
       ? `<button data-pick-inv-slot="${cat}" title="Anbardan uyğun detalı seç: ${getSpec(invCandidate.specId).name}" style="padding:4px 8px;font-size:11px;white-space:nowrap;flex-shrink:0;border-color:var(--accent-green);color:var(--accent-green);">Seç</button>`
       : sug
-        ? `<button data-quick-buy-slot="${cat}" ${player.cash < sug.price ? 'disabled' : ''} title="${sug.spec.name} al" style="padding:4px 7px;font-size:11px;white-space:nowrap;flex-shrink:0;">+ Al · ${sug.price} ₼</button>`
-        : '';
+        ? `${repairBtn}<button data-quick-buy-slot="${cat}" ${player.cash < sug.price ? 'disabled' : ''} title="${sug.spec.name} al" style="padding:4px 7px;font-size:11px;white-space:nowrap;flex-shrink:0;">+ Al · ${sug.price.toLocaleString('en-US')} ₼</button>`
+        : repairBtn;
 
     return `
-      <div style="display:flex;align-items:center;gap:6px;padding:5px 6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
-        <strong style="width:72px;font-size:12px;flex-shrink:0;">${shortLabel}</strong>
-        <select data-slot="${cat}" style="flex:1;min-width:0;padding:4px 6px;font-size:12px;">
-          <option value="">Seç (${available.length})</option>
-          ${options}
-        </select>
-        ${rightBtn}
+      <div style="display:flex;flex-direction:column;gap:3px;padding:5px 6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <strong style="width:72px;font-size:12px;flex-shrink:0;">${shortLabel}</strong>
+          <select data-slot="${cat}" style="flex:1;min-width:0;padding:4px 6px;font-size:12px;">
+            <option value="">${emptyLabel}</option>
+            ${options}
+          </select>
+          ${rightBtn}
+        </div>
+        ${skipReason ? `<div style="font-size:10.5px;color:#f59e0b;padding-left:78px;">${skipReason}</div>` : ''}
       </div>
     `;
   }).join('');
@@ -105,7 +127,10 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       <div class="box">
         <div class="box-title" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
           <span>Hissələr</span>
-          <button class="btn-success" id="btn-auto-build-pc" style="padding:3px 9px;font-size:11px;">Avtomatik Ən Güclü Yığ</button>
+          <div style="display:flex;gap:5px;">
+            <button id="btn-clear-pc-parts" style="padding:3px 8px;font-size:11px;">Təmizlə</button>
+            <button class="btn-success" id="btn-auto-build-pc" style="padding:3px 9px;font-size:11px;">Avtomatik Ən Güclü Yığ</button>
+          </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:5px;">
           ${slotsHtml}
@@ -200,6 +225,21 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       activeParts[cat] = uid ? player.inventory.find((i) => i.uid === uid) ?? null : null;
       soundEngine.click();
       ctx.onRefresh();
+    });
+  });
+
+  container.querySelector('#btn-clear-pc-parts')?.addEventListener('click', () => {
+    for (const [cat] of SLOTS) {
+      activeParts[cat] = null;
+    }
+    soundEngine.click();
+    ctx.onRefresh();
+  });
+
+  container.querySelectorAll<HTMLButtonElement>('[data-repair-slot-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const uid = btn.dataset.repairSlotUid ?? '';
+      if (uid) ctx.onRepairItem?.(uid);
     });
   });
 
