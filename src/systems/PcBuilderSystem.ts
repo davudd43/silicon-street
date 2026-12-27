@@ -500,3 +500,164 @@ export function suggestMissingParts(
   }
   return out;
 }
+
+export interface ResolvedBuildPlan {
+  fromInventory: PcPartsMap;
+  missingToBuy: MissingPartSuggestion[];
+}
+
+export function resolveBuildWithInventory(
+  activeParts: PcPartsMap,
+  inventory: HardwareItem[],
+  multipliers: Record<PartCategory, number>,
+  req?: PcRequirement
+): ResolvedBuildPlan {
+  const cats: PartCategory[] = [
+    'CPU',
+    'MOTHERBOARD',
+    'RAM',
+    'GPU',
+    'STORAGE',
+    'PSU',
+    'CASE_COOLER',
+  ];
+  const byCat: Record<PartCategory, HardwareItem[]> = {
+    CPU: [],
+    MOTHERBOARD: [],
+    RAM: [],
+    GPU: [],
+    STORAGE: [],
+    PSU: [],
+    CASE_COOLER: [],
+  };
+
+  for (const item of inventory) {
+    if (item.shelfPrice) continue;
+    if (
+      item.fault === 'BURNT_VRM' ||
+      item.fault === 'BLOWN_CAPACITOR' ||
+      item.fault === 'CORRUPT_BIOS' ||
+      item.fault === 'FAKE_SILICON_DIE'
+    ) {
+      continue;
+    }
+    byCat[getSpec(item.specId).category].push(item);
+  }
+
+  for (const cat of cats) {
+    byCat[cat].sort((a, b) => {
+      const diff = getSpec(b.specId).perfScore - getSpec(a.specId).perfScore;
+      return diff !== 0 ? diff : b.condition - a.condition;
+    });
+  }
+
+  const fromInventory: PcPartsMap = { ...activeParts };
+
+  // 1) CPU & Motherboard pairing from inventory
+  if (!fromInventory.CPU && !fromInventory.MOTHERBOARD) {
+    const chosenRamSpec = fromInventory.RAM ? getSpec(fromInventory.RAM.specId) : null;
+    let bestPairScore = -1;
+    let bestCpu: HardwareItem | null = null;
+    let bestMb: HardwareItem | null = null;
+    for (const c of byCat.CPU) {
+      const cs = getSpec(c.specId);
+      for (const m of byCat.MOTHERBOARD) {
+        const ms = getSpec(m.specId);
+        if (cs.socket !== ms.socket) continue;
+        if (chosenRamSpec && ms.ramType !== chosenRamSpec.ramType) continue;
+        const sc = cs.perfScore + ms.perfScore * 0.25;
+        if (sc > bestPairScore) {
+          bestPairScore = sc;
+          bestCpu = c;
+          bestMb = m;
+        }
+      }
+    }
+    if (bestCpu && bestMb) {
+      fromInventory.CPU = bestCpu;
+      fromInventory.MOTHERBOARD = bestMb;
+    } else if (byCat.CPU.length > 0) {
+      fromInventory.CPU = byCat.CPU[0];
+    } else if (byCat.MOTHERBOARD.length > 0) {
+      fromInventory.MOTHERBOARD = byCat.MOTHERBOARD[0];
+    }
+  } else if (fromInventory.CPU && !fromInventory.MOTHERBOARD) {
+    const cpuSpec = getSpec(fromInventory.CPU.specId);
+    const chosenRamSpec = fromInventory.RAM ? getSpec(fromInventory.RAM.specId) : null;
+    fromInventory.MOTHERBOARD =
+      byCat.MOTHERBOARD.find(
+        (m) =>
+          getSpec(m.specId).socket === cpuSpec.socket &&
+          (!chosenRamSpec || getSpec(m.specId).ramType === chosenRamSpec.ramType)
+      ) ?? null;
+  } else if (!fromInventory.CPU && fromInventory.MOTHERBOARD) {
+    const mbSpec = getSpec(fromInventory.MOTHERBOARD.specId);
+    fromInventory.CPU =
+      byCat.CPU.find((c) => getSpec(c.specId).socket === mbSpec.socket) ?? null;
+  }
+
+  // 2) RAM
+  if (!fromInventory.RAM) {
+    const mbSpec = fromInventory.MOTHERBOARD ? getSpec(fromInventory.MOTHERBOARD.specId) : null;
+    const compatRams = byCat.RAM.filter(
+      (r) => !mbSpec || getSpec(r.specId).ramType === mbSpec.ramType
+    );
+    fromInventory.RAM =
+      (req
+        ? compatRams.find((r) => (getSpec(r.specId).ramGb ?? 0) >= req.minRamGb)
+        : compatRams[0]) ??
+      compatRams[0] ??
+      null;
+  }
+
+  // 3) GPU
+  if (!fromInventory.GPU) {
+    const ccSpec = fromInventory.CASE_COOLER ? getSpec(fromInventory.CASE_COOLER.specId) : null;
+    fromInventory.GPU =
+      byCat.GPU.find(
+        (g) => !ccSpec || (getSpec(g.specId).gpuLengthMm ?? 0) <= (ccSpec.maxGpuLengthMm ?? 999)
+      ) ?? null;
+  }
+
+  // 4) Storage
+  if (!fromInventory.STORAGE && byCat.STORAGE.length > 0) {
+    fromInventory.STORAGE = byCat.STORAGE[0];
+  }
+
+  // 5) Case + Cooler
+  if (!fromInventory.CASE_COOLER) {
+    const mbSpec = fromInventory.MOTHERBOARD ? getSpec(fromInventory.MOTHERBOARD.specId) : null;
+    const gpuSpec = fromInventory.GPU ? getSpec(fromInventory.GPU.specId) : null;
+    fromInventory.CASE_COOLER =
+      byCat.CASE_COOLER.find((cc) => {
+        const s = getSpec(cc.specId);
+        return (
+          (!mbSpec || mbSpec.formFactor !== 'ATX' || s.formFactor === 'ATX') &&
+          (s.maxGpuLengthMm ?? 999) >= (gpuSpec?.gpuLengthMm ?? 0)
+        );
+      }) ?? null;
+  }
+
+  // 6) PSU
+  if (!fromInventory.PSU && byCat.PSU.length > 0) {
+    const totalWatts =
+      (fromInventory.CPU ? getSpec(fromInventory.CPU.specId).tdpWatts : 0) +
+      (fromInventory.MOTHERBOARD ? getSpec(fromInventory.MOTHERBOARD.specId).tdpWatts : 0) +
+      (fromInventory.RAM ? getSpec(fromInventory.RAM.specId).tdpWatts : 0) +
+      (fromInventory.GPU ? getSpec(fromInventory.GPU.specId).tdpWatts : 0) +
+      (fromInventory.STORAGE ? getSpec(fromInventory.STORAGE.specId).tdpWatts : 0) +
+      (fromInventory.CASE_COOLER ? getSpec(fromInventory.CASE_COOLER.specId).tdpWatts : 0) +
+      25;
+    const recW = Math.ceil((totalWatts * 1.32) / 50) * 50;
+    fromInventory.PSU =
+      byCat.PSU.find(
+        (p) =>
+          getSpec(p.specId).psuQuality !== 'NONAME' && (getSpec(p.specId).psuWatts ?? 0) >= recW
+      ) ??
+      byCat.PSU.find((p) => (getSpec(p.specId).psuWatts ?? 0) >= totalWatts) ??
+      null;
+  }
+
+  const missingToBuy = suggestMissingParts(fromInventory, multipliers, req);
+  return { fromInventory, missingToBuy };
+}

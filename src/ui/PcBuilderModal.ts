@@ -2,7 +2,7 @@ import { getSpec } from '../data/hardwareCatalog';
 import {
   buildAssembledPC,
   findBestCompatibleBuild,
-  suggestMissingParts,
+  resolveBuildWithInventory,
   validatePcBuild,
 } from '../systems/PcBuilderSystem';
 import { soundEngine } from '../audio/SoundEngine';
@@ -40,17 +40,20 @@ const SLOTS: Array<[PartCategory, string]> = [
 export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderContext): void {
   const { player, activeParts, orderCustomer } = ctx;
   const report = validatePcBuild(activeParts);
-  const missingList = suggestMissingParts(
+  const plan = resolveBuildWithInventory(
     activeParts,
+    player.inventory,
     ctx.marketMultipliers,
     orderCustomer?.pcRequirement
   );
+  const missingList = plan.missingToBuy;
   const missingByCat = new Map(missingList.map((m) => [m.category, m]));
   const missingTotal = missingList.reduce((sum, m) => sum + m.price, 0);
 
   const slotsHtml = SLOTS.map(([cat, shortLabel]) => {
     const chosen = activeParts[cat];
-    const sug = missingByCat.get(cat);
+    const invCandidate = !chosen ? plan.fromInventory[cat] : null;
+    const sug = !chosen ? missingByCat.get(cat) : undefined;
     const available = player.inventory.filter(
       (i) => !i.shelfPrice && getSpec(i.specId).category === cat
     );
@@ -66,6 +69,12 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       })
       .join('');
 
+    const rightBtn = invCandidate
+      ? `<button data-pick-inv-slot="${cat}" title="Anbardan uyğun detalı seç: ${getSpec(invCandidate.specId).name}" style="padding:4px 8px;font-size:11px;white-space:nowrap;flex-shrink:0;border-color:var(--accent-green);color:var(--accent-green);">Seç</button>`
+      : sug
+        ? `<button data-quick-buy-slot="${cat}" ${player.cash < sug.price ? 'disabled' : ''} title="${sug.spec.name} al" style="padding:4px 7px;font-size:11px;white-space:nowrap;flex-shrink:0;">+ Al · ${sug.price} ₼</button>`
+        : '';
+
     return `
       <div style="display:flex;align-items:center;gap:6px;padding:5px 6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
         <strong style="width:72px;font-size:12px;flex-shrink:0;">${shortLabel}</strong>
@@ -73,11 +82,7 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
           <option value="">Seç (${available.length})</option>
           ${options}
         </select>
-        ${
-          sug
-            ? `<button data-quick-buy-slot="${cat}" ${player.cash < sug.price ? 'disabled' : ''} title="${sug.spec.name} al" style="padding:4px 7px;font-size:11px;white-space:nowrap;flex-shrink:0;">+ Al · ${sug.price} ₼</button>`
-            : ''
-        }
+        ${rightBtn}
       </div>
     `;
   }).join('');
@@ -182,6 +187,17 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
     });
   });
 
+  container.querySelectorAll<HTMLButtonElement>('[data-pick-inv-slot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.pickInvSlot as PartCategory;
+      const item = plan.fromInventory[cat];
+      if (!item) return;
+      activeParts[cat] = item;
+      soundEngine.click();
+      ctx.onRefresh();
+    });
+  });
+
   container.querySelectorAll<HTMLButtonElement>('[data-quick-buy-slot]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const cat = btn.dataset.quickBuySlot as PartCategory;
@@ -193,6 +209,7 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
 
   container.querySelector('#btn-buy-all-missing')?.addEventListener('click', () => {
     if (missingList.length === 0) return;
+    Object.assign(activeParts, plan.fromInventory);
     ctx.onQuickBuyParts(
       missingList.map((m) => ({ category: m.category, specId: m.spec.id, price: m.price }))
     );
@@ -201,12 +218,17 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
   container.querySelector('#btn-auto-build-pc')?.addEventListener('click', () => {
     const best = findBestCompatibleBuild(player.inventory, orderCustomer?.pcRequirement);
     if (!best.parts) {
+      Object.assign(activeParts, plan.fromInventory);
       soundEngine.errorBuzz();
-      const missingText =
-        best.missingCategories.length > 0
-          ? `Çatışmayan detal: ${best.missingCategories.join(', ')}`
-          : best.reason ?? 'Uyğun yığım tapılmadı.';
-      ctx.onToast(missingText, 'danger');
+      if (missingList.length > 0) {
+        ctx.onToast(
+          `Əlindəki detallar yerləşdirildi. Çatışmayan ${missingList.length} detalı sağdakı düymədən ala bilərsən.`,
+          'info'
+        );
+      } else {
+        ctx.onToast(best.reason ?? 'Uyğun yığım tapılmadı.', 'danger');
+      }
+      ctx.onRefresh();
       return;
     }
 

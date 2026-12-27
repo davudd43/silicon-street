@@ -71,22 +71,29 @@ export function spawnCustomerForPlot(
 
   if (intent === 'SELL_PART') {
     const roll = Math.random();
-    const isUrgentDeal = roll < 0.16; // Bəzən təcili pul lazım olduğu üçün yaxşı/bahalı hissəni ucuza satan müştəri
-    const tier = isUrgentDeal
-      ? (Math.random() < 0.45 ? 'FLAGSHIP' : 'HIGH')
-      : roll < 0.34
-        ? 'HIGH'
-        : roll < 0.72
-          ? 'MID'
-          : 'BUDGET';
+    const isHeavilyDamaged = roll < 0.24; // Çox xarab bahalı detal — çox ucuza satılır
+    const isUrgentDeal = !isHeavilyDamaged && roll < 0.38; // Təcili pul lazım olan satıcı
+    const tier = isHeavilyDamaged
+      ? (Math.random() < 0.5 ? 'FLAGSHIP' : 'HIGH')
+      : isUrgentDeal
+        ? (Math.random() < 0.45 ? 'FLAGSHIP' : 'HIGH')
+        : roll < 0.52
+          ? 'HIGH'
+          : roll < 0.8
+            ? 'MID'
+            : 'BUDGET';
 
     offeredItem = generateUsedHardwareItem({
-      allowFake: !isUrgentDeal,
+      allowFake: !isHeavilyDamaged && !isUrgentDeal,
       tier,
     });
 
-    if (isUrgentDeal) {
-      // Təcili satıcı yaxşı hissəni ucuz verir, bəzən ağır təmir/xərc tələb edə bilər
+    if (isHeavilyDamaged) {
+      offeredItem.fault = pick(['BURNT_VRM', 'BLOWN_CAPACITOR', 'CORRUPT_BIOS']);
+      offeredItem.condition = 22 + Math.floor(Math.random() * 22);
+      personality = 'TELESEN';
+      dialogue = 'Bu detal çox xarabdır, təmiri ağırdır deyə çox ucuza verirəm.';
+    } else if (isUrgentDeal) {
       const heavyRoll = Math.random();
       if (heavyRoll < 0.45) {
         offeredItem.fault = 'NONE';
@@ -109,17 +116,22 @@ export function spawnCustomerForPlot(
 
     const perceivedValue = estimateItemMarketValue(offeredItem, multipliers, false);
     const trueValue = estimateItemMarketValue(offeredItem, multipliers, true);
-    const discountFactor = isUrgentDeal
-      ? 0.42 + Math.random() * 0.16
-      : personality === 'FIRILDAQCI'
-        ? 0.92
-        : personality === 'INADKAR'
-          ? 0.88
-          : 0.74;
-    askingPrice = Math.max(45, Math.round(perceivedValue * discountFactor));
+    const discountFactor = isHeavilyDamaged
+      ? 0.18 + Math.random() * 0.12
+      : isUrgentDeal
+        ? 0.42 + Math.random() * 0.16
+        : personality === 'FIRILDAQCI'
+          ? 0.92
+          : personality === 'INADKAR'
+            ? 0.88
+            : 0.74;
+    askingPrice = Math.max(
+      isHeavilyDamaged ? 30 : 45,
+      Math.round(perceivedValue * discountFactor)
+    );
     minAcceptablePrice = Math.max(
-      25,
-      Math.round(trueValue * (isUrgentDeal ? 0.3 : 0.42))
+      isHeavilyDamaged ? 20 : 25,
+      Math.round(trueValue * (isHeavilyDamaged ? 0.16 : isUrgentDeal ? 0.3 : 0.42))
     );
   } else if (intent === 'REPAIR_JOB') {
     offeredItem = generateUsedHardwareItem({

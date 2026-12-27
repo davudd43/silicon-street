@@ -1,7 +1,6 @@
 import { HARDWARE_CATALOG, getSpec } from '../data/hardwareCatalog';
 import { DISTRICT_LABELS_AZ } from '../data/neighborhoodMap';
 import {
-  AuctionLot,
   HardwareItem,
   LeaderboardEntry,
   NetworkStatus,
@@ -501,56 +500,6 @@ export function renderWholesaleModal(
   });
 }
 
-export function renderAuctionModal(
-  container: HTMLElement,
-  lot: AuctionLot | null,
-  player: PlayerState,
-  onBid: (amount: number) => void,
-  onForceStart: () => void
-): void {
-  if (!lot || lot.status !== 'LIVE') {
-    container.innerHTML = `
-      <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-        <span>Növbəti hərrac: <strong>14:00</strong></span>
-        <button class="btn-primary" id="btn-start-auc-now">İndi Aç</button>
-      </div>
-    `;
-    container.querySelector('#btn-start-auc-now')?.addEventListener('click', onForceStart);
-    return;
-  }
-
-  const nextBid = lot.currentBid + 60;
-  container.innerHTML = `
-    <div class="box" style="border-color:var(--accent-copper);">
-      <div class="box-title">${lot.title}</div>
-      <div style="margin-bottom:8px;display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text-secondary);">
-        ${lot.manifestClues.map((c) => `<div>· ${c}</div>`).join('')}
-      </div>
-      <div class="grid-3">
-        <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
-          <div style="font-size:10px;color:#9aa7b6;">Təklif</div>
-          <div class="mono" style="font-size:16px;font-weight:700;color:var(--accent-green);">${lot.currentBid} ₼</div>
-        </div>
-        <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
-          <div style="font-size:10px;color:#9aa7b6;">Lider</div>
-          <div class="mono" style="font-size:13px;font-weight:700;">${lot.highestBidderName}</div>
-        </div>
-        <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
-          <div style="font-size:10px;color:#9aa7b6;">Vaxt</div>
-          <div class="mono" style="font-size:16px;font-weight:700;color:var(--accent-copper);">${Math.max(0, Math.ceil(lot.timeRemainingSec))}s</div>
-        </div>
-      </div>
-      <div style="margin-top:8px;display:flex;gap:6px;">
-        <button class="btn-primary" id="btn-bid-60" ${player.cash < nextBid ? 'disabled' : ''} style="flex:1;">${nextBid} ₼ (+60)</button>
-        <button id="btn-bid-150" ${player.cash < lot.currentBid + 150 ? 'disabled' : ''}>${lot.currentBid + 150} ₼ (+150)</button>
-      </div>
-    </div>
-  `;
-
-  container.querySelector('#btn-bid-60')?.addEventListener('click', () => onBid(nextBid));
-  container.querySelector('#btn-bid-150')?.addEventListener('click', () => onBid(lot.currentBid + 150));
-}
-
 export function renderShadyDealerModal(
   container: HTMLElement,
   items: HardwareItem[],
@@ -561,10 +510,22 @@ export function renderShadyDealerModal(
   const rows = items
     .map((it) => {
       const sp = getSpec(it.disguisedAsSpecId ?? it.specId);
-      const price = Math.max(40, Math.round(estimateItemMarketValue(it, multipliers, false) * 0.46));
+      const isHeavilyDamaged =
+        it.condition <= 45 ||
+        it.fault === 'BURNT_VRM' ||
+        it.fault === 'BLOWN_CAPACITOR' ||
+        it.fault === 'CORRUPT_BIOS';
+      const price = Math.max(
+        isHeavilyDamaged ? 25 : 35,
+        Math.round(estimateItemMarketValue(it, multipliers, false) * (isHeavilyDamaged ? 0.22 : 0.35))
+      );
       return `
         <tr>
-          <td><strong>${sp.name}</strong> <span class="tag bad">Gizli</span></td>
+          <td>
+            <strong>${sp.name}</strong>
+            <span class="tag bad">Gizli</span>
+            ${isHeavilyDamaged ? '<span class="tag warn">Çox xarab</span>' : ''}
+          </td>
           <td class="mono">${price} ₼</td>
           <td><button class="btn-danger" data-shady="${it.uid}" data-price="${price}" ${player.cash < price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
         </tr>
@@ -574,7 +535,7 @@ export function renderShadyDealerModal(
 
   container.innerHTML = `
     <div class="box" style="border-color:var(--accent-danger);">
-      <div class="box-title">Gecə Bazarı (Reyd riski var)</div>
+      <div class="box-title">Gecə Bazarı (Reyd riski var · Çox ucuz / nasaz)</div>
       <table class="data-table">
         <thead><tr><th>Model</th><th>Qiymət</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="3">Bitdi</td></tr>'}</tbody>
@@ -628,7 +589,7 @@ export function renderNavigationModal(
   container: HTMLElement,
   ownPlot: ShopPlot | undefined,
   activeLabel: string | null,
-  onPick: (dest: 'WHOLESALE' | 'OWN_SHOP' | 'CUSTOMS' | 'BACK_ALLEY' | 'CLEAR') => void
+  onPick: (dest: 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'CLEAR') => void
 ): void {
   container.innerHTML = `
     <div class="box" style="display:flex;flex-direction:column;gap:8px;">
@@ -640,10 +601,6 @@ export function renderNavigationModal(
       <button data-nav="OWN_SHOP" style="text-align:left;padding:10px 12px;">
         <strong>${ownPlot ? ownPlot.branchName : 'Öz Dükanın'}</strong>
         <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">Kassa, Test Stendi, PC Yığımı və vitrin</div>
-      </button>
-      <button data-nav="CUSTOMS" style="text-align:left;padding:10px 12px;">
-        <strong>Gömrük Meydanı</strong>
-        <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">Saat 14:00 canlı konteyner hərracı</div>
       </button>
       <button data-nav="BACK_ALLEY" style="text-align:left;padding:10px 12px;">
         <strong>Arxa Küçə Bazarı</strong>
@@ -658,7 +615,7 @@ export function renderNavigationModal(
   `;
   container.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((b) => {
     b.addEventListener('click', () =>
-      onPick(b.dataset.nav as 'WHOLESALE' | 'OWN_SHOP' | 'CUSTOMS' | 'BACK_ALLEY' | 'CLEAR')
+      onPick(b.dataset.nav as 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'CLEAR')
     );
   });
 }
@@ -764,7 +721,6 @@ export function renderLeaderboardModal(
       <div style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--text-secondary);">
         <span>Filial: <strong class="mono" style="color:var(--text-primary);">+250</strong></span>
         <span>Hazır PC: <strong class="mono" style="color:var(--text-primary);">+90</strong></span>
-        <span>Hərrac qələbəsi: <strong class="mono" style="color:var(--text-primary);">+80</strong></span>
         <span>Saxta GPU ifşası: <strong class="mono" style="color:var(--text-primary);">+60</strong></span>
         <span>Təmir: <strong class="mono" style="color:var(--text-primary);">+40</strong></span>
         <span>Satış: <strong class="mono" style="color:var(--text-primary);">+15</strong></span>

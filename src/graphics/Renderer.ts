@@ -13,7 +13,6 @@ import { getSpec } from '../data/hardwareCatalog';
 import { getPlayerSkin } from '../data/cosmeticsCatalog';
 import {
   AssembledPC,
-  AuctionLot,
   CustomerNPC,
   HardwareItem,
   InteractTarget,
@@ -31,7 +30,6 @@ export interface RenderContextState {
   customers: CustomerNPC[];
   remotePlayers: RemotePlayerState[];
   rivalListings: PublicListing[];
-  activeAuction: AuctionLot | null;
   gameMinutes: number;
   interactTarget: InteractTarget | null;
   cameraX: number;
@@ -228,13 +226,6 @@ export class WorldRenderer {
       wx: 20 * TILE_SIZE,
       wy: 15.85 * TILE_SIZE,
       text: DISTRICT_LABELS_AZ.MERKEZI_PROSPEKT,
-      accent: '#d9822b',
-      size: 'md',
-    });
-    tags.push({
-      wx: 54 * TILE_SIZE,
-      wy: 12.8 * TILE_SIZE,
-      text: 'Gömrük · 14:00',
       accent: '#d9822b',
       size: 'md',
     });
@@ -503,16 +494,6 @@ export class WorldRenderer {
         } else {
           this.drawHiSprite(ctx, spr, px, py, 1, 1);
         }
-      }
-      if (p.kind === 'TRUCK' && state.activeAuction && state.activeAuction.status === 'LIVE') {
-        const pulse = Math.sin(state.timeSec * 5) > 0;
-        tags.push({
-          wx: px + 64,
-          wy: py - 8,
-          text: `CANLI HƏRRAC · ${state.activeAuction.currentBid} ₼`,
-          accent: pulse ? '#d9822b' : '#2ea043',
-          size: 'sign',
-        });
       }
     }
   }

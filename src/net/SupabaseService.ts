@@ -1,7 +1,6 @@
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { getPlayerSkin } from '../data/cosmeticsCatalog';
 import {
-  AuctionLot,
   GameSnapshot,
   LeaderboardEntry,
   NetworkStatus,
@@ -56,7 +55,6 @@ export interface SupabaseCallbacks {
   onPlotClaimed: (plotId: number, ownerId: string, ownerName: string, branchName: string) => void;
   onPlotReleased: (plotId: number) => void;
   onGithubSkinChanged?: (targetUsername: string, granted: boolean) => void;
-  onAuctionBid: (lotId: string, bid: number, bidderId: string, bidderName: string) => void;
   onListingAdded: (listing: PublicListing) => void;
   onListingRemoved: (listingId: string) => void;
   onStatusChange: (status: NetworkStatus) => void;
@@ -735,10 +733,6 @@ export class SupabaseService {
           const p = payload as { username: string; granted: boolean };
           if (p?.username) this.callbacks.onGithubSkinChanged?.(p.username, Boolean(p.granted));
         })
-        .on('broadcast', { event: 'auction_bid' }, ({ payload }) => {
-          const b = payload as { lotId: string; bid: number; bidderId: string; bidderName: string };
-          if (b) this.callbacks.onAuctionBid(b.lotId, b.bid, b.bidderId, b.bidderName);
-        })
         .on('broadcast', { event: 'listing_add' }, ({ payload }) => {
           const l = payload as PublicListing;
           if (l) this.callbacks.onListingAdded(l);
@@ -962,25 +956,6 @@ export class SupabaseService {
     if (this.client) {
       await this.client
         .rpc('purchase_listing', { p_listing_id: listingId, p_buyer_id: buyerId })
-        .then(() => undefined, () => undefined);
-    }
-  }
-
-  public async publishAuctionBid(lot: AuctionLot, bid: number, player: PlayerState): Promise<void> {
-    if (!this.channel || !this.status.connected) return;
-    void this.channel.send({
-      type: 'broadcast',
-      event: 'auction_bid',
-      payload: { lotId: lot.id, bid, bidderId: player.id, bidderName: player.name },
-    });
-    if (this.client) {
-      await this.client
-        .rpc('place_auction_bid', {
-          p_lot_id: lot.id,
-          p_bid: bid,
-          p_bidder_id: player.id,
-          p_bidder_name: player.name,
-        })
         .then(() => undefined, () => undefined);
     }
   }

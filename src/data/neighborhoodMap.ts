@@ -784,12 +784,6 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     { kind: 'TRASH', tx: 13, ty: 44 },
     { kind: 'VAN', tx: 49, ty: 35 },
 
-    // Customs Auction Truck & Crates
-    { kind: 'TRUCK', tx: 53, ty: 15, label: 'Gömrük Yükü' },
-    { kind: 'CRATE', tx: 51, ty: 16 },
-    { kind: 'CRATE', tx: 52, ty: 17 },
-    { kind: 'CRATE', tx: 58, ty: 16 },
-
     // Back-alley shady vendor marker
     { kind: 'SHADY_SPOT', tx: 7, ty: 45, label: 'Arxa Küçə Bazarı' },
     { kind: 'CRATE', tx: 9, ty: 44 },

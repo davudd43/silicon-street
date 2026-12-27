@@ -22,7 +22,6 @@ import {
 } from '../systems/CustomerAISystem';
 import {
   computeMultipliersFromNews,
-  generateDailyAuctionLot,
   generateNewWholesaleItem,
   generateUsedHardwareItem,
   nextUid,
@@ -32,7 +31,6 @@ import { estimateItemMarketValue } from '../systems/DiagnosticsSystem';
 import { clearGameSnapshot, loadGameSnapshot, saveGameSnapshot } from '../systems/SaveSystem';
 import {
   AssembledPC,
-  AuctionLot,
   CustomerNPC,
   DelayedReturnEvent,
   HardwareItem,
@@ -51,7 +49,6 @@ import {
 import { renderPcBuilderModal } from '../ui/PcBuilderModal';
 import {
   ErpTab,
-  renderAuctionModal,
   renderErpModal,
   renderLeaderboardModal,
   renderNavigationModal,
@@ -82,7 +79,6 @@ type ModalKind =
   | 'STORE'
   | 'NAV'
   | 'WHOLESALE'
-  | 'AUCTION'
   | 'SHADY'
   | 'RIVAL_SHOP'
   | 'NETWORK'
@@ -107,7 +103,6 @@ export class GameEngine {
   private pendingReturns: DelayedReturnEvent[] = [];
   private tradeMessages: TradeMessage[] = [];
   private shadyInventory: HardwareItem[] = [];
-  private activeAuction: AuctionLot | null = null;
   private activeNews: MarketNewsEvent | null = null;
   private marketMultipliers: Record<PartCategory, number>;
 
@@ -120,7 +115,6 @@ export class GameEngine {
   private autoSaleTimer = 5.5;
   private techAutoTimer = 18;
   private raidCheckedToday = false;
-  private auctionStartedToday = false;
   private running = false;
   private unreadChatCount = 0;
   private leaderboardEntries: LeaderboardEntry[] = [];
@@ -294,16 +288,6 @@ export class GameEngine {
         if (this.activeModal === 'STORE') this.renderActiveModal();
         this.save(true);
       },
-      onAuctionBid: (lotId, bid, bidderId, bidderName) => {
-        if (this.activeAuction && this.activeAuction.id === lotId && bid > this.activeAuction.currentBid) {
-          this.activeAuction.currentBid = bid;
-          this.activeAuction.highestBidderId = bidderId;
-          this.activeAuction.highestBidderName = bidderName;
-          this.activeAuction.timeRemainingSec = Math.max(this.activeAuction.timeRemainingSec, 20);
-          soundEngine.auctionBid();
-          if (this.activeModal === 'AUCTION') this.renderActiveModal();
-        }
-      },
       onListingAdded: (listing) => {
         if (!this.rivalListings.some((l) => l.id === listing.id)) {
           this.rivalListings.push(listing);
@@ -356,7 +340,6 @@ export class GameEngine {
     setIcon('icon-cpu', Icons.cpu);
     setIcon('icon-catalog', Icons.catalog);
     setIcon('icon-store', Icons.store);
-    setIcon('icon-gavel', Icons.gavel);
     setIcon('icon-trophy', Icons.trophy);
     setIcon('icon-globe', Icons.globe);
     setIcon('icon-target', Icons.target);
@@ -474,13 +457,25 @@ export class GameEngine {
   }
 
   private refreshShadyStock(): void {
-    this.shadyInventory = Array.from({ length: 4 }, () =>
-      generateUsedHardwareItem({
+    const heavyFaults = ['BURNT_VRM', 'BLOWN_CAPACITOR', 'CORRUPT_BIOS'] as const;
+    this.shadyInventory = Array.from({ length: 5 }, (_, idx) => {
+      if (idx < 3) {
+        const it = generateUsedHardwareItem({
+          allowFake: false,
+          forceUndocumented: true,
+          tier: idx === 0 ? 'FLAGSHIP' : 'HIGH',
+        });
+        it.fault = heavyFaults[idx % heavyFaults.length];
+        it.condition = 20 + Math.floor(Math.random() * 22);
+        it.undocumented = true;
+        return it;
+      }
+      return generateUsedHardwareItem({
         allowFake: true,
         forceUndocumented: true,
         tier: Math.random() < 0.5 ? 'HIGH' : 'MID',
-      })
-    );
+      });
+    });
   }
 
   private async enterWithSession(auth: AuthResult): Promise<void> {
@@ -618,7 +613,7 @@ export class GameEngine {
     this.toast(`Xoş gəldin, @${this.player.name}! Dükanın: ${myPlot.title}`, 'ok');
   }
 
-  private setWaypoint(dest: 'WHOLESALE' | 'OWN_SHOP' | 'CUSTOMS' | 'BACK_ALLEY' | 'CLEAR'): void {
+  private setWaypoint(dest: 'WHOLESALE' | 'OWN_SHOP' | 'BACK_ALLEY' | 'CLEAR'): void {
     if (dest === 'CLEAR') {
       this.activeWaypoint = null;
       this.toast('Yol göstəricisi söndürüldü.', 'info');
@@ -644,15 +639,6 @@ export class GameEngine {
         };
         this.toast('Öz dükanına yol göstərildi.', 'ok');
       }
-    } else if (dest === 'CUSTOMS') {
-      const cu = MAP_ZONES[1];
-      this.activeWaypoint = {
-        label: 'Gömrük (14:00 Hərrac)',
-        x: (cu.x + cu.w / 2 + 0.5) * TILE_SIZE,
-        y: (cu.y + 4) * TILE_SIZE,
-        color: '#d9822b',
-      };
-      this.toast('Gömrük Meydanına yol göstərildi.', 'ok');
     } else if (dest === 'BACK_ALLEY') {
       const ba = MAP_ZONES[2];
       this.activeWaypoint = {
@@ -902,7 +888,6 @@ export class GameEngine {
         else if (act === 'CATALOG') this.openModal('CATALOG');
         else if (act === 'STORE') this.openModal('STORE');
         else if (act === 'GIFT') this.openModal('GIFT');
-        else if (act === 'AUCTION') this.openModal('AUCTION');
         else if (act === 'LEADERBOARD') this.openLeaderboard();
         else if (act === 'NAV') this.openModal('NAV');
         else if (act === 'NET') this.openModal('NETWORK');
@@ -930,7 +915,6 @@ export class GameEngine {
       this.activeErpTab = 'RECOVERY';
       this.openModal('ERP');
     });
-    document.getElementById('btn-open-auction')?.addEventListener('click', () => this.openModal('AUCTION'));
     document.getElementById('btn-open-leaderboard')?.addEventListener('click', () => this.openLeaderboard());
     document.getElementById('btn-open-network')?.addEventListener('click', () => this.openModal('NETWORK'));
     document.getElementById('btn-open-guide')?.addEventListener('click', () => {
@@ -1002,12 +986,6 @@ export class GameEngine {
       this.gameMinutes += dt * 0.4;
     }
 
-    // Trigger 14:00 daily Customs Auction
-    if (this.gameMinutes >= 840 && !this.auctionStartedToday) {
-      this.auctionStartedToday = true;
-      this.startDailyAuction();
-    }
-
     // Random daytime inspection raid if holding undocumented items on public display shelves
     if (this.gameMinutes >= 660 && this.gameMinutes <= 1020 && !this.raidCheckedToday) {
       if (Math.random() < dt * 0.015) {
@@ -1019,26 +997,6 @@ export class GameEngine {
     // Day rollover at 23:30
     if (this.gameMinutes >= 1410) {
       this.advanceDay();
-    }
-
-    // Auction timer & bot rival bids
-    if (this.activeAuction && this.activeAuction.status === 'LIVE') {
-      this.activeAuction.timeRemainingSec -= dt;
-      if (
-        this.activeAuction.highestBidderId !== 'bot-fuad' &&
-        this.activeAuction.currentBid < this.activeAuction.estimatedValue * 0.85 &&
-        Math.random() < dt * 0.14
-      ) {
-        const nextBid = this.activeAuction.currentBid + 60;
-        this.activeAuction.currentBid = nextBid;
-        this.activeAuction.highestBidderId = 'bot-fuad';
-        this.activeAuction.highestBidderName = 'Topdançı Fuad';
-        soundEngine.auctionBid();
-        if (this.activeModal === 'AUCTION') this.renderActiveModal();
-      }
-      if (this.activeAuction.timeRemainingSec <= 0) {
-        this.finalizeAuction();
-      }
     }
 
     // Check delayed angry customer returns
@@ -1322,16 +1280,6 @@ export class GameEngine {
       y: (ws.y + 3.5) * TILE_SIZE,
     });
 
-    // Customs Auction Truck
-    const cu = MAP_ZONES[1];
-    consider({
-      type: 'CUSTOMS_TRUCK',
-      label: 'Gömrük Hərracı',
-      subLabel: this.activeAuction?.status === 'LIVE' ? `${this.activeAuction.currentBid} ₼` : '14:00',
-      x: (cu.x + cu.w / 2 + 0.5) * TILE_SIZE,
-      y: (cu.y + 4) * TILE_SIZE,
-    });
-
     // Shady Back-Alley Dealer (20:00+)
     if (this.isShadyActive()) {
       const ba = MAP_ZONES[2];
@@ -1411,8 +1359,6 @@ export class GameEngine {
       this.openModal('ERP');
     } else if (t.type === 'WHOLESALE_DESK') {
       this.openModal('WHOLESALE');
-    } else if (t.type === 'CUSTOMS_TRUCK') {
-      this.openModal('AUCTION');
     } else if (t.type === 'SHADY_DEALER') {
       this.openModal('SHADY');
     } else if (t.type === 'RIVAL_SHELF' && t.plotId) {
@@ -1680,19 +1626,6 @@ export class GameEngine {
         this.player,
         (specId, price) => this.buyWholesalePart(specId, price),
         (kind, cost) => this.buySupply(kind, cost)
-      );
-    } else if (this.activeModal === 'AUCTION') {
-      winEl.classList.add('narrow');
-      titleEl.textContent = 'Gömrük Konteyner Hərracı';
-      renderAuctionModal(
-        bodyEl,
-        this.activeAuction,
-        this.player,
-        (amount) => this.placeAuctionBid(amount),
-        () => {
-          this.startDailyAuction();
-          this.renderActiveModal();
-        }
       );
     } else if (this.activeModal === 'SHADY') {
       titleEl.textContent = 'Arxa Küçə Gecə Bazarı';
@@ -2484,55 +2417,6 @@ export class GameEngine {
     this.updateHud();
   }
 
-  private startDailyAuction(): void {
-    this.activeAuction = generateDailyAuctionLot(this.day, this.gameMinutes);
-    this.pushTradeMessage(
-      {
-        id: nextUid('aucsys'),
-        senderId: 'system',
-        senderName: 'Gömrük',
-        text: `Hərrac başladı: ${this.activeAuction.title} (${this.activeAuction.currentBid} ₼).`,
-        kind: 'AUCTION',
-        timestamp: Date.now(),
-      },
-      false
-    );
-    this.toast('Gömrük Meydanında canlı konteyner hərracı açıldı!', 'ok');
-    soundEngine.auctionGavel();
-  }
-
-  private placeAuctionBid(amount: number): void {
-    if (!this.activeAuction || this.activeAuction.status !== 'LIVE') return;
-    if (amount <= this.activeAuction.currentBid || this.player.cash < amount) return;
-    this.activeAuction.currentBid = amount;
-    this.activeAuction.highestBidderId = this.player.id;
-    this.activeAuction.highestBidderName = this.player.name;
-    this.activeAuction.timeRemainingSec = Math.max(this.activeAuction.timeRemainingSec, 22);
-    soundEngine.auctionBid();
-    void this.supabase.publishAuctionBid(this.activeAuction, amount, this.player);
-    this.renderActiveModal();
-  }
-
-  private finalizeAuction(): void {
-    if (!this.activeAuction) return;
-    this.activeAuction.status = 'SOLD';
-    soundEngine.auctionGavel();
-    if (this.activeAuction.highestBidderId === this.player.id) {
-      const paid = this.activeAuction.currentBid;
-      this.player.cash = Math.max(0, this.player.cash - paid);
-      this.player.stats.auctionsWon += 1;
-      for (const it of this.activeAuction.items) {
-        it.costBasis = Math.round(paid / this.activeAuction.items.length);
-        this.player.inventory.push(it);
-      }
-      this.toast(`Təbriklər! Gömrük paletini ${paid} ₼-yə qazandın (${this.activeAuction.items.length} detal)!`, 'ok');
-    } else {
-      this.toast(`Hərracı ${this.activeAuction.highestBidderName} qazandı.`, 'info');
-    }
-    this.updateHud();
-    if (this.activeModal === 'AUCTION') this.renderActiveModal();
-  }
-
   private trySellRandomShelfItemToCustomer(plotId: number, _cust?: CustomerNPC): boolean {
     const plot = this.plots.find((p) => p.plotId === plotId);
     const managerMult = plot && this.isStaffActive(plot, 'manager') ? 1.15 : 1;
@@ -2674,7 +2558,6 @@ export class GameEngine {
     this.day += 1;
     this.gameMinutes = 510; // 08:30
     this.raidCheckedToday = false;
-    this.auctionStartedToday = false;
     this.player.dailyCalloutsDone = 0;
 
     // Collect daily rent & active staff salaries (disabled branches/staff pay 0; no refunds)
@@ -3009,7 +2892,6 @@ export class GameEngine {
       customers: this.customers,
       remotePlayers: [...this.botRivals, ...this.remoteOnlinePlayers],
       rivalListings: this.rivalListings,
-      activeAuction: this.activeAuction,
       gameMinutes: this.gameMinutes,
       interactTarget: this.guideActive ? null : this.interactTarget,
       cameraX: this.cameraX,
