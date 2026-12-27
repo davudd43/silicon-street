@@ -31,6 +31,7 @@ import {
 import { estimateItemMarketValue } from '../systems/DiagnosticsSystem';
 import {
   buildAssembledPC,
+  estimateAssembledPcSalePrice,
   planUltimateBuild,
   resolveBuildWithInventory,
   validatePcBuild,
@@ -55,6 +56,7 @@ import {
   PublicListing,
   RemotePlayerState,
   ShopPlot,
+  StaffRole,
   TradeMessage,
 } from '../types/models';
 import { renderPcBuilderModal } from '../ui/PcBuilderModal';
@@ -146,6 +148,8 @@ export class GameEngine {
   private saveTimer = 0;
   private autoSaleTimer = 5.5;
   private techAutoTimer = 18;
+  private stockerAutoTimer = 4.5;
+  private assemblerAutoTimer = 11;
   private raidCheckedToday = false;
   private running = false;
   private unreadChatCount = 0;
@@ -292,7 +296,7 @@ export class GameEngine {
         plot.ownerId = null;
         plot.ownerName = '';
         plot.branchName = '';
-        plot.staff = { cashier: false, technician: false, manager: false };
+        plot.staff = { cashier: false, technician: false, manager: false, stocker: false, assembler: false };
         plot.disabledStaff = {};
         plot.wallColor = '#36414f';
         plot.awningColor = '#526578';
@@ -1277,6 +1281,20 @@ export class GameEngine {
     if (this.techAutoTimer <= 0) {
       this.techAutoTimer = 18;
       this.runAutomatedTechnicianWork();
+    }
+
+    // Automated stocker places ready PCs and clean parts on free shelves
+    this.stockerAutoTimer -= dt;
+    if (this.stockerAutoTimer <= 0) {
+      this.stockerAutoTimer = 4.5;
+      this.runAutomatedShelfStocking();
+    }
+
+    // Automated assembler runs "Ən Güclünü Al və Yığ"
+    this.assemblerAutoTimer -= dt;
+    if (this.assemblerAutoTimer <= 0) {
+      this.assemblerAutoTimer = 11;
+      this.runAutomatedPcAssembly();
     }
 
     // Gently move bot rivals outside their shops
@@ -2472,7 +2490,7 @@ export class GameEngine {
     this.save(true);
   }
 
-  private isStaffActive(plot: ShopPlot, role: 'cashier' | 'technician' | 'manager'): boolean {
+  private isStaffActive(plot: ShopPlot, role: StaffRole): boolean {
     return plot.isPlayerOwned && !plot.isDisabled && Boolean(plot.staff[role]) && !plot.disabledStaff?.[role];
   }
 
@@ -3055,7 +3073,7 @@ export class GameEngine {
     plot.ownerId = null;
     plot.ownerName = '';
     plot.branchName = '';
-    plot.staff = { cashier: false, technician: false, manager: false };
+    plot.staff = { cashier: false, technician: false, manager: false, stocker: false, assembler: false };
     plot.disabledStaff = {};
     plot.wallColor = '#36414f';
     plot.awningColor = '#526578';
@@ -3077,10 +3095,17 @@ export class GameEngine {
     this.save(true);
   }
 
-  private hireStaff(plotId: number, role: 'cashier' | 'technician' | 'manager'): void {
+  private hireStaff(plotId: number, role: StaffRole): void {
     const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
     if (!plot || plot.staff[role]) return;
-    const hireCost = role === 'cashier' ? 250 : role === 'technician' ? 400 : 600;
+    const hireCosts: Record<StaffRole, number> = {
+      cashier: 250,
+      technician: 400,
+      manager: 600,
+      stocker: 350,
+      assembler: 850,
+    };
+    const hireCost = hireCosts[role];
     if (this.player.cash < hireCost) {
       soundEngine.errorBuzz();
       this.toast('İşçi götürmək üçün pul çatmır.', 'danger');
@@ -3098,7 +3123,7 @@ export class GameEngine {
     this.save(true);
   }
 
-  private fireStaff(plotId: number, role: 'cashier' | 'technician' | 'manager'): void {
+  private fireStaff(plotId: number, role: StaffRole): void {
     const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
     if (!plot || !plot.staff[role]) return;
     plot.staff[role] = false;
@@ -3106,8 +3131,14 @@ export class GameEngine {
       delete plot.disabledStaff[role];
     }
     soundEngine.click();
-    const label = role === 'cashier' ? 'Kassir' : role === 'technician' ? 'Usta' : 'Müdir';
-    this.toast(`${plot.branchName}: ${label} işdən çıxarıldı (pul qaytarılmır).`, 'info');
+    const labels: Record<StaffRole, string> = {
+      cashier: 'Kassir',
+      technician: 'Usta',
+      manager: 'Müdir',
+      stocker: 'Vitrinçi',
+      assembler: 'Yığımçı',
+    };
+    this.toast(`${plot.branchName}: ${labels[role]} işdən çıxarıldı (pul qaytarılmır).`, 'info');
     this.renderActiveModal();
     this.updateHud();
     this.save(true);
@@ -3384,6 +3415,151 @@ export class GameEngine {
     }
   }
 
+  private runAutomatedShelfStocking(): void {
+    let changed = false;
+    for (const p of this.plots) {
+      if (!this.isStaffActive(p, 'stocker')) continue;
+      const usedSlots = new Set<number>();
+      for (const i of this.player.inventory) {
+        if (i.branchPlotId === p.plotId && i.shelfSlotIndex !== undefined) usedSlots.add(i.shelfSlotIndex);
+      }
+      for (const pc of this.player.assembledPCs) {
+        if (pc.branchPlotId === p.plotId && pc.shelfSlotIndex !== undefined) usedSlots.add(pc.shelfSlotIndex);
+      }
+      let freeSlot = -1;
+      for (let s = 0; s < p.maxShelves; s++) {
+        if (!usedSlots.has(s)) {
+          freeSlot = s;
+          break;
+        }
+      }
+      if (freeSlot === -1) continue;
+
+      // Priority 1: ready assembled PCs
+      const unshelvedPc = this.player.assembledPCs.find(
+        (pc) => !pc.shelfPrice && pc.shelfSlotIndex === undefined
+      );
+      if (unshelvedPc) {
+        const { salePrice } = estimateAssembledPcSalePrice(
+          unshelvedPc.parts,
+          unshelvedPc.benchmarkScore,
+          this.marketMultipliers,
+          unshelvedPc.costBasis
+        );
+        unshelvedPc.branchPlotId = p.plotId;
+        unshelvedPc.shelfSlotIndex = freeSlot;
+        unshelvedPc.shelfPrice = salePrice;
+        changed = true;
+        continue;
+      }
+
+      // Priority 2: clean, documented hardware parts
+      const unshelvedPart = this.player.inventory.find(
+        (i) => !i.shelfPrice && i.shelfSlotIndex === undefined && !i.undocumented && i.fault === 'NONE'
+      );
+      if (unshelvedPart) {
+        const sp = getSpec(unshelvedPart.specId);
+        const mult = Math.max(1.0, this.marketMultipliers[sp.category] ?? 1);
+        const recPrice = Math.max(
+          15,
+          Math.round(sp.basePrice * mult * (unshelvedPart.condition >= 85 ? 1.15 : 1.0))
+        );
+        unshelvedPart.branchPlotId = p.plotId;
+        unshelvedPart.shelfSlotIndex = freeSlot;
+        unshelvedPart.shelfPrice = recPrice;
+        void this.supabase.publishListing({
+          id: unshelvedPart.uid,
+          plotId: p.plotId,
+          ownerId: this.player.id,
+          ownerName: this.player.name,
+          item: unshelvedPart,
+          price: recPrice,
+          createdAt: Date.now(),
+        });
+        changed = true;
+      }
+    }
+    if (changed && this.activeModal === 'ERP') {
+      this.renderActiveModal();
+    }
+  }
+
+  private runAutomatedPcAssembly(): void {
+    const plot = this.plots.find((p) => this.isStaffActive(p, 'assembler'));
+    if (!plot) return;
+
+    // Backpressure: stop spending cash if all shelves are full and 2+ PCs wait in stock
+    const unshelvedPcs = this.player.assembledPCs.filter((pc) => !pc.shelfPrice).length;
+    const hasFreeShelf = this.plots.some((p) => {
+      if (!p.isPlayerOwned || p.isDisabled) return false;
+      let used = 0;
+      for (const i of this.player.inventory) {
+        if (i.branchPlotId === p.plotId && i.shelfSlotIndex !== undefined) used += 1;
+      }
+      for (const pc of this.player.assembledPCs) {
+        if (pc.branchPlotId === p.plotId && pc.shelfSlotIndex !== undefined) used += 1;
+      }
+      return used < p.maxShelves;
+    });
+    if (!hasFreeShelf && unshelvedPcs >= 2) return;
+
+    const plan = planUltimateBuild(this.player.inventory, this.marketMultipliers);
+    if (this.player.cash < plan.totalCost) return;
+
+    const finalParts: PcPartsMap = { ...plan.fromInventory };
+    const newlyBought: HardwareItem[] = [];
+    if (plan.totalCost > 0) {
+      this.player.cash -= plan.totalCost;
+      for (const m of plan.missingToBuy) {
+        const bought = generateNewWholesaleItem(m.spec.id, m.price);
+        this.player.inventory.push(bought);
+        newlyBought.push(bought);
+        finalParts[m.category] = bought;
+        this.player.stats.partsBought += 1;
+      }
+      this.recordExpense(plot.plotId, plan.totalCost);
+    }
+
+    const report = validatePcBuild(finalParts);
+    if (!report.compatible) {
+      if (plan.totalCost > 0) {
+        this.player.cash += plan.totalCost;
+        const boughtIds = new Set(newlyBought.map((b) => b.uid));
+        this.player.inventory = this.player.inventory.filter((i) => !boughtIds.has(i.uid));
+        this.player.stats.partsBought = Math.max(0, this.player.stats.partsBought - newlyBought.length);
+      }
+      return;
+    }
+
+    const usedIds = new Set(
+      Object.values(finalParts)
+        .filter(Boolean)
+        .map((i) => i!.uid)
+    );
+    this.player.inventory = this.player.inventory.filter((i) => !usedIds.has(i.uid));
+    for (const k of Object.keys(this.activePcParts) as Array<keyof PcPartsMap>) {
+      const cur = this.activePcParts[k];
+      if (cur && usedIds.has(cur.uid)) {
+        this.activePcParts[k] = null;
+      }
+    }
+
+    this.player.stats.pcsBuilt += 1;
+    const pcName = `Fləqman PC #${this.player.stats.pcsBuilt}`;
+    const pc = buildAssembledPC(pcName, finalParts, report);
+    this.player.assembledPCs.push(pc);
+    soundEngine.biosPostOk();
+    this.toast(
+      `${plot.branchName} yığımçısı ${pcName} yığdı${plan.totalCost > 0 ? ` (-${plan.totalCost.toLocaleString('en-US')} ₼)` : ' (stokdan)'}!`,
+      'ok'
+    );
+    this.updateHud();
+    if (this.activeModal === 'ERP') {
+      this.renderActiveModal();
+    }
+    this.save(false);
+  }
+
   private checkInspectionRaid(): void {
     const risky = this.player.inventory.filter((i) => i.undocumented && i.shelfPrice);
     if (risky.length === 0) return;
@@ -3455,6 +3631,8 @@ export class GameEngine {
       if (this.isStaffActive(p, 'cashier')) cost += 80;
       if (this.isStaffActive(p, 'technician')) cost += 110;
       if (this.isStaffActive(p, 'manager')) cost += 150;
+      if (this.isStaffActive(p, 'stocker')) cost += 95;
+      if (this.isStaffActive(p, 'assembler')) cost += 180;
       if (this.isStaffActive(p, 'manager')) {
         cost = Math.round(cost * 0.85);
       }

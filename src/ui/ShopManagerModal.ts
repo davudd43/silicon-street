@@ -8,6 +8,7 @@ import {
   PlayerState,
   PublicListing,
   ShopPlot,
+  StaffRole,
 } from '../types/models';
 import { estimateItemMarketValue } from '../systems/DiagnosticsSystem';
 import { estimateAssembledPcSalePrice } from '../systems/PcBuilderSystem';
@@ -40,8 +41,8 @@ export function renderErpModal(
     onTab: (t: ErpTab) => void;
     onRentPlot: (plotId: number, branchName: string) => void;
     onReleaseBranch: (plotId: number) => void;
-    onHireStaff: (plotId: number, role: 'cashier' | 'technician' | 'manager') => void;
-    onFireStaff: (plotId: number, role: 'cashier' | 'technician' | 'manager') => void;
+    onHireStaff: (plotId: number, role: StaffRole) => void;
+    onFireStaff: (plotId: number, role: StaffRole) => void;
     onTestItem: (uid: string) => void;
     onPutOnShelf: (uid: string, plotId: number, price: number, isPc: boolean) => void;
     onRemoveFromShelf: (uid: string, isPc: boolean) => void;
@@ -274,7 +275,7 @@ export function renderErpModal(
   } else if (activeTab === 'STAFF') {
     const renderStaffCard = (
       p: ShopPlot,
-      role: 'cashier' | 'technician' | 'manager',
+      role: StaffRole,
       title: string,
       salary: number,
       hirePrice: number,
@@ -313,6 +314,8 @@ export function renderErpModal(
               ${renderStaffCard(p, 'cashier', 'Kassir', 80, 250, 'Vitrin və PC-ləri avto satır, kassadakı ALIR müştərilərini yola salır, səbri qoruyur.')}
               ${renderStaffCard(p, 'technician', 'Usta', 110, 400, 'Anbardakı detalları avto yoxlayıb təmir edir, saxtanı tapır, TƏMİR müştərisini icra edir.')}
               ${renderStaffCard(p, 'manager', 'Müdir', 150, 600, '+45% müştəri axını, +15% satış bonusu, 15% icarə/maaş endirimi.')}
+              ${renderStaffCard(p, 'stocker', 'Vitrinçi', 95, 350, 'Anbardakı hazır PC və sağlam detalları avtomatik boş vitrin rəflərinə düzüb qiymət qoyur.')}
+              ${renderStaffCard(p, 'assembler', 'Yığımçı', 180, 850, 'Ən Güclünü Al və Yığ düyməsini avtomatik icra edir: çatışmayan fləqman detalları alıb PC yığır.')}
             </div>
           </div>`
         )
@@ -408,13 +411,13 @@ export function renderErpModal(
   container.querySelectorAll<HTMLButtonElement>('[data-hire]').forEach((b) => {
     b.addEventListener('click', () => {
       const [pid, role] = (b.dataset.hire ?? '').split(':');
-      actions.onHireStaff(Number(pid), role as 'cashier' | 'technician' | 'manager');
+      actions.onHireStaff(Number(pid), role as StaffRole);
     });
   });
   container.querySelectorAll<HTMLButtonElement>('[data-fire-staff]').forEach((b) => {
     b.addEventListener('click', () => {
       const [pid, role] = (b.dataset.fireStaff ?? '').split(':');
-      actions.onFireStaff(Number(pid), role as 'cashier' | 'technician' | 'manager');
+      actions.onFireStaff(Number(pid), role as StaffRole);
     });
   });
 }

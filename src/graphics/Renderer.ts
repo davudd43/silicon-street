@@ -524,6 +524,28 @@ export class WorldRenderer {
               0.92
             );
           }
+          if (!shopOff && plot.staff.stocker && !plot.disabledStaff?.stocker) {
+            this.atlas.drawCharacter(
+              ctx,
+              (plot.x + plot.w - 2.5) * TILE_SIZE,
+              (plot.doorTileY === plot.y + plot.h - 1 ? plot.y + 3.2 : plot.y + 2.2) * TILE_SIZE,
+              'left',
+              state.timeSec * 0.85,
+              CHARACTER_PALETTES[3],
+              0.92
+            );
+          }
+          if (!shopOff && plot.staff.assembler && !plot.disabledStaff?.assembler) {
+            this.atlas.drawCharacter(
+              ctx,
+              (plot.x + 4.5) * TILE_SIZE,
+              (plot.doorTileY === plot.y + plot.h - 1 ? plot.y + 2.1 : plot.y + plot.h - 2.1) * TILE_SIZE,
+              'up',
+              state.timeSec * 1.25,
+              CHARACTER_PALETTES[5],
+              0.92
+            );
+          }
         }
       }
     }

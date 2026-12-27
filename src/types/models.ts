@@ -146,9 +146,11 @@ export interface StaffState {
   cashier: boolean;
   technician: boolean;
   manager: boolean;
+  stocker?: boolean;
+  assembler?: boolean;
 }
 
-export type StaffRole = 'cashier' | 'technician' | 'manager';
+export type StaffRole = 'cashier' | 'technician' | 'manager' | 'stocker' | 'assembler';
 
 export interface PlayerCosmetics {
   ownedShopThemes: string[];
