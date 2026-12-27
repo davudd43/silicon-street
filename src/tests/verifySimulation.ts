@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { HARDWARE_CATALOG, getSpec } from '../data/hardwareCatalog';
-import { createInitialPlots, MAX_BRANCHES_PER_ACCOUNT } from '../data/neighborhoodMap';
+import {
+  MAP_COLS,
+  MAP_ROWS,
+  MAP_ZONES,
+  MAX_BRANCHES_PER_ACCOUNT,
+  TOTAL_PLOTS_COUNT,
+  buildNeighborhoodMap,
+  createInitialPlots,
+} from '../data/neighborhoodMap';
+import { PLAYER_SKINS, SHOP_THEMES } from '../data/cosmeticsCatalog';
 import {
   applyRepair,
   getDiscoveredFaults,
@@ -103,11 +112,74 @@ assert.equal(pc.stabilityRisk, 0, 'Sağlam sistemin riski 0 olmalıdır');
 console.log(`[OK] Sağlam PC yığıldı: ${pc.benchmarkScore} xal, ${pc.estFps1080p} FPS, ${pc.totalWatts}W`);
 
 // 5. Plots, Auction & Bargaining leverage
+assert.equal(MAP_COLS, 77, 'Xəritə eni 77 olmalıdır');
+assert.equal(MAP_ROWS, 58, 'Xəritə hündürlüyü 58 olmalıdır');
 const plots = createInitialPlots('p1', 'Fazil');
-assert.equal(plots.length, 28, '28 obyekt olmalıdır');
+assert.equal(plots.length, TOTAL_PLOTS_COUNT, '32 obyekt olmalıdır');
+assert.equal(TOTAL_PLOTS_COUNT, 32, 'TOTAL_PLOTS_COUNT 32 olmalıdır');
 assert.equal(MAX_BRANCHES_PER_ACCOUNT, 7, 'Bir hesabla max 7 filial olmalıdır');
 assert.equal(plots.filter((p) => p.isPlayerOwned).length, 1);
-assert.equal(plots.filter((p) => p.isRivalBot).length, 4);
+assert.equal(plots.filter((p) => p.isRivalBot).length, 0, 'Bütün bot dükanları bağlı olmalıdır');
+assert.equal(plots.filter((p) => !p.ownerId).length, 31, 'Starterdən başqa bütün obyektlər satılıq/boş olmalıdır');
+
+const rectsOverlap = (
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number }
+) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+for (const p of plots) {
+  assert.equal(p.w, 8, `Obyekt #${p.plotId} eni 8 olmalıdır`);
+  assert.equal(p.h, 6, `Obyekt #${p.plotId} hündürlüyü 6 olmalıdır`);
+  assert.ok(p.x >= 0 && p.x + p.w <= MAP_COLS && p.y >= 0 && p.y + p.h <= MAP_ROWS, `Obyekt #${p.plotId} xəritə daxilində olmalıdır`);
+}
+
+for (let i = 0; i < plots.length; i++) {
+  for (let j = i + 1; j < plots.length; j++) {
+    assert.equal(
+      rectsOverlap(plots[i], plots[j]),
+      false,
+      `Obyekt #${plots[i].plotId} və #${plots[j].plotId} üst-üstə düşür`
+    );
+  }
+}
+
+for (const zoneId of ['WHOLESALE', 'BACK_ALLEY', 'PARK'] as const) {
+  const zone = MAP_ZONES.find((z) => z.id === zoneId)!;
+  for (const p of plots) {
+    assert.equal(
+      rectsOverlap(p, zone),
+      false,
+      `Obyekt #${p.plotId} ${zoneId} zonası ilə üst-üstə düşür`
+    );
+  }
+}
+
+const mapData = buildNeighborhoodMap(plots);
+const solidPropKinds = new Set(['TREE', 'VAN', 'CRATE', 'FOUNTAIN', 'TRUCK']);
+for (const prop of mapData.props) {
+  if (!solidPropKinds.has(prop.kind)) continue;
+  const pw = prop.kind === 'TRUCK' ? 4 : prop.kind === 'VAN' || prop.kind === 'FOUNTAIN' ? 2 : 1;
+  const ph = prop.kind === 'TRUCK' ? 2 : 1;
+  for (const p of plots) {
+    assert.equal(
+      rectsOverlap({ x: prop.tx, y: prop.ty, w: pw, h: ph }, p),
+      false,
+      `Prop ${prop.kind} (${prop.tx},${prop.ty}) Obyekt #${p.plotId} içindədir`
+    );
+  }
+}
+
+for (const p of plots) {
+  assert.equal(mapData.solid[p.doorTileY][p.doorTileX], false, `Obyekt #${p.plotId} qapısı bağlıdır`);
+  const doorAtBottom = p.doorTileY === p.y + p.h - 1;
+  const entryY = p.doorTileY + (doorAtBottom ? 1 : -1);
+  assert.equal(mapData.solid[entryY][p.doorTileX], false, `Obyekt #${p.plotId} giriş önü bağlıdır`);
+}
+
+assert.ok(SHOP_THEMES.some((t) => t.price === 10000000), '10M dükan görünüşü olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.price === 15000000), '15M dükan görünüşü olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.price === 10000000), '10M xarakter skini olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.price === 15000000), '15M xarakter skini olmalıdır');
 const auc = generateDailyAuctionLot(1, 840);
 assert.ok(auc.items.length >= 3 && auc.currentBid > 0);
 const cust = spawnCustomerForPlot(plots[0], defaultMarketMultipliers(), 'SELL_PART');

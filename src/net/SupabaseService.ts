@@ -1,5 +1,5 @@
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { MAX_BRANCHES_PER_ACCOUNT } from '../data/neighborhoodMap';
+import { MAX_BRANCHES_PER_ACCOUNT, TOTAL_PLOTS_COUNT } from '../data/neighborhoodMap';
 import { getPlayerSkin } from '../data/cosmeticsCatalog';
 import {
   GameSnapshot,
@@ -219,11 +219,7 @@ export class SupabaseService {
     if (list.some((a) => a.username.toLowerCase() === clean.toLowerCase())) {
       return { ok: false, error: 'Bu istifadəçi adı artıq tutulub.' };
     }
-    const priority = [
-      1, 2, 4, 6, 7, 9, 11, 12, 13, 14, 15, 16, 17, 18,
-      19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
-      3, 5, 8, 10,
-    ];
+    const priority = Array.from({ length: TOTAL_PLOTS_COUNT }, (_, i) => i + 1);
     const taken = new Set(list.flatMap((a) => a.ownedPlots));
     const starterPlotId = priority.find((p) => !taken.has(p));
     if (!starterPlotId) {

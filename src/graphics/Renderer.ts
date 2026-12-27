@@ -745,6 +745,12 @@ export class WorldRenderer {
                 shoes: '#0f1216',
               }
             : skinObj!.palette;
+          const remoteLuxuryTrim =
+            !rp.isBot && rp.skinId === 'apex_billionaire'
+              ? 'GOLD'
+              : !rp.isBot && rp.skinId === 'ivory_architect'
+                ? 'ANTIQUE_GOLD'
+                : undefined;
           this.atlas.drawCharacter(
             ctx,
             rp.x,
@@ -753,7 +759,8 @@ export class WorldRenderer {
             rp.walkFrame,
             pal,
             1,
-            skinObj?.badgeKind
+            skinObj?.badgeKind,
+            remoteLuxuryTrim
           );
           const isFounderRemote =
             !rp.isBot &&
@@ -785,6 +792,12 @@ export class WorldRenderer {
       y: state.player.y,
       draw: () => {
         const playerSkin = getPlayerSkin(state.player.cosmetics?.equippedSkin);
+        const selfLuxuryTrim =
+          playerSkin.id === 'apex_billionaire'
+            ? 'GOLD'
+            : playerSkin.id === 'ivory_architect'
+              ? 'ANTIQUE_GOLD'
+              : undefined;
         this.atlas.drawCharacter(
           ctx,
           state.player.x,
@@ -793,7 +806,8 @@ export class WorldRenderer {
           state.player.walkFrame,
           playerSkin.palette,
           1.05,
-          playerSkin.badgeKind
+          playerSkin.badgeKind,
+          selfLuxuryTrim
         );
         const isFounderSelf =
           playerSkin.id === 'founder_skin' ||
@@ -976,6 +990,44 @@ export class WorldRenderer {
           ctx.lineTo(cx - 7, cy);
           ctx.closePath();
           ctx.fill();
+        } else if (plot.themeId === 'apex_obsidian') {
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          ctx.fillStyle = '#0e1116';
+          ctx.fillRect(cx - 22, cy - 16, 44, 32);
+          ctx.strokeStyle = '#f5c542';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(cx - 22, cy - 16, 44, 32);
+          ctx.strokeStyle = '#f5c542';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 11);
+          ctx.lineTo(cx + 12, cy);
+          ctx.lineTo(cx, cy + 11);
+          ctx.lineTo(cx - 12, cy);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.fillStyle = '#f5c542';
+          ctx.fillRect(cx - 4, cy - 4, 8, 8);
+        } else if (plot.themeId === 'ivory_sovereign') {
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          ctx.fillStyle = '#eef2f6';
+          ctx.fillRect(cx - 24, cy - 17, 48, 34);
+          ctx.strokeStyle = '#b8860b';
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(cx - 24, cy - 17, 48, 34);
+          ctx.strokeStyle = '#d4a31e';
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(cx - 19, cy - 12, 38, 24);
+          ctx.fillStyle = '#b8860b';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 8);
+          ctx.lineTo(cx + 8, cy);
+          ctx.lineTo(cx, cy + 8);
+          ctx.lineTo(cx - 8, cy);
+          ctx.closePath();
+          ctx.fill();
         }
 
         ctx.strokeStyle =
@@ -985,8 +1037,18 @@ export class WorldRenderer {
               ? '#f0f6fc'
               : plot.themeId === 'og_pioneer_hq'
                 ? '#4fd1c5'
-                : '#526275';
-        ctx.lineWidth = plot.themeId === 'founder_hq' || plot.themeId === 'github_hq' ? 2 : 1.2;
+                : plot.themeId === 'apex_obsidian'
+                  ? '#f5c542'
+                  : plot.themeId === 'ivory_sovereign'
+                    ? '#b8860b'
+                    : '#526275';
+        ctx.lineWidth =
+          plot.themeId === 'founder_hq' ||
+          plot.themeId === 'github_hq' ||
+          plot.themeId === 'apex_obsidian' ||
+          plot.themeId === 'ivory_sovereign'
+            ? 2
+            : 1.2;
         ctx.strokeRect(px + 0.6, roofY + 0.6, pw - 1.2, roofH - 1.2);
         ctx.restore();
       }

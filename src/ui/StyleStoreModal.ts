@@ -14,6 +14,7 @@ const RARITY_META: Record<CosmeticRarity, { label: string; color: string; border
   NADIR: { label: 'Nadir', color: '#38bdf8', border: '#1d6f94', bg: 'linear-gradient(135deg, rgba(18,184,196,0.12), rgba(15,23,42,0.2))' },
   EFSANEVI: { label: 'Əfsanəvi', color: '#f59e0b', border: '#b45309', bg: 'linear-gradient(135deg, rgba(229,145,62,0.16), rgba(59,19,27,0.25))' },
   MIFIK: { label: 'Mifik', color: '#ffd04d', border: '#d4a31e', bg: 'linear-gradient(135deg, rgba(255,208,77,0.18), rgba(125,226,255,0.12))' },
+  IMPERATOR: { label: 'İmperator', color: '#f5c542', border: '#d4a31e', bg: 'linear-gradient(135deg, rgba(245,197,66,0.22), rgba(20,25,35,0.45))' },
   OZEL: { label: 'Özəl', color: '#ffbe2e', border: '#c7921e', bg: 'linear-gradient(135deg, rgba(255,190,46,0.2), rgba(15,23,42,0.35))' },
 };
 

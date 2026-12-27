@@ -6,7 +6,7 @@ export const MAP_ROWS = 58;
 export const WORLD_WIDTH = MAP_COLS * TILE_SIZE;
 export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
 export const MAX_BRANCHES_PER_ACCOUNT = 7;
-export const TOTAL_PLOTS_COUNT = 28;
+export const TOTAL_PLOTS_COUNT = 32;
 
 // Tile codes:
 // 0 = grass/park, 1 = asphalt road, 2 = sidewalk, 3 = building wall, 4 = shop floor
@@ -30,10 +30,10 @@ export interface ShopFurniture {
 }
 
 export const MAP_ZONES: MapZone[] = [
-  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 47, y: 29, w: 9, h: 7, doorTileX: 47, doorTileY: 32 },
+  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 47, y: 29, w: 8, h: 7, doorTileX: 47, doorTileY: 32 },
   { id: 'CUSTOMS', title: 'Gömrük Meydanı', x: 47, y: 12, w: 18, h: 10 },
   { id: 'BACK_ALLEY', title: 'Arxa Küçə (20:00+)', x: 3, y: 43, w: 10, h: 7 },
-  { id: 'PARK', title: 'Məhəllə Parkı', x: 24, y: 50, w: 10, h: 7 },
+  { id: 'PARK', title: 'Məhəllə Parkı', x: 23, y: 50, w: 10, h: 7 },
 ];
 
 export const DISTRICT_LABELS_AZ: Record<ShopPlot['district'], string> = {
@@ -129,18 +129,18 @@ export function createInitialPlots(
       purchaseDeposit: 950,
       trafficMultiplier: 1.15,
       maxShelves: 5,
-      ownerId: 'bot-qurban',
-      ownerName: 'Usta Qurban',
-      branchName: 'Qurban Təmir Evi',
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
       specialty: 'TEMIR',
-      reputation: 64,
+      reputation: 45,
       isPlayerOwned: false,
-      isRivalBot: true,
-      staff: { cashier: true, technician: true, manager: false },
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
       ledger: mkLedger(),
       roofAlpha: 1,
       wallColor: '#38463e',
-      awningColor: '#2ea043',
+      awningColor: '#526578',
       floorTone: '#232b26',
     },
     {
@@ -187,18 +187,18 @@ export function createInitialPlots(
       purchaseDeposit: 1500,
       trafficMultiplier: 1.45,
       maxShelves: 6,
-      ownerId: 'bot-orxan',
-      ownerName: 'Orxan',
-      branchName: 'Alfa Texnika',
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
       specialty: 'OYUN_SISTEM',
-      reputation: 72,
+      reputation: 45,
       isPlayerOwned: false,
-      isRivalBot: true,
-      staff: { cashier: true, technician: false, manager: true },
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
       ledger: mkLedger(),
       roofAlpha: 1,
       wallColor: '#3c3e4a',
-      awningColor: '#2f6fad',
+      awningColor: '#526578',
       floorTone: '#22262e',
     },
     {
@@ -271,18 +271,18 @@ export function createInitialPlots(
       purchaseDeposit: 1950,
       trafficMultiplier: 1.7,
       maxShelves: 6,
-      ownerId: 'bot-elvin',
-      ownerName: 'Elvin',
-      branchName: 'Overclock Mərkəzi',
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
       specialty: 'OYUN_SISTEM',
-      reputation: 78,
+      reputation: 45,
       isPlayerOwned: false,
-      isRivalBot: true,
-      staff: { cashier: true, technician: true, manager: false },
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
       ledger: mkLedger(),
       roofAlpha: 1,
       wallColor: '#473939',
-      awningColor: '#b54434',
+      awningColor: '#526578',
       floorTone: '#2b2323',
     },
 
@@ -329,18 +329,18 @@ export function createInitialPlots(
       purchaseDeposit: 1250,
       trafficMultiplier: 1.3,
       maxShelves: 5,
-      ownerId: 'bot-fuad',
-      ownerName: 'Fuad',
-      branchName: 'Topdançı Fuad',
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
       specialty: 'TOPDAN',
-      reputation: 68,
+      reputation: 45,
       isPlayerOwned: false,
-      isRivalBot: true,
-      staff: { cashier: true, technician: false, manager: false },
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
       ledger: mkLedger(),
       roofAlpha: 1,
       wallColor: '#3a423e',
-      awningColor: '#4c8f6e',
+      awningColor: '#526578',
       floorTone: '#222826',
     },
     {
@@ -377,9 +377,9 @@ export function createInitialPlots(
       title: 'Obyekt #12',
       x: 47,
       y: 4,
-      w: 10,
+      w: 8,
       h: 6,
-      doorTileX: 51,
+      doorTileX: 50,
       doorTileY: 9,
       rentPerDay: 300,
       purchaseDeposit: 2700,
@@ -431,11 +431,11 @@ export function createInitialPlots(
       plotId: 14,
       district: 'ARXA_KUCE',
       title: 'Obyekt #14',
-      x: 15,
+      x: 14,
       y: 43,
       w: 8,
       h: 6,
-      doorTileX: 18,
+      doorTileX: 17,
       doorTileY: 43,
       rentPerDay: 115,
       purchaseDeposit: 920,
@@ -459,11 +459,11 @@ export function createInitialPlots(
       plotId: 15,
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #15',
-      x: 25,
+      x: 24,
       y: 43,
       w: 8,
       h: 6,
-      doorTileX: 28,
+      doorTileX: 27,
       doorTileY: 43,
       rentPerDay: 165,
       purchaseDeposit: 1420,
@@ -487,11 +487,11 @@ export function createInitialPlots(
       plotId: 16,
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #16',
-      x: 35,
+      x: 34,
       y: 43,
       w: 8,
       h: 6,
-      doorTileX: 38,
+      doorTileX: 37,
       doorTileY: 43,
       rentPerDay: 195,
       purchaseDeposit: 1680,
@@ -567,16 +567,16 @@ export function createInitialPlots(
       awningColor: '#526578',
       floorTone: '#1e242c',
     },
-    // New plots #19..#28 filling existing open spaces (old Customs/Auction plaza, south park flank, wholesale side)
+    // New plots #19..#32 filling existing open spaces (old Customs/Auction plaza, south park flank, wholesale side, east block)
     {
       plotId: 19,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #19',
-      x: 58,
+      x: 57,
       y: 4,
       w: 8,
       h: 6,
-      doorTileX: 61,
+      doorTileX: 60,
       doorTileY: 9,
       rentPerDay: 260,
       purchaseDeposit: 2350,
@@ -740,11 +740,11 @@ export function createInitialPlots(
       plotId: 25,
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #25',
-      x: 35,
+      x: 34,
       y: 51,
       w: 8,
       h: 6,
-      doorTileX: 38,
+      doorTileX: 37,
       doorTileY: 51,
       rentPerDay: 155,
       purchaseDeposit: 1320,
@@ -848,6 +848,118 @@ export function createInitialPlots(
       awningColor: '#526578',
       floorTone: '#1f2530',
     },
+    {
+      plotId: 29,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #29',
+      x: 67,
+      y: 4,
+      w: 8,
+      h: 6,
+      doorTileX: 70,
+      doorTileY: 9,
+      rentPerDay: 290,
+      purchaseDeposit: 2650,
+      trafficMultiplier: 1.95,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'OYUN_SISTEM',
+      reputation: 52,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#363f4d',
+      awningColor: '#526578',
+      floorTone: '#1f2530',
+    },
+    {
+      plotId: 30,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #30',
+      x: 67,
+      y: 30,
+      w: 8,
+      h: 6,
+      doorTileX: 70,
+      doorTileY: 30,
+      rentPerDay: 215,
+      purchaseDeposit: 1900,
+      trafficMultiplier: 1.65,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'TOPDAN',
+      reputation: 48,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#38434a',
+      awningColor: '#526578',
+      floorTone: '#21282d',
+    },
+    {
+      plotId: 31,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #31',
+      x: 67,
+      y: 43,
+      w: 8,
+      h: 6,
+      doorTileX: 70,
+      doorTileY: 43,
+      rentPerDay: 265,
+      purchaseDeposit: 2400,
+      trafficMultiplier: 1.85,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'OYUN_SISTEM',
+      reputation: 50,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#343c4a',
+      awningColor: '#526578',
+      floorTone: '#1f242d',
+    },
+    {
+      plotId: 32,
+      district: 'GOMRUK_MEYDANI',
+      title: 'Obyekt #32',
+      x: 67,
+      y: 51,
+      w: 8,
+      h: 6,
+      doorTileX: 70,
+      doorTileY: 51,
+      rentPerDay: 225,
+      purchaseDeposit: 1980,
+      trafficMultiplier: 1.7,
+      maxShelves: 6,
+      ownerId: null,
+      ownerName: '',
+      branchName: '',
+      specialty: 'UMUMI',
+      reputation: 48,
+      isPlayerOwned: false,
+      isRivalBot: false,
+      staff: { cashier: false, technician: false, manager: false },
+      ledger: mkLedger(),
+      roofAlpha: 1,
+      wallColor: '#363d49',
+      awningColor: '#526578',
+      floorTone: '#20242c',
+    },
   ];
 
   const starter = plots.find((p) => p.plotId === starterPlotId);
@@ -931,7 +1043,7 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   };
 
   // Sidewalks covering main city blocks
-  fillRect(2, 2, MAP_COLS - 4, 49, 2);
+  fillRect(2, 2, MAP_COLS - 3, 49, 2);
 
   // Main horizontal avenue (y 12..14)
   fillRect(0, 12, MAP_COLS, 3, 1);
@@ -961,6 +1073,7 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     tiles[i][38] = 7;
     tiles[i][50] = 7;
     tiles[i][60] = 7;
+    tiles[i][70] = 7;
   }
   for (let i = 38; i <= 40; i++) {
     tiles[i][8] = 7;
@@ -969,6 +1082,7 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     tiles[i][38] = 7;
     tiles[i][50] = 7;
     tiles[i][60] = 7;
+    tiles[i][70] = 7;
   }
 
   // Green park border south
@@ -994,7 +1108,7 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   tiles[ws.doorTileY! + 1][ws.doorTileX!] = 5;
   tiles[ws.doorTileY! - 1][ws.doorTileX!] = 5;
 
-  // Build all 28 shop plots
+  // Build all 32 shop plots
   for (const plot of plots) {
     fillRect(plot.x, plot.y, plot.w, plot.h, 4);
     const doorAtBottom = plot.doorTileY === plot.y + plot.h - 1;
@@ -1047,6 +1161,7 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     { kind: 'LAMP', tx: 41, ty: 28 },
     { kind: 'LAMP', tx: 54, ty: 28 },
     { kind: 'LAMP', tx: 64, ty: 28 },
+    { kind: 'LAMP', tx: 73, ty: 28 },
     // Streetlamps along Avenue 3
     { kind: 'LAMP', tx: 6, ty: 41 },
     { kind: 'LAMP', tx: 16, ty: 41 },
@@ -1054,24 +1169,23 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     { kind: 'LAMP', tx: 36, ty: 41 },
     { kind: 'LAMP', tx: 48, ty: 41 },
     { kind: 'LAMP', tx: 58, ty: 41 },
+    { kind: 'LAMP', tx: 73, ty: 41 },
 
-    // Trees & Benches (kept strictly clear of all 28 plots, roads, park, and wholesale)
+    // Trees & Benches (kept strictly clear of all 32 plots, roads, park, and wholesale)
     { kind: 'TREE', tx: 12, ty: 2 },
     { kind: 'TREE', tx: 22, ty: 2 },
     { kind: 'TREE', tx: 32, ty: 2 },
     { kind: 'TREE', tx: 42, ty: 2 },
-    { kind: 'TREE', tx: 60, ty: 2 },
-    { kind: 'TREE', tx: 68, ty: 2 },
-    { kind: 'TREE', tx: 72, ty: 6 },
-    { kind: 'TREE', tx: 72, ty: 32 },
-    { kind: 'TREE', tx: 72, ty: 46 },
-    { kind: 'TREE', tx: 68, ty: 53 },
-    { kind: 'TREE', tx: 22, ty: 55 },
-    { kind: 'TREE', tx: 34, ty: 55 },
+    { kind: 'TREE', tx: 55, ty: 2 },
+    { kind: 'TREE', tx: 65, ty: 2 },
+    { kind: 'TREE', tx: 75, ty: 2 },
+    { kind: 'TREE', tx: 75, ty: 24 },
+    { kind: 'TREE', tx: 75, ty: 49 },
+    { kind: 'TREE', tx: 12, ty: 55 },
     { kind: 'BENCH', tx: 12, ty: 24 },
     { kind: 'BENCH', tx: 55, ty: 24 },
     { kind: 'BENCH', tx: 68, ty: 24 },
-    { kind: 'TRASH', tx: 13, ty: 44 },
+    { kind: 'TRASH', tx: 12, ty: 42 },
     { kind: 'VAN', tx: 52, ty: 36 },
 
     // Back-alley shady vendors (4 distinct night-market dealers)
@@ -1082,16 +1196,16 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     { kind: 'CRATE', tx: 4, ty: 44 },
     { kind: 'CRATE', tx: 11, ty: 44 },
 
-    // Məhəllə Parkı (exact same 10x7 size as Back Alley: x=24..33, y=50..56)
-    { kind: 'LAMP', tx: 24, ty: 50 },
-    { kind: 'LAMP', tx: 33, ty: 50 },
-    { kind: 'LAMP', tx: 24, ty: 56 },
-    { kind: 'LAMP', tx: 33, ty: 56 },
-    { kind: 'FOUNTAIN', tx: 28, ty: 53, label: 'FƏVVARƏ' },
-    { kind: 'PARK_SPOT', tx: 25, ty: 51, label: 'BƏXT ÇARXI · 150₼', parkActivityId: 'wheel' },
-    { kind: 'PARK_SPOT', tx: 31, ty: 51, label: 'RETRO ARKADA · 80₼', parkActivityId: 'arcade' },
-    { kind: 'PARK_SPOT', tx: 25, ty: 55, label: 'KAFE & ÇAY · 60₼', parkActivityId: 'cafe' },
-    { kind: 'PARK_SPOT', tx: 31, ty: 55, label: 'HƏDƏF TİR · 100₼', parkActivityId: 'shoot' },
+    // Məhəllə Parkı (exact same 10x7 size as Back Alley: x=23..32, y=50..56)
+    { kind: 'LAMP', tx: 23, ty: 50 },
+    { kind: 'LAMP', tx: 32, ty: 50 },
+    { kind: 'LAMP', tx: 23, ty: 56 },
+    { kind: 'LAMP', tx: 32, ty: 56 },
+    { kind: 'FOUNTAIN', tx: 27, ty: 53, label: 'FƏVVARƏ' },
+    { kind: 'PARK_SPOT', tx: 24, ty: 51, label: 'BƏXT ÇARXI · 150₼', parkActivityId: 'wheel' },
+    { kind: 'PARK_SPOT', tx: 30, ty: 51, label: 'RETRO ARKADA · 80₼', parkActivityId: 'arcade' },
+    { kind: 'PARK_SPOT', tx: 24, ty: 55, label: 'KAFE & ÇAY · 60₼', parkActivityId: 'cafe' },
+    { kind: 'PARK_SPOT', tx: 30, ty: 55, label: 'HƏDƏF TİR · 100₼', parkActivityId: 'shoot' },
   ];
 
   // Mark solid props

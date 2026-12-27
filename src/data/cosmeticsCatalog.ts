@@ -1,6 +1,6 @@
 import { CharacterPalette } from '../graphics/SpriteGenerator';
 
-export type CosmeticRarity = 'ADI' | 'NADIR' | 'EFSANEVI' | 'MIFIK' | 'OZEL';
+export type CosmeticRarity = 'ADI' | 'NADIR' | 'EFSANEVI' | 'MIFIK' | 'IMPERATOR' | 'OZEL';
 export type CosmeticBadge = 'FOUNDER' | 'GITHUB' | 'OG';
 
 export interface ShopThemeItem {
@@ -137,6 +137,46 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#7de2ff',
     floorTone: '#1d2b3d',
     note: 'Tək nümunəlik bina',
+  },
+  {
+    id: 'emerald_vault',
+    name: 'Zümrüd Xəzinə',
+    price: 4500000,
+    rarity: 'MIFIK',
+    wallColor: '#0f241d',
+    awningColor: '#d4af37',
+    floorTone: '#172821',
+    note: 'Zümrüd və qızıl zal',
+  },
+  {
+    id: 'crimson_citadel',
+    name: 'Almaz Qala',
+    price: 7000000,
+    rarity: 'IMPERATOR',
+    wallColor: '#261416',
+    awningColor: '#e0a96d',
+    floorTone: '#1f1617',
+    note: 'İmperator iqamətgahı',
+  },
+  {
+    id: 'apex_obsidian',
+    name: 'Obsidian Monolit',
+    price: 10000000,
+    rarity: 'IMPERATOR',
+    wallColor: '#0e1116',
+    awningColor: '#f5c542',
+    floorTone: '#1c1912',
+    note: '10M fləqman mərkəz',
+  },
+  {
+    id: 'ivory_sovereign',
+    name: 'Ağ Mərmər Saray',
+    price: 15000000,
+    rarity: 'IMPERATOR',
+    wallColor: '#d8dee6',
+    awningColor: '#b8860b',
+    floorTone: '#2c3138',
+    note: 'Ən bahalı şah əsər',
   },
   {
     id: 'founder_hq',
@@ -340,6 +380,66 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
       shirt: '#22c7eb',
       pants: '#0e1729',
       shoes: '#7de2ff',
+    },
+  },
+  {
+    id: 'jade_tycoon',
+    name: 'Zümrüd Oliqarx',
+    price: 4500000,
+    rarity: 'MIFIK',
+    note: 'Zümrüd-qızıl kostyum',
+    palette: {
+      skin: '#eac09e',
+      hair: '#15181c',
+      jacket: '#114232',
+      shirt: '#f2cc72',
+      pants: '#0d1a15',
+      shoes: '#c9a227',
+    },
+  },
+  {
+    id: 'titanium_marshal',
+    name: 'Titan Marşal',
+    price: 7000000,
+    rarity: 'IMPERATOR',
+    note: 'Təmiz titan zireh',
+    palette: {
+      skin: '#eac09e',
+      hair: '#cbd5e1',
+      jacket: '#64748b',
+      shirt: '#f8fafc',
+      pants: '#1e293b',
+      shoes: '#d9822b',
+    },
+  },
+  {
+    id: 'apex_billionaire',
+    name: 'Obsidian İmperator',
+    price: 10000000,
+    rarity: 'IMPERATOR',
+    note: '10M elit dəst',
+    palette: {
+      skin: '#eac09e',
+      hair: '#121316',
+      jacket: '#111419',
+      shirt: '#f5c542',
+      pants: '#0b0d11',
+      shoes: '#f5c542',
+    },
+  },
+  {
+    id: 'ivory_architect',
+    name: 'Mərmər Memar',
+    price: 15000000,
+    rarity: 'IMPERATOR',
+    note: 'Ən bahalı elit geyim',
+    palette: {
+      skin: '#eac09e',
+      hair: '#e5e7eb',
+      jacket: '#eef2f6',
+      shirt: '#b8860b',
+      pants: '#1f2937',
+      shoes: '#c9a227',
     },
   },
   {

@@ -515,7 +515,8 @@ export class SpriteAtlas {
     walkFrame: number,
     palette: CharacterPalette,
     scale = 1,
-    badgeKind?: 'FOUNDER' | 'GITHUB' | 'OG'
+    badgeKind?: 'FOUNDER' | 'GITHUB' | 'OG',
+    luxuryTrim?: 'GOLD' | 'ANTIQUE_GOLD'
   ): void {
     const bob = Math.abs(Math.sin(walkFrame)) * 1.6;
     const legSwing = Math.sin(walkFrame) * 2.8;
@@ -603,9 +604,26 @@ export class SpriteAtlas {
       ctx.strokeStyle = '#ffd04d';
       ctx.lineWidth = 0.8;
       ctx.stroke();
+    } else if (luxuryTrim) {
+      const trimCol = luxuryTrim === 'GOLD' ? '#f5c542' : '#b8860b';
+      // Crisp vertical metallic jacket trim stripes and sharp belt accent (no crown)
+      ctx.fillStyle = trimCol;
+      ctx.fillRect(-7.5, -20.5 - bob, 1.4, 12.5);
+      ctx.fillRect(6.1, -20.5 - bob, 1.4, 12.5);
+      ctx.fillRect(-7.5, -10.2 - bob, 15, 1.4);
+      ctx.fillRect(-2.0, -10.8 - bob, 4.0, 2.5);
     }
-    ctx.strokeStyle = badgeKind === 'FOUNDER' ? '#ffbe2e' : badgeKind === 'GITHUB' ? '#f0f6fc' : 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = badgeKind === 'FOUNDER' || badgeKind === 'GITHUB' ? 0.9 : 0.8;
+    ctx.strokeStyle =
+      badgeKind === 'FOUNDER'
+        ? '#ffbe2e'
+        : badgeKind === 'GITHUB'
+          ? '#f0f6fc'
+          : luxuryTrim === 'GOLD'
+            ? '#f5c542'
+            : luxuryTrim === 'ANTIQUE_GOLD'
+              ? '#b8860b'
+              : 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = badgeKind === 'FOUNDER' || badgeKind === 'GITHUB' || luxuryTrim ? 0.9 : 0.8;
     ctx.strokeRect(-7.5, -20.5 - bob, 15, 12.5);
 
     // Arms & hands
