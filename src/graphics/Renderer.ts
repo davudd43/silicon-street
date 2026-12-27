@@ -200,12 +200,15 @@ export class WorldRenderer {
     ctx.fillRect(0, 15 * TILE_SIZE - 0.5, WORLD_WIDTH, 2.5);
     ctx.fillRect(0, 25 * TILE_SIZE - 2, WORLD_WIDTH, 2.5);
     ctx.fillRect(0, 28 * TILE_SIZE - 0.5, WORLD_WIDTH, 2.5);
+    ctx.fillRect(0, 38 * TILE_SIZE - 2, WORLD_WIDTH, 2.5);
+    ctx.fillRect(0, 41 * TILE_SIZE - 0.5, WORLD_WIDTH, 2.5);
 
     // Center dashed lane dividers
     ctx.fillStyle = '#cfa846';
     for (let x = 18; x < WORLD_WIDTH; x += 48) {
       ctx.fillRect(x, 13.5 * TILE_SIZE - 1.2, 24, 2.4);
       ctx.fillRect(x, 26.5 * TILE_SIZE - 1.2, 24, 2.4);
+      ctx.fillRect(x, 39.5 * TILE_SIZE - 1.2, 24, 2.4);
     }
     for (let y = 16; y < WORLD_HEIGHT; y += 48) {
       ctx.fillRect(44.5 * TILE_SIZE - 1.2, y, 2.4, 24);
@@ -229,15 +232,15 @@ export class WorldRenderer {
       size: 'md',
     });
     tags.push({
-      wx: 53 * TILE_SIZE,
+      wx: 54 * TILE_SIZE,
       wy: 12.8 * TILE_SIZE,
       text: 'Gömrük · 14:00',
       accent: '#d9822b',
       size: 'md',
     });
     tags.push({
-      wx: 9.5 * TILE_SIZE,
-      wy: 38.8 * TILE_SIZE,
+      wx: 8 * TILE_SIZE,
+      wy: 42.1 * TILE_SIZE,
       text: state.shadyActive ? 'Arxa Küçə · AÇIQ' : 'Arxa Küçə · 20:00',
       accent: state.shadyActive ? '#da3633' : '#526578',
       size: 'md',

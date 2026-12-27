@@ -1,8 +1,8 @@
 import { MapZone, ShopPlot } from '../types/models';
 
 export const TILE_SIZE = 32;
-export const MAP_COLS = 64;
-export const MAP_ROWS = 48;
+export const MAP_COLS = 68;
+export const MAP_ROWS = 58;
 export const WORLD_WIDTH = MAP_COLS * TILE_SIZE;
 export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
 
@@ -26,9 +26,9 @@ export interface ShopFurniture {
 }
 
 export const MAP_ZONES: MapZone[] = [
-  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 52, y: 31, w: 9, h: 7, doorTileX: 52, doorTileY: 34 },
-  { id: 'CUSTOMS', title: 'Gömrük Meydanı', x: 46, y: 12, w: 14, h: 10 },
-  { id: 'BACK_ALLEY', title: 'Arxa Küçə (20:00+)', x: 2, y: 38, w: 14, h: 7 },
+  { id: 'WHOLESALE', title: 'Topdan Anbar', x: 52, y: 29, w: 9, h: 7, doorTileX: 52, doorTileY: 32 },
+  { id: 'CUSTOMS', title: 'Gömrük Meydanı', x: 47, y: 12, w: 15, h: 10 },
+  { id: 'BACK_ALLEY', title: 'Arxa Küçə (20:00+)', x: 3, y: 43, w: 10, h: 7 },
 ];
 
 export const DISTRICT_LABELS_AZ: Record<ShopPlot['district'], string> = {
@@ -286,11 +286,11 @@ export function createInitialPlots(
       plotId: 9,
       district: 'ARXA_KUCE',
       title: 'Obyekt #9',
-      x: 18,
+      x: 14,
       y: 30,
       w: 8,
       h: 6,
-      doorTileX: 21,
+      doorTileX: 17,
       doorTileY: 30,
       rentPerDay: 75,
       purchaseDeposit: 620,
@@ -314,11 +314,11 @@ export function createInitialPlots(
       plotId: 10,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #10',
-      x: 28,
+      x: 24,
       y: 30,
       w: 8,
       h: 6,
-      doorTileX: 31,
+      doorTileX: 27,
       doorTileY: 30,
       rentPerDay: 145,
       purchaseDeposit: 1250,
@@ -342,11 +342,11 @@ export function createInitialPlots(
       plotId: 11,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #11',
-      x: 38,
+      x: 34,
       y: 30,
       w: 8,
       h: 6,
-      doorTileX: 41,
+      doorTileX: 37,
       doorTileY: 30,
       rentPerDay: 160,
       purchaseDeposit: 1380,
@@ -370,11 +370,11 @@ export function createInitialPlots(
       plotId: 12,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #12',
-      x: 46,
+      x: 47,
       y: 4,
       w: 10,
       h: 6,
-      doorTileX: 50,
+      doorTileX: 51,
       doorTileY: 9,
       rentPerDay: 300,
       purchaseDeposit: 2700,
@@ -426,12 +426,12 @@ export function createInitialPlots(
       plotId: 14,
       district: 'ARXA_KUCE',
       title: 'Obyekt #14',
-      x: 17,
-      y: 39,
+      x: 15,
+      y: 43,
       w: 8,
       h: 6,
-      doorTileX: 20,
-      doorTileY: 39,
+      doorTileX: 18,
+      doorTileY: 43,
       rentPerDay: 115,
       purchaseDeposit: 920,
       trafficMultiplier: 1.15,
@@ -454,12 +454,12 @@ export function createInitialPlots(
       plotId: 15,
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #15',
-      x: 26,
-      y: 39,
+      x: 25,
+      y: 43,
       w: 8,
       h: 6,
-      doorTileX: 29,
-      doorTileY: 39,
+      doorTileX: 28,
+      doorTileY: 43,
       rentPerDay: 165,
       purchaseDeposit: 1420,
       trafficMultiplier: 1.4,
@@ -483,11 +483,11 @@ export function createInitialPlots(
       district: 'MERKEZI_PROSPEKT',
       title: 'Obyekt #16',
       x: 35,
-      y: 39,
+      y: 43,
       w: 8,
       h: 6,
       doorTileX: 38,
-      doorTileY: 39,
+      doorTileY: 43,
       rentPerDay: 195,
       purchaseDeposit: 1680,
       trafficMultiplier: 1.55,
@@ -510,12 +510,12 @@ export function createInitialPlots(
       plotId: 17,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #17',
-      x: 46,
-      y: 39,
+      x: 47,
+      y: 43,
       w: 8,
       h: 6,
-      doorTileX: 49,
-      doorTileY: 39,
+      doorTileX: 50,
+      doorTileY: 43,
       rentPerDay: 230,
       purchaseDeposit: 2050,
       trafficMultiplier: 1.75,
@@ -538,12 +538,12 @@ export function createInitialPlots(
       plotId: 18,
       district: 'GOMRUK_MEYDANI',
       title: 'Obyekt #18',
-      x: 55,
-      y: 39,
+      x: 57,
+      y: 43,
       w: 8,
       h: 6,
-      doorTileX: 58,
-      doorTileY: 39,
+      doorTileX: 60,
+      doorTileY: 43,
       rentPerDay: 270,
       purchaseDeposit: 2450,
       trafficMultiplier: 1.9,
@@ -645,12 +645,14 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   };
 
   // Sidewalks covering main city blocks
-  fillRect(2, 2, 60, 38, 2);
+  fillRect(2, 2, MAP_COLS - 4, 49, 2);
 
   // Main horizontal avenue (y 12..14)
   fillRect(0, 12, MAP_COLS, 3, 1);
-  // South horizontal street (y 25..27)
+  // Second horizontal avenue (y 25..27)
   fillRect(0, 25, MAP_COLS, 3, 1);
+  // Third horizontal avenue (y 38..40) separating Wholesale Depot from Row 4 shops
+  fillRect(0, 38, MAP_COLS, 3, 1);
   // Vertical connecting road (x 43..45)
   fillRect(43, 0, 3, MAP_ROWS, 1);
   // West vertical alley road (x 1..2)
@@ -662,26 +664,32 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     tiles[i][18] = 7;
     tiles[i][28] = 7;
     tiles[i][38] = 7;
-    tiles[i][50] = 7;
+    tiles[i][51] = 7;
   }
   for (let i = 25; i <= 27; i++) {
-    tiles[i][21] = 7;
-    tiles[i][31] = 7;
-    tiles[i][41] = 7;
+    tiles[i][8] = 7;
+    tiles[i][18] = 7;
+    tiles[i][28] = 7;
+    tiles[i][38] = 7;
+    tiles[i][51] = 7;
+  }
+  for (let i = 38; i <= 40; i++) {
+    tiles[i][8] = 7;
+    tiles[i][18] = 7;
+    tiles[i][28] = 7;
+    tiles[i][38] = 7;
     tiles[i][50] = 7;
+    tiles[i][60] = 7;
   }
 
   // Customs Square (stone plaza)
-  fillRect(46, 12, 14, 10, 9);
+  fillRect(47, 12, 15, 10, 9);
 
-  // Back Alley concrete zone
-  fillRect(3, 38, 13, 7, 10);
+  // Green park border south
+  fillRect(0, 51, MAP_COLS, 7, 0);
 
-  // Green park border south & east
-  fillRect(0, 40, MAP_COLS, 8, 0);
-  fillRect(16, 37, 47, 9, 2);
-  fillRect(43, 37, 3, 9, 1);
-  fillRect(3, 38, 13, 7, 10);
+  // Back Alley concrete zone (above south park)
+  fillRect(3, 43, 10, 7, 10);
 
   // Wholesale Depot building (x 52..60, y 31..37)
   const ws = MAP_ZONES[0];
@@ -731,7 +739,7 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
 
   // Props (trees, lamps, benches, trucks, shady spot)
   const props: WorldProp[] = [
-    // Streetlamps along Main Avenue
+    // Streetlamps along Avenue 1
     { kind: 'LAMP', tx: 5, ty: 11 },
     { kind: 'LAMP', tx: 15, ty: 11 },
     { kind: 'LAMP', tx: 25, ty: 11 },
@@ -741,40 +749,51 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
     { kind: 'LAMP', tx: 21, ty: 15 },
     { kind: 'LAMP', tx: 31, ty: 15 },
     { kind: 'LAMP', tx: 41, ty: 15 },
-    { kind: 'LAMP', tx: 22, ty: 28 },
-    { kind: 'LAMP', tx: 36, ty: 28 },
-    { kind: 'LAMP', tx: 50, ty: 29 },
-    { kind: 'LAMP', tx: 6, ty: 38 },
+    // Streetlamps along Avenue 2
+    { kind: 'LAMP', tx: 11, ty: 28 },
+    { kind: 'LAMP', tx: 21, ty: 28 },
+    { kind: 'LAMP', tx: 31, ty: 28 },
+    { kind: 'LAMP', tx: 41, ty: 28 },
+    { kind: 'LAMP', tx: 50, ty: 28 },
+    // Streetlamps along Avenue 3
+    { kind: 'LAMP', tx: 6, ty: 41 },
+    { kind: 'LAMP', tx: 16, ty: 41 },
+    { kind: 'LAMP', tx: 26, ty: 41 },
+    { kind: 'LAMP', tx: 36, ty: 41 },
+    { kind: 'LAMP', tx: 48, ty: 41 },
+    { kind: 'LAMP', tx: 58, ty: 41 },
 
     // Trees & Benches
     { kind: 'TREE', tx: 12, ty: 2 },
     { kind: 'TREE', tx: 22, ty: 2 },
     { kind: 'TREE', tx: 32, ty: 2 },
     { kind: 'TREE', tx: 42, ty: 2 },
-    { kind: 'TREE', tx: 58, ty: 4 },
-    { kind: 'TREE', tx: 58, ty: 8 },
-    { kind: 'TREE', tx: 13, ty: 31 },
-    { kind: 'TREE', tx: 13, ty: 35 },
-    { kind: 'TREE', tx: 19, ty: 46 },
-    { kind: 'TREE', tx: 28, ty: 46 },
-    { kind: 'TREE', tx: 37, ty: 46 },
-    { kind: 'TREE', tx: 49, ty: 46 },
-    { kind: 'BENCH', tx: 52, ty: 20 },
-    { kind: 'BENCH', tx: 55, ty: 20 },
+    { kind: 'TREE', tx: 60, ty: 2 },
+    { kind: 'TREE', tx: 64, ty: 6 },
+    { kind: 'TREE', tx: 64, ty: 18 },
+    { kind: 'TREE', tx: 64, ty: 32 },
+    { kind: 'TREE', tx: 10, ty: 53 },
+    { kind: 'TREE', tx: 20, ty: 53 },
+    { kind: 'TREE', tx: 30, ty: 53 },
+    { kind: 'TREE', tx: 40, ty: 53 },
+    { kind: 'TREE', tx: 52, ty: 53 },
+    { kind: 'TREE', tx: 62, ty: 53 },
+    { kind: 'BENCH', tx: 53, ty: 21 },
+    { kind: 'BENCH', tx: 56, ty: 21 },
     { kind: 'BENCH', tx: 12, ty: 24 },
-    { kind: 'TRASH', tx: 14, ty: 39 },
-    { kind: 'VAN', tx: 50, ty: 36 },
+    { kind: 'TRASH', tx: 13, ty: 44 },
+    { kind: 'VAN', tx: 49, ty: 35 },
 
     // Customs Auction Truck & Crates
-    { kind: 'TRUCK', tx: 52, ty: 15, label: 'Gömrük Yükü' },
-    { kind: 'CRATE', tx: 50, ty: 16 },
-    { kind: 'CRATE', tx: 51, ty: 17 },
-    { kind: 'CRATE', tx: 57, ty: 16 },
+    { kind: 'TRUCK', tx: 53, ty: 15, label: 'Gömrük Yükü' },
+    { kind: 'CRATE', tx: 51, ty: 16 },
+    { kind: 'CRATE', tx: 52, ty: 17 },
+    { kind: 'CRATE', tx: 58, ty: 16 },
 
     // Back-alley shady vendor marker
-    { kind: 'SHADY_SPOT', tx: 8, ty: 40, label: 'Arxa Küçə Bazarı' },
-    { kind: 'CRATE', tx: 10, ty: 39 },
-    { kind: 'CRATE', tx: 5, ty: 41 },
+    { kind: 'SHADY_SPOT', tx: 7, ty: 45, label: 'Arxa Küçə Bazarı' },
+    { kind: 'CRATE', tx: 9, ty: 44 },
+    { kind: 'CRATE', tx: 5, ty: 46 },
   ];
 
   // Mark solid props

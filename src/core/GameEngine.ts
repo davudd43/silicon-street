@@ -556,6 +556,10 @@ export class GameEngine {
 
     // Spawn starter fake-GPU customer inside THIS player's own starter shop (not hardcoded plot #1!)
     const myPlot = this.plots.find((p) => p.plotId === starterId) ?? this.plots.find((p) => p.isPlayerOwned) ?? this.plots[0];
+    if (this.isBlocked(this.player.x, this.player.y)) {
+      this.player.x = (myPlot.x + myPlot.w / 2) * TILE_SIZE;
+      this.player.y = (myPlot.y + myPlot.h / 2 + 0.5) * TILE_SIZE;
+    }
     this.guideSteps = getOnboardingStepsForPlot(myPlot);
     const firstCust = spawnCustomerForPlot(myPlot, this.marketMultipliers, 'SELL_PART', this.player.cash);
     const doorAtBottom = myPlot.doorTileY === myPlot.y + myPlot.h - 1;
@@ -641,18 +645,20 @@ export class GameEngine {
         this.toast('Öz dükanına yol göstərildi.', 'ok');
       }
     } else if (dest === 'CUSTOMS') {
+      const cu = MAP_ZONES[1];
       this.activeWaypoint = {
         label: 'Gömrük (14:00 Hərrac)',
-        x: 54 * TILE_SIZE,
-        y: 16 * TILE_SIZE,
+        x: (cu.x + cu.w / 2 + 0.5) * TILE_SIZE,
+        y: (cu.y + 4) * TILE_SIZE,
         color: '#d9822b',
       };
       this.toast('Gömrük Meydanına yol göstərildi.', 'ok');
     } else if (dest === 'BACK_ALLEY') {
+      const ba = MAP_ZONES[2];
       this.activeWaypoint = {
         label: 'Arxa Küçə (20:00+)',
-        x: 8.5 * TILE_SIZE,
-        y: 40.5 * TILE_SIZE,
+        x: (ba.x + ba.w / 2 - 0.5) * TILE_SIZE,
+        y: (ba.y + 2.5) * TILE_SIZE,
         color: '#da3633',
       };
       this.toast('Arxa Küçəyə yol göstərildi.', 'ok');
@@ -1317,22 +1323,24 @@ export class GameEngine {
     });
 
     // Customs Auction Truck
+    const cu = MAP_ZONES[1];
     consider({
       type: 'CUSTOMS_TRUCK',
       label: 'Gömrük Hərracı',
       subLabel: this.activeAuction?.status === 'LIVE' ? `${this.activeAuction.currentBid} ₼` : '14:00',
-      x: 54 * TILE_SIZE,
-      y: 16 * TILE_SIZE,
+      x: (cu.x + cu.w / 2 + 0.5) * TILE_SIZE,
+      y: (cu.y + 4) * TILE_SIZE,
     });
 
     // Shady Back-Alley Dealer (20:00+)
     if (this.isShadyActive()) {
+      const ba = MAP_ZONES[2];
       consider({
         type: 'SHADY_DEALER',
         label: 'Gecə Bazarı',
         subLabel: 'Gizli mal',
-        x: 8.5 * TILE_SIZE,
-        y: 40.5 * TILE_SIZE,
+        x: (ba.x + ba.w / 2 - 0.5) * TILE_SIZE,
+        y: (ba.y + 2.5) * TILE_SIZE,
       });
     }
 

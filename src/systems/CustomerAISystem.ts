@@ -29,8 +29,15 @@ export function spawnCustomerForPlot(
   playerCash = 1000
 ): CustomerNPC {
   const fromLeft = Math.random() < 0.5;
-  const startX = fromLeft ? 2 * TILE_SIZE : 42 * TILE_SIZE;
-  const startY = (plot.doorTileY < 14 ? 11.4 : plot.doorTileY < 24 ? 15.6 : 28.2) * TILE_SIZE;
+  const startX = fromLeft ? 2 * TILE_SIZE : 44 * TILE_SIZE;
+  const startY =
+    (plot.doorTileY < 14
+      ? 11.4
+      : plot.doorTileY < 24
+        ? 15.6
+        : plot.doorTileY < 37
+          ? 28.2
+          : 41.4) * TILE_SIZE;
   const door = getDoorEntryPixel(plot);
   const counter = getCounterWaitPixel(plot);
 
