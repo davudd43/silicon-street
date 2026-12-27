@@ -176,10 +176,16 @@ for (const p of plots) {
   assert.equal(mapData.solid[entryY][p.doorTileX], false, `Obyekt #${p.plotId} giriş önü bağlıdır`);
 }
 
-assert.ok(SHOP_THEMES.some((t) => t.price === 10000000), '10M dükan görünüşü olmalıdır');
-assert.ok(SHOP_THEMES.some((t) => t.price === 15000000), '15M dükan görünüşü olmalıdır');
-assert.ok(PLAYER_SKINS.some((s) => s.price === 10000000), '10M xarakter skini olmalıdır');
-assert.ok(PLAYER_SKINS.some((s) => s.price === 15000000), '15M xarakter skini olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'volcanic_forge' && t.price === 4500000), '4.5M Vulkan Ocağı olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'dune_oasis' && t.price === 7000000), '7M Səhra Qalası olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'solar_marble' && t.price === 10000000), '10M Ağ Mərmər Saray olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'carbon_apex' && t.price === 15000000), '15M Karbon F1 Fləqman olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'winter_frost_hq' && t.price === 0 && t.exclusive === 'WINTER'), 'Pulsuz Qış filial görünüşü olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'magma_forger' && s.price === 4500000), '4.5M Vulkan Ustası olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'desert_sheikh' && s.price === 7000000), '7M Səhra Hakimi olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'gilded_emperor' && s.price === 10000000), '10M Mərmər İmperator olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'apex_racer' && s.price === 15000000), '15M Karbon Pilot olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'winter_frost_skin' && s.price === 0 && s.exclusive === 'WINTER'), 'Pulsuz Qış skini olmalıdır');
 const auc = generateDailyAuctionLot(1, 840);
 assert.ok(auc.items.length >= 3 && auc.currentBid > 0);
 const cust = spawnCustomerForPlot(plots[0], defaultMarketMultipliers(), 'SELL_PART');

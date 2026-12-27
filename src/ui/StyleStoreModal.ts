@@ -6,6 +6,11 @@ import {
 } from '../data/cosmeticsCatalog';
 import { FounderAccountRow } from '../net/SupabaseService';
 import { PlayerState } from '../types/models';
+import {
+  SNOWFLAKE_SVG,
+  renderSkinMiniPreviewHtml,
+  renderThemeMiniPreviewHtml,
+} from './AvatarPreview';
 
 export type StoreTab = 'SHOP_THEME' | 'PLAYER_SKIN' | 'FOUNDER_ADMIN';
 
@@ -27,6 +32,9 @@ function badgeIconHtml(badge?: CosmeticBadge): string {
   if (badge === 'FOUNDER') return CROWN_SVG;
   if (badge === 'OG') {
     return `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1 15,8 8,15 1,8" fill="#4fd1c5" stroke="#ffd04d" stroke-width="1.2"/></svg>`;
+  }
+  if (badge === 'WINTER') {
+    return SNOWFLAKE_SVG;
   }
   return '';
 }
@@ -108,13 +116,8 @@ export function renderStyleStoreModal(
           ? `<button class="btn-success" data-equip-theme="${t.id}" style="width:100%;">Tətbiq et</button>`
           : `<button class="btn-primary" data-buy-theme="${t.id}" ${canAfford ? '' : 'disabled'} style="width:100%;">Al · ${formatPrice(t.price)} ₼</button>`;
       return `
-        <div class="box" style="display:flex;flex-direction:column;gap:8px;background:${t.badgeKind === 'GITHUB' ? 'linear-gradient(135deg, #0d1117, #1c2128)' : rm.bg};border-color:${equipped ? 'var(--accent-green)' : t.badgeKind === 'GITHUB' ? '#f0f6fc' : rm.border};">
-          <div style="display:flex;height:30px;border:1px solid ${t.badgeKind === 'GITHUB' ? '#f0f6fc' : rm.border};position:relative;">
-            <div style="flex:1;background:${t.wallColor};" title="Divar"></div>
-            <div style="flex:1;background:${t.awningColor};" title="Tent"></div>
-            <div style="flex:1;background:${t.floorTone};" title="Döşəmə"></div>
-            ${badge ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(13,17,23,0.45);">${badge}</div>` : ''}
-          </div>
+        <div class="box" style="display:flex;flex-direction:column;gap:8px;background:${t.badgeKind === 'GITHUB' ? 'linear-gradient(135deg, #0d1117, #1c2128)' : t.badgeKind === 'WINTER' ? 'linear-gradient(135deg, #132436, #1b3650)' : rm.bg};border-color:${equipped ? 'var(--accent-green)' : t.badgeKind === 'GITHUB' ? '#f0f6fc' : t.badgeKind === 'WINTER' ? '#7dd3fc' : rm.border};">
+          ${renderThemeMiniPreviewHtml(t, badge)}
           <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">
             <strong style="font-size:13px;">${t.name}</strong>
             <span class="mono" style="font-size:10px;color:${t.badgeKind === 'GITHUB' ? '#f0f6fc' : rm.color};text-transform:uppercase;">${rm.label}</span>
@@ -142,18 +145,9 @@ export function renderStyleStoreModal(
           ? `<button class="btn-success" data-equip-skin="${s.id}" style="width:100%;">Geyin</button>`
           : `<button class="btn-primary" data-buy-skin="${s.id}" ${canAfford ? '' : 'disabled'} style="width:100%;">Al · ${formatPrice(s.price)} ₼</button>`;
       return `
-        <div class="box" style="display:flex;flex-direction:column;gap:8px;background:${s.badgeKind === 'GITHUB' ? 'linear-gradient(135deg, #0d1117, #1c2128)' : rm.bg};border-color:${equipped ? 'var(--accent-green)' : s.badgeKind === 'GITHUB' ? '#f0f6fc' : rm.border};">
-          <div style="display:flex;align-items:center;gap:10px;padding:6px;background:var(--bg-panel);border:1px solid ${s.badgeKind === 'GITHUB' ? '#f0f6fc' : rm.border};">
-            <div style="display:flex;flex-direction:column;align-items:center;width:24px;flex-shrink:0;">
-              ${s.badgeKind === 'FOUNDER' ? `<div style="width:10px;height:4px;background:#ffbe2e;margin-bottom:1px;"></div>` : ''}
-              <div style="width:12px;height:4px;background:${s.palette.hair};"></div>
-              <div style="width:12px;height:7px;background:${s.palette.skin};"></div>
-              <div style="width:16px;height:10px;background:${s.palette.jacket};border-left:2px solid ${s.palette.jacket};border-right:2px solid ${s.palette.jacket};position:relative;">
-                <div style="width:6px;height:10px;background:${s.palette.shirt};margin:0 auto;"></div>
-              </div>
-              <div style="width:14px;height:8px;background:${s.palette.pants};"></div>
-              <div style="width:14px;height:3px;background:${s.palette.shoes};"></div>
-            </div>
+        <div class="box" style="display:flex;flex-direction:column;gap:8px;background:${s.badgeKind === 'GITHUB' ? 'linear-gradient(135deg, #0d1117, #1c2128)' : s.badgeKind === 'WINTER' ? 'linear-gradient(135deg, #132436, #1b3650)' : rm.bg};border-color:${equipped ? 'var(--accent-green)' : s.badgeKind === 'GITHUB' ? '#f0f6fc' : s.badgeKind === 'WINTER' ? '#7dd3fc' : rm.border};">
+          <div style="display:flex;align-items:center;gap:10px;padding:6px;background:var(--bg-panel);border:1px solid ${s.badgeKind === 'GITHUB' ? '#f0f6fc' : s.badgeKind === 'WINTER' ? '#7dd3fc' : rm.border};">
+            ${renderSkinMiniPreviewHtml(s)}
             <div style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;">
               <strong style="font-size:13px;">${s.name}</strong>
               <span style="font-size:11px;color:#9aa7b6;">${s.note}</span>

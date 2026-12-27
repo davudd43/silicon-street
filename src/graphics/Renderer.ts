@@ -745,12 +745,17 @@ export class WorldRenderer {
                 shoes: '#0f1216',
               }
             : skinObj!.palette;
-          const remoteLuxuryTrim =
-            !rp.isBot && rp.skinId === 'apex_billionaire'
-              ? 'GOLD'
-              : !rp.isBot && rp.skinId === 'ivory_architect'
-                ? 'ANTIQUE_GOLD'
-                : undefined;
+          const remoteStyleVariant = rp.isBot
+            ? undefined
+            : rp.skinId === 'magma_forger'
+              ? 'FORGE'
+              : rp.skinId === 'desert_sheikh'
+                ? 'OASIS'
+                : rp.skinId === 'gilded_emperor'
+                  ? 'MARBLE'
+                  : rp.skinId === 'apex_racer'
+                    ? 'APEX'
+                    : undefined;
           this.atlas.drawCharacter(
             ctx,
             rp.x,
@@ -760,7 +765,7 @@ export class WorldRenderer {
             pal,
             1,
             skinObj?.badgeKind,
-            remoteLuxuryTrim
+            remoteStyleVariant
           );
           const isFounderRemote =
             !rp.isBot &&
@@ -792,12 +797,16 @@ export class WorldRenderer {
       y: state.player.y,
       draw: () => {
         const playerSkin = getPlayerSkin(state.player.cosmetics?.equippedSkin);
-        const selfLuxuryTrim =
-          playerSkin.id === 'apex_billionaire'
-            ? 'GOLD'
-            : playerSkin.id === 'ivory_architect'
-              ? 'ANTIQUE_GOLD'
-              : undefined;
+        const selfStyleVariant =
+          playerSkin.id === 'magma_forger'
+            ? 'FORGE'
+            : playerSkin.id === 'desert_sheikh'
+              ? 'OASIS'
+              : playerSkin.id === 'gilded_emperor'
+                ? 'MARBLE'
+                : playerSkin.id === 'apex_racer'
+                  ? 'APEX'
+                  : undefined;
         this.atlas.drawCharacter(
           ctx,
           state.player.x,
@@ -807,7 +816,7 @@ export class WorldRenderer {
           playerSkin.palette,
           1.05,
           playerSkin.badgeKind,
-          selfLuxuryTrim
+          selfStyleVariant
         );
         const isFounderSelf =
           playerSkin.id === 'founder_skin' ||
@@ -990,44 +999,96 @@ export class WorldRenderer {
           ctx.lineTo(cx - 7, cy);
           ctx.closePath();
           ctx.fill();
-        } else if (plot.themeId === 'apex_obsidian') {
+        } else if (plot.themeId === 'winter_frost_hq') {
+          // Crisp settled snow cap ledges + pale frost border + geometric snowflake emblem
           const cx = px + pw / 2;
           const cy = roofY + roofH / 2 + 2;
-          ctx.fillStyle = '#0e1116';
-          ctx.fillRect(cx - 22, cy - 16, 44, 32);
-          ctx.strokeStyle = '#f5c542';
+          ctx.fillStyle = '#f1f5f9';
+          ctx.fillRect(px + 2, roofY + 2, pw - 4, 9);
+          ctx.fillRect(px + 2, roofY + 11, 22, 6);
+          ctx.fillRect(px + pw - 26, roofY + 11, 24, 6);
+          ctx.fillStyle = '#e0f2fe';
+          ctx.fillRect(px + 10, roofY + roofH - 12, 34, 5);
+          ctx.fillRect(px + pw - 42, roofY + roofH - 12, 30, 5);
+          // 6-point frost snowflake emblem
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.strokeStyle = '#7dd3fc';
+          ctx.lineWidth = 2;
+          for (let i = 0; i < 3; i++) {
+            ctx.beginPath();
+            ctx.moveTo(-14, 0);
+            ctx.lineTo(14, 0);
+            ctx.stroke();
+            ctx.rotate(Math.PI / 3);
+          }
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(-3.5, -3.5, 7, 7);
+          ctx.restore();
+        } else if (plot.themeId === 'volcanic_forge') {
+          // Dark basalt forge grate with glowing molten lava channels
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          ctx.fillStyle = '#140c0a';
+          ctx.fillRect(px + 14, roofY + 14, pw - 28, roofH - 28);
+          ctx.strokeStyle = '#e8521c';
           ctx.lineWidth = 1.6;
-          ctx.strokeRect(cx - 22, cy - 16, 44, 32);
-          ctx.strokeStyle = '#f5c542';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(cx, cy - 11);
-          ctx.lineTo(cx + 12, cy);
-          ctx.lineTo(cx, cy + 11);
-          ctx.lineTo(cx - 12, cy);
-          ctx.closePath();
-          ctx.stroke();
-          ctx.fillStyle = '#f5c542';
-          ctx.fillRect(cx - 4, cy - 4, 8, 8);
-        } else if (plot.themeId === 'ivory_sovereign') {
+          ctx.strokeRect(cx - 28, cy - 15, 56, 30);
+          ctx.fillStyle = '#ff6a26';
+          ctx.fillRect(cx - 22, cy - 3, 44, 6);
+          ctx.fillRect(cx - 4, cy - 12, 8, 24);
+          ctx.fillStyle = '#ffcb6b';
+          ctx.fillRect(cx - 10, cy - 3, 20, 6);
+        } else if (plot.themeId === 'dune_oasis') {
+          // Warm sandstone terrace with oasis-teal pool mosaic
           const cx = px + pw / 2;
           const cy = roofY + roofH / 2 + 2;
-          ctx.fillStyle = '#eef2f6';
-          ctx.fillRect(cx - 24, cy - 17, 48, 34);
-          ctx.strokeStyle = '#b8860b';
-          ctx.lineWidth = 1.8;
-          ctx.strokeRect(cx - 24, cy - 17, 48, 34);
-          ctx.strokeStyle = '#d4a31e';
-          ctx.lineWidth = 1.1;
-          ctx.strokeRect(cx - 19, cy - 12, 38, 24);
-          ctx.fillStyle = '#b8860b';
+          ctx.fillStyle = '#d4b082';
+          ctx.fillRect(px + 10, roofY + 10, pw - 20, roofH - 20);
+          ctx.fillStyle = '#0e7470';
+          ctx.fillRect(cx - 28, cy - 15, 56, 30);
+          ctx.strokeStyle = '#e8d5b7';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(cx - 24, cy - 11, 48, 22);
+          ctx.fillStyle = '#5eead4';
+          ctx.fillRect(cx - 10, cy - 2, 20, 4);
+        } else if (plot.themeId === 'solar_marble') {
+          // Bright white marble roof slab + 24K gold compass star mosaic
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          ctx.fillStyle = '#f1f5f9';
+          ctx.fillRect(px + 7, roofY + 7, pw - 14, roofH - 14);
+          ctx.strokeStyle = '#e5a91a';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px + 11, roofY + 11, pw - 22, roofH - 22);
+          // 4 gold corner tiles
+          ctx.fillStyle = '#e5a91a';
+          ctx.fillRect(px + 11, roofY + 11, 10, 10);
+          ctx.fillRect(px + pw - 21, roofY + 11, 10, 10);
+          ctx.fillRect(px + 11, roofY + roofH - 21, 10, 10);
+          ctx.fillRect(px + pw - 21, roofY + roofH - 21, 10, 10);
           ctx.beginPath();
-          ctx.moveTo(cx, cy - 8);
-          ctx.lineTo(cx + 8, cy);
-          ctx.lineTo(cx, cy + 8);
-          ctx.lineTo(cx - 8, cy);
+          ctx.moveTo(cx, cy - 14);
+          ctx.lineTo(cx + 14, cy);
+          ctx.lineTo(cx, cy + 14);
+          ctx.lineTo(cx - 14, cy);
           ctx.closePath();
           ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(cx - 4, cy - 4, 8, 8);
+        } else if (plot.themeId === 'carbon_apex') {
+          // Carbon fiber matte roof + dual scarlet & silver F1 racing stripes
+          const cx = px + pw / 2;
+          ctx.fillStyle = '#0c0f14';
+          ctx.fillRect(px + 7, roofY + 7, pw - 14, roofH - 14);
+          ctx.fillStyle = 'rgba(255,255,255,0.06)';
+          for (let sx = px + 14; sx < px + pw - 10; sx += 10) {
+            ctx.fillRect(sx, roofY + 8, 2, roofH - 16);
+          }
+          ctx.fillStyle = '#d91e2a';
+          ctx.fillRect(cx - 14, roofY + 4, 14, roofH - 8);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(cx + 3, roofY + 4, 7, roofH - 8);
         }
 
         ctx.strokeStyle =
@@ -1037,16 +1098,25 @@ export class WorldRenderer {
               ? '#f0f6fc'
               : plot.themeId === 'og_pioneer_hq'
                 ? '#4fd1c5'
-                : plot.themeId === 'apex_obsidian'
-                  ? '#f5c542'
-                  : plot.themeId === 'ivory_sovereign'
-                    ? '#b8860b'
-                    : '#526275';
+                : plot.themeId === 'winter_frost_hq'
+                  ? '#7dd3fc'
+                  : plot.themeId === 'volcanic_forge'
+                    ? '#e8521c'
+                    : plot.themeId === 'dune_oasis'
+                      ? '#0e7470'
+                      : plot.themeId === 'solar_marble'
+                        ? '#e5a91a'
+                        : plot.themeId === 'carbon_apex'
+                          ? '#d91e2a'
+                          : '#526275';
         ctx.lineWidth =
           plot.themeId === 'founder_hq' ||
           plot.themeId === 'github_hq' ||
-          plot.themeId === 'apex_obsidian' ||
-          plot.themeId === 'ivory_sovereign'
+          plot.themeId === 'winter_frost_hq' ||
+          plot.themeId === 'volcanic_forge' ||
+          plot.themeId === 'dune_oasis' ||
+          plot.themeId === 'solar_marble' ||
+          plot.themeId === 'carbon_apex'
             ? 2
             : 1.2;
         ctx.strokeRect(px + 0.6, roofY + 0.6, pw - 1.2, roofH - 1.2);

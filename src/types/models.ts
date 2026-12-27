@@ -420,7 +420,9 @@ export interface MapZone {
 }
 
 export interface LeaderboardEntry {
+  accountId?: string;
   username: string;
+  skinId?: string;
   score: number;
   cash: number;
   reputation: number;
@@ -433,4 +435,36 @@ export interface LeaderboardEntry {
   auctionsWon: number;
   day: number;
   updatedAt?: string;
+}
+
+export interface FriendEntry {
+  accountId: string;
+  username: string;
+  skinId: string;
+  unreadCount: number;
+  lastMessage: string | null;
+  lastAt: string | null;
+}
+
+export interface FriendRequestEntry {
+  requestId: string;
+  accountId: string;
+  username: string;
+  skinId: string;
+  createdAt: string;
+}
+
+export interface FriendListState {
+  friends: FriendEntry[];
+  incoming: FriendRequestEntry[];
+  outgoing: FriendRequestEntry[];
+}
+
+export interface DirectMessageEntry {
+  id: string;
+  senderId: string;
+  senderName?: string;
+  receiverId: string;
+  body: string;
+  createdAt: string;
 }

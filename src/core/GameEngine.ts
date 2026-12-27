@@ -40,6 +40,9 @@ import {
   AssembledPC,
   CustomerNPC,
   DelayedReturnEvent,
+  DirectMessageEntry,
+  FriendEntry,
+  FriendListState,
   HardwareItem,
   InteractTarget,
   LeaderboardEntry,
@@ -69,6 +72,8 @@ import { renderParkModal } from '../ui/ParkModal';
 import { ParkActivityId } from '../types/models';
 import { CatalogTab, renderHardwareGuideModal } from '../ui/HardwareGuideModal';
 import { StoreTab, renderStyleStoreModal } from '../ui/StyleStoreModal';
+import { FriendsTab, renderFriendsModal } from '../ui/FriendsModal';
+import { renderSkinMiniPreviewHtml, renderThemeMiniPreviewHtml, SNOWFLAKE_SVG } from '../ui/AvatarPreview';
 import { PLAYER_SKINS, SHOP_THEMES, getPlayerSkin, getShopTheme } from '../data/cosmeticsCatalog';
 import { renderWorkbenchModal } from '../ui/WorkbenchModal';
 import { Icons } from '../ui/Icons';
@@ -94,6 +99,7 @@ type ModalKind =
   | 'RIVAL_SHOP'
   | 'NETWORK'
   | 'LEADERBOARD'
+  | 'FRIENDS'
   | 'GIFT';
 
 export class GameEngine {
@@ -156,8 +162,15 @@ export class GameEngine {
   private founderAccounts: FounderAccountRow[] = [];
   private founderLoading = false;
   private pendingOgGift = false;
+  private pendingWinterGift = false;
   private pendingStarterGift = false;
   private pendingGithubNotice = false;
+  private activeFriendsTab: FriendsTab = 'FRIENDS';
+  private friendsState: FriendListState = { friends: [], incoming: [], outgoing: [] };
+  private friendsLoading = false;
+  private activeChatFriend: FriendEntry | null = null;
+  private dmMessages: DirectMessageEntry[] = [];
+  private dmLoading = false;
   private activeBenchItemUid: string | null = null;
   private activeCustomerId: string | null = null;
   private activeRivalPlotId: number | null = null;
@@ -310,6 +323,35 @@ export class GameEngine {
           this.rivalListings.push(listing);
         }
       },
+      onFriendEvent: (ev) => {
+        if (ev.targetAccountId !== this.player.id) return;
+        void this.refreshFriendsState();
+        if (ev.kind === 'REQUEST') {
+          soundEngine.click();
+          this.toast(`${ev.fromUsername} sənə dostluq istəyi göndərdi! [F]`, 'info');
+        } else if (ev.kind === 'ACCEPT') {
+          soundEngine.cashChime();
+          this.toast(`${ev.fromUsername} dostluq istəyini qəbul etdi!`, 'ok');
+        }
+      },
+      onDirectMessage: (msg) => {
+        if (msg.receiverId !== this.player.id) return;
+        if (
+          this.activeModal === 'FRIENDS' &&
+          this.activeChatFriend?.accountId === msg.senderId
+        ) {
+          if (!this.dmMessages.some((m) => m.id === msg.id)) {
+            this.dmMessages.push(msg);
+          }
+          soundEngine.click();
+          this.renderActiveModal();
+          void this.supabase.fetchDirectMessages(msg.senderId);
+          return;
+        }
+        soundEngine.click();
+        this.showDmNotification(msg);
+        void this.refreshFriendsState();
+      },
       onListingRemoved: (listingId) => {
         this.rivalListings = this.rivalListings.filter((l) => l.id !== listingId);
         if (this.activeModal === 'RIVAL_SHOP') this.renderActiveModal();
@@ -358,6 +400,7 @@ export class GameEngine {
     setIcon('icon-catalog', Icons.catalog);
     setIcon('icon-store', Icons.store);
     setIcon('icon-trophy', Icons.trophy);
+    setIcon('icon-friends', Icons.users);
     setIcon('icon-globe', Icons.globe);
     setIcon('icon-target', Icons.target);
     setIcon('icon-alert', Icons.alert);
@@ -551,7 +594,8 @@ export class GameEngine {
 
     // Fetch authoritative server ownership of all plots FIRST so nobody steals another player's shop
     const serverBranches = await this.supabase.fetchAllBranches();
-    this.plots = createInitialPlots(auth.accountId, auth.username, starterId);
+    const useServerOwnership = this.supabase.isCloudConfigured();
+    this.plots = createInitialPlots(auth.accountId, auth.username, useServerOwnership ? 0 : starterId);
 
     for (const row of serverBranches) {
       const p = this.plots.find((x) => x.plotId === row.plot_id);
@@ -563,6 +607,8 @@ export class GameEngine {
       p.isRivalBot = false;
       p.awningColor = p.isPlayerOwned ? '#d9822b' : '#2ea043';
     }
+    const firstOwnedPlot = this.plots.find((p) => p.isPlayerOwned);
+    this.starterPlotId = firstOwnedPlot ? firstOwnedPlot.plotId : starterId;
 
     // Load cloud save if exists, else local save matching this exact accountId, else fresh starter
     const localSnap = loadGameSnapshot();
@@ -609,6 +655,7 @@ export class GameEngine {
     }
 
     this.pendingOgGift = Boolean(auth.ogGiftPending);
+    this.pendingWinterGift = Boolean(auth.winterGiftPending);
     this.updateGiftButtonVisibility();
 
     this.map = buildNeighborhoodMap(this.plots);
@@ -674,9 +721,10 @@ export class GameEngine {
     if (!hasSeenOnboardingGuide()) {
       this.openGuide(0);
     }
-    if (this.pendingOgGift || this.pendingStarterGift) {
+    if (this.pendingWinterGift || this.pendingOgGift || this.pendingStarterGift) {
       this.openModal('GIFT');
     }
+    void this.refreshFriendsState();
     this.toast(`Xoş gəldin, @${this.player.name}! Dükanın: ${myPlot.title}`, 'ok');
   }
 
@@ -798,7 +846,7 @@ export class GameEngine {
     document.addEventListener(
       'touchmove',
       (e) => {
-        if (!(e.target as HTMLElement)?.closest?.('#modal-body, #chat-log')) e.preventDefault();
+        if (!(e.target as HTMLElement)?.closest?.('#modal-body, #chat-log, #dm-chat-log')) e.preventDefault();
       },
       { passive: false }
     );
@@ -852,6 +900,9 @@ export class GameEngine {
       } else if (k === 'l') {
         e.preventDefault();
         this.openLeaderboard();
+      } else if (k === 'f') {
+        e.preventDefault();
+        this.openFriends();
       } else if (k === '?' || k === '/' || k === 'h') {
         e.preventDefault();
         this.openGuide(0);
@@ -967,6 +1018,7 @@ export class GameEngine {
         else if (act === 'STORE') this.openModal('STORE');
         else if (act === 'GIFT') this.openModal('GIFT');
         else if (act === 'LEADERBOARD') this.openLeaderboard();
+        else if (act === 'FRIENDS') this.openFriends();
         else if (act === 'NAV') this.openModal('NAV');
         else if (act === 'NET') this.openModal('NETWORK');
         else if (act === 'GUIDE') this.openGuide(0);
@@ -994,6 +1046,7 @@ export class GameEngine {
       this.openModal('ERP');
     });
     document.getElementById('btn-open-leaderboard')?.addEventListener('click', () => this.openLeaderboard());
+    document.getElementById('btn-open-friends')?.addEventListener('click', () => this.openFriends());
     document.getElementById('btn-open-network')?.addEventListener('click', () => this.openModal('NETWORK'));
     document.getElementById('btn-open-guide')?.addEventListener('click', () => {
       this.closeModal();
@@ -1531,6 +1584,105 @@ export class GameEngine {
   private openLeaderboard(): void {
     this.openModal('LEADERBOARD');
     void this.refreshLeaderboard();
+    void this.refreshFriendsState();
+  }
+
+  private openFriends(): void {
+    this.activeChatFriend = null;
+    this.openModal('FRIENDS');
+    void this.refreshFriendsState();
+  }
+
+  private updateFriendsBadge(): void {
+    const incoming = this.friendsState.incoming.length;
+    const unread = this.friendsState.friends.reduce((sum, f) => sum + (f.unreadCount || 0), 0);
+    const total = incoming + unread;
+    const label = total > 0 ? (total > 9 ? '9+' : String(total)) : '';
+    const desk = document.getElementById('friends-badge');
+    const mob = document.getElementById('mob-friends-badge');
+    if (desk) {
+      desk.textContent = label;
+      desk.classList.toggle('visible', total > 0);
+    }
+    if (mob) {
+      mob.textContent = label;
+      mob.classList.toggle('visible', total > 0);
+    }
+  }
+
+  private async refreshFriendsState(): Promise<void> {
+    if (!this.player.id || this.player.id === 'guest') return;
+    this.friendsLoading = true;
+    const res = await this.supabase.fetchFriendsState();
+    this.friendsLoading = false;
+    if (res.ok) {
+      this.friendsState = res.state;
+      this.updateFriendsBadge();
+    }
+    if (this.activeModal === 'FRIENDS' || this.activeModal === 'LEADERBOARD') {
+      this.renderActiveModal();
+    }
+  }
+
+  private async sendFriendRequestFromUi(targetUsername: string): Promise<void> {
+    const res = await this.supabase.sendFriendRequest(targetUsername);
+    if (!res.ok) {
+      soundEngine.errorBuzz();
+      this.toast(res.error ?? 'Dostluq istəyi göndərilmədi.', 'danger');
+      return;
+    }
+    soundEngine.cashChime();
+    this.toast(
+      res.status === 'accepted'
+        ? `${res.targetUsername ?? targetUsername} ilə dost oldunuz!`
+        : `${res.targetUsername ?? targetUsername} üçün dostluq istəyi göndərildi.`,
+      'ok'
+    );
+    await this.refreshFriendsState();
+  }
+
+  private async openFriendChat(friend: FriendEntry): Promise<void> {
+    this.activeChatFriend = friend;
+    this.dmLoading = true;
+    if (this.activeModal !== 'FRIENDS') {
+      this.openModal('FRIENDS');
+    } else {
+      this.renderActiveModal();
+    }
+    const res = await this.supabase.fetchDirectMessages(friend.accountId, 80);
+    this.dmLoading = false;
+    if (res.ok) {
+      this.dmMessages = res.messages;
+      friend.unreadCount = 0;
+      const inState = this.friendsState.friends.find((x) => x.accountId === friend.accountId);
+      if (inState) inState.unreadCount = 0;
+      this.updateFriendsBadge();
+    } else if (res.error) {
+      this.toast(res.error, 'danger');
+    }
+    if (this.activeModal === 'FRIENDS') this.renderActiveModal();
+  }
+
+  private showDmNotification(msg: DirectMessageEntry): void {
+    const wrap = document.getElementById('toast-container');
+    if (!wrap) return;
+    const friend = this.friendsState.friends.find((f) => f.accountId === msg.senderId);
+    const senderName = msg.senderName ?? friend?.username ?? 'Dost';
+    const preview = msg.body.length > 64 ? `${msg.body.slice(0, 64)}...` : msg.body;
+    const div = document.createElement('div');
+    div.className = 'toast chat-notify';
+    div.innerHTML = `<span class="chat-notify-tag" style="background:#2ea043;">DM</span> <strong>${this.escapeChatText(senderName)}:</strong> ${this.escapeChatText(preview)}`;
+    div.title = 'Xüsusi çatı açmaq üçün kliklə';
+    div.addEventListener('click', () => {
+      if (friend) {
+        void this.openFriendChat(friend);
+      } else {
+        this.openFriends();
+      }
+      div.remove();
+    });
+    wrap.appendChild(div);
+    setTimeout(() => div.remove(), 5500);
   }
 
   private async refreshLeaderboard(): Promise<void> {
@@ -1845,6 +1997,16 @@ export class GameEngine {
           .map((p) => p.name.trim().toLowerCase()),
         this.player.name.trim().toLowerCase(),
       ]);
+      const friendStatuses = new Map<string, 'FRIEND' | 'PENDING'>();
+      for (const f of this.friendsState.friends) {
+        friendStatuses.set(f.username.trim().toLowerCase(), 'FRIEND');
+      }
+      for (const r of this.friendsState.incoming) {
+        friendStatuses.set(r.username.trim().toLowerCase(), 'PENDING');
+      }
+      for (const r of this.friendsState.outgoing) {
+        friendStatuses.set(r.username.trim().toLowerCase(), 'PENDING');
+      }
       renderLeaderboardModal(
         bodyEl,
         this.leaderboardEntries,
@@ -1854,8 +2016,92 @@ export class GameEngine {
         () => {
           soundEngine.click();
           void this.refreshLeaderboard();
+        },
+        friendStatuses,
+        (username) => {
+          void this.sendFriendRequestFromUi(username);
         }
       );
+    } else if (this.activeModal === 'FRIENDS') {
+      winEl.classList.add('narrow');
+      titleEl.textContent = this.activeChatFriend
+        ? `Xüsusi Çat · ${this.activeChatFriend.username}`
+        : 'Dostlar və Xüsusi Çat';
+      const onlineSet = new Set<string>([
+        ...this.supabase.getOnlineUsernames(),
+        ...this.remoteOnlinePlayers
+          .filter((p) => !p.isBot)
+          .map((p) => p.name.trim().toLowerCase()),
+        this.player.name.trim().toLowerCase(),
+      ]);
+      renderFriendsModal(bodyEl, {
+        activeTab: this.activeFriendsTab,
+        state: this.friendsState,
+        loading: this.friendsLoading,
+        myAccountId: this.player.id,
+        onlineUsernames: onlineSet,
+        activeChatFriend: this.activeChatFriend,
+        messages: this.dmMessages,
+        chatLoading: this.dmLoading,
+        onTab: (tab) => {
+          this.activeFriendsTab = tab;
+          soundEngine.click();
+          this.renderActiveModal();
+        },
+        onRefresh: () => {
+          soundEngine.click();
+          void this.refreshFriendsState();
+        },
+        onSendRequest: (username) => {
+          void this.sendFriendRequestFromUi(username);
+        },
+        onRespondRequest: async (requestId, accept) => {
+          const res = await this.supabase.respondFriendRequest(requestId, accept);
+          if (!res.ok) {
+            soundEngine.errorBuzz();
+            this.toast(res.error ?? 'Əməliyyat alınmadı.', 'danger');
+            return;
+          }
+          soundEngine.click();
+          this.toast(accept ? 'Dostluq qəbul edildi!' : 'İstək silindi.', accept ? 'ok' : 'info');
+          await this.refreshFriendsState();
+        },
+        onRemoveFriend: async (friendAccountId) => {
+          const res = await this.supabase.removeFriend(friendAccountId);
+          if (!res.ok) {
+            soundEngine.errorBuzz();
+            this.toast(res.error ?? 'Dost silinmədi.', 'danger');
+            return;
+          }
+          soundEngine.click();
+          this.toast('Dostluq siyahısından silindi.', 'info');
+          await this.refreshFriendsState();
+        },
+        onOpenChat: (friend) => {
+          void this.openFriendChat(friend);
+        },
+        onCloseChat: () => {
+          this.activeChatFriend = null;
+          this.dmMessages = [];
+          this.renderActiveModal();
+          void this.refreshFriendsState();
+        },
+        onSendMessage: async (friendAccountId, body) => {
+          const res = await this.supabase.sendDirectMessage(friendAccountId, body);
+          if (!res.ok || !res.message) {
+            soundEngine.errorBuzz();
+            this.toast(res.error ?? 'Mesaj göndərilmədi.', 'danger');
+            return;
+          }
+          this.dmMessages.push(res.message);
+          const f = this.friendsState.friends.find((x) => x.accountId === friendAccountId);
+          if (f) {
+            f.lastMessage = res.message.body;
+            f.lastAt = res.message.createdAt;
+          }
+          this.renderActiveModal();
+        },
+      });
     } else if (this.activeModal === 'GIFT') {
       winEl.classList.add('narrow');
       titleEl.textContent = 'Gözləyən Hədiyyələr';
@@ -2097,7 +2343,11 @@ export class GameEngine {
   }
 
   private updateGiftButtonVisibility(): void {
-    const hasAny = this.pendingOgGift || this.pendingStarterGift || this.pendingGithubNotice;
+    const hasAny =
+      this.pendingWinterGift ||
+      this.pendingOgGift ||
+      this.pendingStarterGift ||
+      this.pendingGithubNotice;
     const desktopBtn = document.getElementById('btn-open-gift');
     const mobBtn = document.getElementById('btn-mob-gift');
     if (desktopBtn) desktopBtn.style.display = hasAny ? '' : 'none';
@@ -2106,6 +2356,43 @@ export class GameEngine {
 
   private renderGiftModal(bodyEl: HTMLElement): void {
     const sections: string[] = [];
+
+    if (this.pendingWinterGift) {
+      const winterSkin = getPlayerSkin('winter_frost_skin');
+      const winterTheme = getShopTheme('winter_frost_hq');
+      sections.push(`
+        <div class="box" style="border-color:#7dd3fc;background:linear-gradient(135deg, #102437, #19344f);display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:14px;color:#e0f2fe;display:flex;align-items:center;gap:6px;">${SNOWFLAKE_SVG} Hamıya Pulsuz Qış Hədiyyəsi</strong>
+            <span class="tag ok" style="border-color:#7dd3fc;color:#7dd3fc;">PULSUZ · 0 ₼</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div style="padding:8px;background:rgba(11,15,20,0.62);border:1px solid #355470;display:flex;align-items:center;gap:8px;">
+              ${renderSkinMiniPreviewHtml(winterSkin)}
+              <div style="font-size:11.5px;">
+                <strong style="color:#f8fafc;display:block;">Qış Ustası</strong>
+                <span style="color:#7dd3fc;">Pulsuz skin</span>
+              </div>
+            </div>
+            <div style="padding:8px;background:rgba(11,15,20,0.62);border:1px solid #355470;display:flex;flex-direction:column;gap:5px;">
+              ${renderThemeMiniPreviewHtml(winterTheme, SNOWFLAKE_SVG)}
+              <div style="font-size:11.5px;">
+                <strong style="color:#f8fafc;">Qış Emalatxanası</strong>
+                <span style="color:#7dd3fc;display:block;">Pulsuz filial</span>
+              </div>
+            </div>
+          </div>
+          <div style="padding:8px 10px;background:rgba(11,15,20,0.7);border:1px solid #d9822b;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+            <span><strong>RTX 5090 32GB</strong> · Təzə (100%)</span>
+            <strong class="mono" style="color:#ffd04d;font-size:14px;">20× PULSUZ</strong>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn-primary" id="btn-claim-winter-equip" style="flex:1;min-width:160px;padding:9px 12px;font-size:12.5px;">Pulsuz Götür və Tax</button>
+            <button id="btn-claim-winter-only" style="padding:9px 12px;font-size:12.5px;">Yalnız Götür</button>
+          </div>
+        </div>
+      `);
+    }
 
     if (this.pendingOgGift) {
       sections.push(`
@@ -2161,6 +2448,60 @@ export class GameEngine {
       sections.length > 0
         ? `<div style="display:flex;flex-direction:column;gap:10px;">${sections.join('')}</div>`
         : `<div class="box" style="text-align:center;color:#9aa7b6;">Gözləyən hədiyyə yoxdur.</div>`;
+
+    const claimWinter = async (equipNow: boolean) => {
+      const b1 = bodyEl.querySelector<HTMLButtonElement>('#btn-claim-winter-equip');
+      const b2 = bodyEl.querySelector<HTMLButtonElement>('#btn-claim-winter-only');
+      if (b1) b1.disabled = true;
+      if (b2) b2.disabled = true;
+      const res = await this.supabase.claimWinterGiftAuthenticated();
+      if (!res.ok || !res.claimed) {
+        this.pendingWinterGift = false;
+        this.updateGiftButtonVisibility();
+        this.toast('Qış hədiyyəsi artıq götürülüb.', 'info');
+        if (this.pendingOgGift || this.pendingStarterGift || this.pendingGithubNotice) {
+          this.renderActiveModal();
+        } else {
+          this.closeModal();
+        }
+        return;
+      }
+      for (let i = 0; i < 20; i++) {
+        const g = generateNewWholesaleItem('gpu-rtx-5090', 0);
+        g.originNote = 'Pulsuz Qış hədiyyəsi';
+        this.player.inventory.push(g);
+      }
+      const cos = this.ensureCosmetics();
+      if (!cos.ownedSkins.includes('winter_frost_skin')) cos.ownedSkins.push('winter_frost_skin');
+      if (!cos.ownedShopThemes.includes('winter_frost_hq')) cos.ownedShopThemes.push('winter_frost_hq');
+      if (equipNow) {
+        cos.equippedSkin = 'winter_frost_skin';
+        cos.equippedShopTheme = 'winter_frost_hq';
+        this.applyEquippedShopTheme();
+        this.supabase.broadcastPlayer(
+          this.player,
+          this.plots.filter((p) => p.isPlayerOwned).length,
+          true
+        );
+      }
+      this.pendingWinterGift = false;
+      this.updateGiftButtonVisibility();
+      soundEngine.cashChime();
+      this.toast('Qış hədiyyəsi alındı: Qış skini, filialı və 20× RTX 5090!', 'ok');
+      this.updateHud();
+      this.save(true);
+      if (this.pendingOgGift || this.pendingStarterGift || this.pendingGithubNotice) {
+        this.renderActiveModal();
+      } else {
+        this.closeModal();
+      }
+    };
+    bodyEl.querySelector('#btn-claim-winter-equip')?.addEventListener('click', () => {
+      void claimWinter(true);
+    });
+    bodyEl.querySelector('#btn-claim-winter-only')?.addEventListener('click', () => {
+      void claimWinter(false);
+    });
 
     bodyEl.querySelector<HTMLButtonElement>('#btn-claim-og-gift')?.addEventListener('click', async (ev) => {
       const btn = ev.currentTarget as HTMLButtonElement;

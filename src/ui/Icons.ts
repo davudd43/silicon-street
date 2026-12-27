@@ -15,5 +15,6 @@ export const Icons = {
   compass: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6"/><path d="M10.8 5.2L9 9l-3.8 1.8L7 7z"/></svg>`,
   trophy: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 2h8v4a4 4 0 0 1-8 0V2zM4 4H2v1a2 2 0 0 0 2 2M12 4h2v1a2 2 0 0 1-2 2M8 10v3M5 14h6"/></svg>`,
   store: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5l1-3h8l1 3v9H3V5zM3 5h10M6 8a2 2 0 0 0 4 0"/></svg>`,
+  users: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="6" cy="5.5" r="2.5"/><path d="M1.5 13.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4"/><circle cx="11.8" cy="6" r="1.8"/><path d="M11.2 10c1.9 0 3.3 1.2 3.3 3.2"/></svg>`,
   menu: `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 4h12M2 8h12M2 12h12"/></svg>`,
 };

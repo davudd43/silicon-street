@@ -2,6 +2,10 @@ import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabas
 import { MAX_BRANCHES_PER_ACCOUNT, TOTAL_PLOTS_COUNT } from '../data/neighborhoodMap';
 import { getPlayerSkin } from '../data/cosmeticsCatalog';
 import {
+  DirectMessageEntry,
+  FriendEntry,
+  FriendListState,
+  FriendRequestEntry,
   GameSnapshot,
   LeaderboardEntry,
   NetworkStatus,
@@ -33,6 +37,7 @@ export interface AuthResult {
   grantedSkins?: string[];
   grantedShopThemes?: string[];
   ogGiftPending?: boolean;
+  winterGiftPending?: boolean;
 }
 
 export interface FounderAccountRow {
@@ -56,6 +61,8 @@ export interface SupabaseCallbacks {
   onPlotClaimed: (plotId: number, ownerId: string, ownerName: string, branchName: string) => void;
   onPlotReleased: (plotId: number) => void;
   onGithubSkinChanged?: (targetUsername: string, granted: boolean) => void;
+  onFriendEvent?: (ev: { kind: 'REQUEST' | 'ACCEPT' | 'REMOVE'; targetAccountId: string; fromUsername: string }) => void;
+  onDirectMessage?: (msg: DirectMessageEntry) => void;
   onListingAdded: (listing: PublicListing) => void;
   onListingRemoved: (listingId: string) => void;
   onStatusChange: (status: NetworkStatus) => void;
@@ -211,6 +218,7 @@ export class SupabaseService {
         grantedSkins: Array.isArray(res.granted_skins) ? (res.granted_skins as string[]) : [],
         grantedShopThemes: Array.isArray(res.granted_shop_themes) ? (res.granted_shop_themes as string[]) : [],
         ogGiftPending: Boolean(res.og_gift_pending),
+        winterGiftPending: Boolean(res.winter_gift_pending),
       };
     }
 
@@ -244,6 +252,7 @@ export class SupabaseService {
       starterPlotId: rec.starterPlotId,
       ownedPlots: [...rec.ownedPlots],
       saveJson: null,
+      winterGiftPending: true,
     };
   }
 
@@ -274,11 +283,12 @@ export class SupabaseService {
         username: String(res.username),
         sessionToken: token,
         starterPlotId: Number(res.starter_plot_id ?? 1),
-        ownedPlots: Array.isArray(res.owned_plots) ? (res.owned_plots as number[]) : [Number(res.starter_plot_id ?? 1)],
+        ownedPlots: Array.isArray(res.owned_plots) ? (res.owned_plots as number[]) : [],
         saveJson: (res.save_json as GameSnapshot | null) ?? null,
         grantedSkins: Array.isArray(res.granted_skins) ? (res.granted_skins as string[]) : [],
         grantedShopThemes: Array.isArray(res.granted_shop_themes) ? (res.granted_shop_themes as string[]) : [],
         ogGiftPending: Boolean(res.og_gift_pending),
+        winterGiftPending: Boolean(res.winter_gift_pending),
       };
     }
 
@@ -298,6 +308,7 @@ export class SupabaseService {
       starterPlotId: acc.starterPlotId,
       ownedPlots: [...acc.ownedPlots],
       saveJson: acc.saveJson,
+      winterGiftPending: !localStorage.getItem(`silicon_street_winter_claimed_${acc.id}`),
     };
   }
 
@@ -319,11 +330,12 @@ export class SupabaseService {
         username: String(res.username),
         sessionToken: token,
         starterPlotId: Number(res.starter_plot_id ?? 1),
-        ownedPlots: Array.isArray(res.owned_plots) ? (res.owned_plots as number[]) : [Number(res.starter_plot_id ?? 1)],
+        ownedPlots: Array.isArray(res.owned_plots) ? (res.owned_plots as number[]) : [],
         saveJson: (res.save_json as GameSnapshot | null) ?? null,
         grantedSkins: Array.isArray(res.granted_skins) ? (res.granted_skins as string[]) : [],
         grantedShopThemes: Array.isArray(res.granted_shop_themes) ? (res.granted_shop_themes as string[]) : [],
         ogGiftPending: Boolean(res.og_gift_pending),
+        winterGiftPending: Boolean(res.winter_gift_pending),
       };
     }
 
@@ -342,6 +354,7 @@ export class SupabaseService {
         starterPlotId: acc.starterPlotId,
         ownedPlots: [...acc.ownedPlots],
         saveJson: acc.saveJson,
+        winterGiftPending: !localStorage.getItem(`silicon_street_winter_claimed_${acc.id}`),
       };
     }
     return { ok: false };
@@ -386,11 +399,13 @@ export class SupabaseService {
       const { data, error } = await client.rpc('get_leaderboard', { p_limit: limit });
       if (error || !Array.isArray(data)) return [];
       return (data as Array<Record<string, unknown>>).map((row) => ({
+        accountId: row.account_id ? String(row.account_id) : undefined,
         username: String(row.username ?? ''),
+        skinId: row.skin_id ? String(row.skin_id) : 'classic',
         score: Number(row.score ?? 0),
         cash: Number(row.cash ?? 0),
         reputation: Number(row.reputation ?? 0),
-        branchesCount: Number(row.branches_count ?? 1),
+        branchesCount: Number(row.branches_count ?? 0),
         pcsBuilt: Number(row.pcs_built ?? 0),
         repairedCount: Number(row.repaired_count ?? 0),
         fakesCaught: Number(row.fakes_caught ?? 0),
@@ -408,7 +423,7 @@ export class SupabaseService {
         const snap = acc.saveJson;
         const cash = Math.max(0, snap?.player.cash ?? 0);
         const reputation = Math.max(0, snap?.player.reputation ?? 50);
-        const branchesCount = Math.max(1, acc.ownedPlots.length);
+        const branchesCount = Math.max(0, acc.ownedPlots.length);
         const pcsBuilt = Math.max(0, snap?.player.stats.pcsBuilt ?? 0);
         const repairedCount = Math.max(0, snap?.player.stats.repairedCount ?? 0);
         const fakesCaught = Math.max(0, snap?.player.stats.fakesCaught ?? 0);
@@ -425,7 +440,9 @@ export class SupabaseService {
           partsSold * 15 +
           inspectedCount * 10;
         return {
+          accountId: acc.id,
           username: acc.username,
+          skinId: snap?.player.cosmetics?.equippedSkin ?? 'classic',
           score,
           cash,
           reputation,
@@ -575,6 +592,246 @@ export class SupabaseService {
       return { ok: Boolean(res?.ok), claimed: Boolean(res?.claimed) };
     }
     return { ok: true, claimed: false };
+  }
+
+  public async claimWinterGiftAuthenticated(): Promise<{ ok: boolean; claimed: boolean }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('claim_winter_gift_auth', { p_token: token });
+      if (error) return { ok: false, claimed: false };
+      const res = data as { ok?: boolean; claimed?: boolean } | null;
+      return { ok: Boolean(res?.ok), claimed: Boolean(res?.claimed) };
+    }
+    if (token?.startsWith('local:')) {
+      const id = token.slice(6);
+      const key = `silicon_street_winter_claimed_${id}`;
+      if (localStorage.getItem(key)) return { ok: true, claimed: false };
+      localStorage.setItem(key, '1');
+      return { ok: true, claimed: true };
+    }
+    return { ok: true, claimed: false };
+  }
+
+  // --- Friends & Private Direct Messages ---
+
+  public async fetchFriendsState(): Promise<{ ok: boolean; state: FriendListState; error?: string }> {
+    const empty: FriendListState = { friends: [], incoming: [], outgoing: [] };
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: true, state: empty };
+    }
+    const { data, error } = await client.rpc('friend_list_state', { p_token: token });
+    if (error) return { ok: false, state: empty, error: error.message };
+    const res = data as {
+      ok?: boolean;
+      error?: string;
+      friends?: Array<Record<string, unknown>>;
+      incoming?: Array<Record<string, unknown>>;
+      outgoing?: Array<Record<string, unknown>>;
+    } | null;
+    if (!res?.ok) return { ok: false, state: empty, error: res?.error ?? 'Dost siyahısı yüklənmədi.' };
+
+    const mapReq = (r: Record<string, unknown>): FriendRequestEntry => ({
+      requestId: String(r.request_id ?? ''),
+      accountId: String(r.account_id ?? ''),
+      username: String(r.username ?? ''),
+      skinId: String(r.skin_id ?? 'classic'),
+      createdAt: String(r.created_at ?? ''),
+    });
+    const mapFriend = (f: Record<string, unknown>): FriendEntry => ({
+      accountId: String(f.account_id ?? ''),
+      username: String(f.username ?? ''),
+      skinId: String(f.skin_id ?? 'classic'),
+      unreadCount: Number(f.unread_count ?? 0),
+      lastMessage: f.last_message ? String(f.last_message) : null,
+      lastAt: f.last_at ? String(f.last_at) : null,
+    });
+    return {
+      ok: true,
+      state: {
+        friends: (res.friends ?? []).map(mapFriend),
+        incoming: (res.incoming ?? []).map(mapReq),
+        outgoing: (res.outgoing ?? []).map(mapReq),
+      },
+    };
+  }
+
+  public async sendFriendRequest(
+    targetUsername: string
+  ): Promise<{ ok: boolean; status?: string; targetUsername?: string; error?: string }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: false, error: 'Dostluq sistemi online rejim üçündür.' };
+    }
+    const { data, error } = await client.rpc('friend_send_request', {
+      p_token: token,
+      p_target_username: targetUsername.trim(),
+    });
+    if (error) return { ok: false, error: error.message };
+    const res = data as {
+      ok?: boolean;
+      error?: string;
+      status?: string;
+      target_account_id?: string;
+      target_username?: string;
+      from_username?: string;
+    } | null;
+    if (!res?.ok) return { ok: false, error: res?.error ?? 'İstək göndərilmədi.' };
+
+    if (this.channel && this.status.connected && res.target_account_id) {
+      void this.channel.send({
+        type: 'broadcast',
+        event: 'friend_event',
+        payload: {
+          kind: res.status === 'accepted' ? 'ACCEPT' : 'REQUEST',
+          targetAccountId: res.target_account_id,
+          fromUsername: res.from_username ?? '',
+        },
+      });
+    }
+    return { ok: true, status: res.status, targetUsername: res.target_username };
+  }
+
+  public async respondFriendRequest(
+    requestId: string,
+    accept: boolean
+  ): Promise<{ ok: boolean; status?: string; error?: string }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: false, error: 'Online bağlantı tələb olunur.' };
+    }
+    const { data, error } = await client.rpc('friend_respond_request', {
+      p_token: token,
+      p_request_id: requestId,
+      p_accept: accept,
+    });
+    if (error) return { ok: false, error: error.message };
+    const res = data as {
+      ok?: boolean;
+      error?: string;
+      status?: string;
+      other_account_id?: string;
+      from_username?: string;
+    } | null;
+    if (!res?.ok) return { ok: false, error: res?.error ?? 'Əməliyyat alınmadı.' };
+
+    if (this.channel && this.status.connected && res.other_account_id) {
+      void this.channel.send({
+        type: 'broadcast',
+        event: 'friend_event',
+        payload: {
+          kind: accept ? 'ACCEPT' : 'REMOVE',
+          targetAccountId: res.other_account_id,
+          fromUsername: res.from_username ?? '',
+        },
+      });
+    }
+    return { ok: true, status: res.status };
+  }
+
+  public async removeFriend(friendAccountId: string): Promise<{ ok: boolean; error?: string }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: false, error: 'Online bağlantı tələb olunur.' };
+    }
+    const { data, error } = await client.rpc('friend_remove', {
+      p_token: token,
+      p_friend_account_id: friendAccountId,
+    });
+    if (error) return { ok: false, error: error.message };
+    const res = data as { ok?: boolean; error?: string } | null;
+    if (!res?.ok) return { ok: false, error: res?.error ?? 'Silinmədi.' };
+
+    if (this.channel && this.status.connected) {
+      void this.channel.send({
+        type: 'broadcast',
+        event: 'friend_event',
+        payload: {
+          kind: 'REMOVE',
+          targetAccountId: friendAccountId,
+          fromUsername: '',
+        },
+      });
+    }
+    return { ok: true };
+  }
+
+  public async fetchDirectMessages(
+    friendAccountId: string,
+    limit = 60
+  ): Promise<{ ok: boolean; messages: DirectMessageEntry[]; error?: string }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: true, messages: [] };
+    }
+    const { data, error } = await client.rpc('dm_fetch_messages', {
+      p_token: token,
+      p_friend_account_id: friendAccountId,
+      p_limit: limit,
+    });
+    if (error) return { ok: false, messages: [], error: error.message };
+    const res = data as {
+      ok?: boolean;
+      error?: string;
+      messages?: Array<Record<string, unknown>>;
+    } | null;
+    if (!res?.ok) return { ok: false, messages: [], error: res?.error ?? 'Mesajlar yüklənmədi.' };
+    return {
+      ok: true,
+      messages: (res.messages ?? []).map((m) => ({
+        id: String(m.id ?? ''),
+        senderId: String(m.sender_id ?? ''),
+        receiverId: String(m.receiver_id ?? ''),
+        body: String(m.body ?? ''),
+        createdAt: String(m.created_at ?? ''),
+      })),
+    };
+  }
+
+  public async sendDirectMessage(
+    friendAccountId: string,
+    body: string
+  ): Promise<{ ok: boolean; message?: DirectMessageEntry; error?: string }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: false, error: 'Online bağlantı tələb olunur.' };
+    }
+    const { data, error } = await client.rpc('dm_send_message', {
+      p_token: token,
+      p_friend_account_id: friendAccountId,
+      p_body: body.trim(),
+    });
+    if (error) return { ok: false, error: error.message };
+    const res = data as {
+      ok?: boolean;
+      error?: string;
+      message?: Record<string, unknown>;
+    } | null;
+    if (!res?.ok || !res.message) return { ok: false, error: res?.error ?? 'Mesaj göndərilmədi.' };
+
+    const msg: DirectMessageEntry = {
+      id: String(res.message.id ?? ''),
+      senderId: String(res.message.sender_id ?? ''),
+      senderName: res.message.sender_name ? String(res.message.sender_name) : undefined,
+      receiverId: String(res.message.receiver_id ?? ''),
+      body: String(res.message.body ?? ''),
+      createdAt: String(res.message.created_at ?? ''),
+    };
+    if (this.channel && this.status.connected) {
+      void this.channel.send({
+        type: 'broadcast',
+        event: 'dm_event',
+        payload: msg,
+      });
+    }
+    return { ok: true, message: msg };
   }
 
   public async listAccountsForFounder(): Promise<{
@@ -736,6 +993,14 @@ export class SupabaseService {
         .on('broadcast', { event: 'github_skin_grant' }, ({ payload }) => {
           const p = payload as { username: string; granted: boolean };
           if (p?.username) this.callbacks.onGithubSkinChanged?.(p.username, Boolean(p.granted));
+        })
+        .on('broadcast', { event: 'friend_event' }, ({ payload }) => {
+          const p = payload as { kind: 'REQUEST' | 'ACCEPT' | 'REMOVE'; targetAccountId: string; fromUsername: string };
+          if (p?.targetAccountId) this.callbacks.onFriendEvent?.(p);
+        })
+        .on('broadcast', { event: 'dm_event' }, ({ payload }) => {
+          const m = payload as DirectMessageEntry;
+          if (m?.senderId && m?.receiverId) this.callbacks.onDirectMessage?.(m);
         })
         .on('broadcast', { event: 'listing_add' }, ({ payload }) => {
           const l = payload as PublicListing;

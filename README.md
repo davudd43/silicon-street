@@ -28,8 +28,8 @@ Canlı versiya: [fazilmemmedzade.github.io/silicon-street](https://fazilmemmedza
 * **PC Yığım Masası (`B`)**: 60 detal (`RTX 5090 32GB`, `Core Ultra 9 285K`, `Ryzen 9 9950X3D`, `Z890 Meg Godlike DDR5`, `128GB DDR5`, `1600W 80+ Titanium`, `Full Tower Custom Water Loop` və s.). Soket (`AM4`, `AM5`, `LGA1200`, `LGA1700`), `DDR4/DDR5`, korpus ölçüsü, PSU gücü (Watt) və soyutma yoxlanılır. Açılışda anbardakı ən güclü uyğun detallar avtomatik doldurulur, uyğunsuz və ya xarab detallar üçün dəqiq səbəb və `Təmir` düyməsi çıxır. **Ən Güclünü Al və Yığ** yalnız çatışmayan fləqman detalları alır. Riskli yığım satsan, müştəri 1 gün sonra qəzəbli qayıdıb pulunu geri alır.
 * **77×58 Məhəllə və 32 Obyekt**: `Ustalar Döngəsi`, `Mərkəzi Prospekt`, `Gömrük Meydanı`, `Topdan Anbar`, `Məhəllə Parkı` və `Arxa Küçə`. Bot dükanları bağlıdır; bütün obyektlər eyni `8×6` ölçüdədir və oyunçular üçün alına biləndir (bir hesabla maksimum `7` filial). Saat `20:00` sonrası Arxa Küçədə 4 ayrı gecə bazarı satıcısı açılır (`GPU Qaçaqçısı`, `Fləqman CPU & Plata`, `RAM, Disk, PSU & Soyutma`, `Gecə Hurdası`) və reyd riski var.
 * **Filiallar və İşçilər (`I`)**: Boş obyektləri icarəyə götürüb öz filiallarını aç, hər filialın vitrin rəflərini ayrı idarə et. `Kassir`, `Usta` və `Müdir` işə götür. İstənilən filialı **Burax** və ya işçini **İşdən çıxar** (tam silmə, pul qaytarılmır; vitrindəki mallar anbara qayıdır). Pul 100 ₼ altına düşəndə **Təcili Qazanc** bölməsi açılır.
-* **Dizayn Mağazası (`M`) və Hədiyyələr**: Dükan temaları və xarakter skinləri (`4.5M`, `7M`, `10M`, `15M ₼` İmperator kolleksiyası daxil) online sinxronlaşır. `Founder`, `GitHub Töhfəçisi` və `OG` eksklüziv görünüşləri dəstəklənir.
-* **Liderlər Cədvəli (`L`) və Qlobal Çat**: Yalnız real oyunçular, online yaşıl göstərici və yalnız artan xal sistemi. Canlı qlobal çat bildirişləri ilə işləyir.
+* **Dizayn Mağazası (`M`) və Hədiyyələr**: Dükan temaları və xarakter skinləri (`4.5M`, `7M`, `10M`, `15M ₼` fərqli Vulkan / Səhra / Mərmər / Karbon F1 dəstləri daxil) online sinxronlaşır. Bütün oyunçular üçün pulsuz **Qış Hədiyyəsi** (`Qış Ustası` skini, `Qış Emalatxanası` filialı və `20× RTX 5090 32GB`). `Founder`, `GitHub Töhfəçisi` və `OG` eksklüziv görünüşləri dəstəklənir.
+* **Liderlər Cədvəli (`L`), Dostlar (`F`) və Qlobal Çat**: Yalnız real oyunçular, hər oyunçunun öz skininin baş avatarı, online yaşıl göstərici və yalnız artan xal sistemi. Dostluq istəyi göndərmə/qəbul etmə və dostlar arası xüsusi çat (DM) canlı bildirişlərlə işləyir.
 * **Hybrid Online (Supabase)**: Açar olmadan yerli simulyasiyada (`localStorage`) işləyir. Supabase qoşulduqda hesab girişi, bulud saxlama, canlı oyunçu hərəkəti, paylaşılan filiallar, vitrin alış-verişi, qlobal çat və liderlər cədvəli aktiv olur.
 
 ## Klaviatura İdarəetməsi
@@ -44,6 +44,7 @@ Canlı versiya: [fazilmemmedzade.github.io/silicon-street](https://fazilmemmedza
 | `M` | Dizayn Mağazası |
 | `N` | Yol Göstər (naviqasiya oxu) |
 | `L` | Liderlər Cədvəli |
+| `F` | Dostlar və Xüsusi Çat |
 | `H` / `?` / `/` | Bələdçi |
 | `Esc` | Pəncərəni bağla |
 

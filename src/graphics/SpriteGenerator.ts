@@ -515,8 +515,8 @@ export class SpriteAtlas {
     walkFrame: number,
     palette: CharacterPalette,
     scale = 1,
-    badgeKind?: 'FOUNDER' | 'GITHUB' | 'OG',
-    luxuryTrim?: 'GOLD' | 'ANTIQUE_GOLD'
+    badgeKind?: 'FOUNDER' | 'GITHUB' | 'OG' | 'WINTER',
+    styleVariant?: 'FORGE' | 'OASIS' | 'MARBLE' | 'APEX'
   ): void {
     const bob = Math.abs(Math.sin(walkFrame)) * 1.6;
     const legSwing = Math.sin(walkFrame) * 2.8;
@@ -604,26 +604,70 @@ export class SpriteAtlas {
       ctx.strokeStyle = '#ffd04d';
       ctx.lineWidth = 0.8;
       ctx.stroke();
-    } else if (luxuryTrim) {
-      const trimCol = luxuryTrim === 'GOLD' ? '#f5c542' : '#b8860b';
-      // Crisp vertical metallic jacket trim stripes and sharp belt accent (no crown)
-      ctx.fillStyle = trimCol;
+    } else if (badgeKind === 'WINTER') {
+      // Cozy white fur trim on parka hem + ice-blue scarf bar
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-7.8, -10.2 - bob, 15.6, 2.2);
+      ctx.fillRect(-7.8, -20.8 - bob, 15.6, 2.1);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(-5.6, -21 - bob, 11.2, 2.2);
+      if (dir !== 'up') {
+        ctx.fillRect(1.5, -19.2 - bob, 2.4, 5.2);
+      }
+    } else if (styleVariant === 'FORGE') {
+      // Molten volcanic furnace core & iron shoulder plates
+      ctx.fillStyle = '#e8521c';
+      ctx.fillRect(-3.8, -18.2 - bob, 7.6, 6.2);
+      ctx.fillStyle = '#ffae42';
+      ctx.fillRect(-2, -16.6 - bob, 4, 3);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-8, -20.8 - bob, 3.6, 2.6);
+      ctx.fillRect(4.4, -20.8 - bob, 3.6, 2.6);
+    } else if (styleVariant === 'OASIS') {
+      // Oasis-teal sash & antique gold trim along sandstone robe
+      ctx.fillStyle = '#0e7470';
+      ctx.fillRect(-7.5, -12.4 - bob, 15, 2.2);
+      ctx.fillRect(-7.5, -20.5 - bob, 15, 1.8);
+      if (dir !== 'up') {
+        ctx.fillRect(-2.4, -20.2 - bob, 4.8, 10.5);
+      }
+      ctx.fillStyle = '#d4a31e';
+      ctx.fillRect(-7.5, -10.2 - bob, 15, 1.2);
+    } else if (styleVariant === 'MARBLE') {
+      // 24K gold shoulder epaulets, vertical lapels, sharp belt (no crown)
+      ctx.fillStyle = '#e5a91a';
+      ctx.fillRect(-8, -20.8 - bob, 4.4, 2.5);
+      ctx.fillRect(3.6, -20.8 - bob, 4.4, 2.5);
       ctx.fillRect(-7.5, -20.5 - bob, 1.4, 12.5);
       ctx.fillRect(6.1, -20.5 - bob, 1.4, 12.5);
-      ctx.fillRect(-7.5, -10.2 - bob, 15, 1.4);
-      ctx.fillRect(-2.0, -10.8 - bob, 4.0, 2.5);
+      ctx.fillRect(-7.5, -10.2 - bob, 15, 1.5);
+      ctx.fillRect(-2.1, -10.9 - bob, 4.2, 2.6);
+    } else if (styleVariant === 'APEX') {
+      // F1 carbon racing scarlet & silver V-stripe + collar
+      ctx.fillStyle = '#d91e2a';
+      ctx.fillRect(-1.8, -20.5 - bob, 3.6, 12.5);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-7.5, -20.5 - bob, 15, 1.5);
+      ctx.fillRect(-4.6, -20.2 - bob, 1.6, 11.8);
+      ctx.fillRect(3, -20.2 - bob, 1.6, 11.8);
     }
     ctx.strokeStyle =
       badgeKind === 'FOUNDER'
         ? '#ffbe2e'
         : badgeKind === 'GITHUB'
           ? '#f0f6fc'
-          : luxuryTrim === 'GOLD'
-            ? '#f5c542'
-            : luxuryTrim === 'ANTIQUE_GOLD'
-              ? '#b8860b'
-              : 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = badgeKind === 'FOUNDER' || badgeKind === 'GITHUB' || luxuryTrim ? 0.9 : 0.8;
+          : badgeKind === 'WINTER'
+            ? '#7dd3fc'
+            : styleVariant === 'FORGE'
+              ? '#e8521c'
+              : styleVariant === 'OASIS'
+                ? '#0e7470'
+                : styleVariant === 'MARBLE'
+                  ? '#e5a91a'
+                  : styleVariant === 'APEX'
+                    ? '#d91e2a'
+                    : 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = badgeKind === 'FOUNDER' || badgeKind === 'GITHUB' || badgeKind === 'WINTER' || styleVariant ? 0.9 : 0.8;
     ctx.strokeRect(-7.5, -20.5 - bob, 15, 12.5);
 
     // Arms & hands
@@ -679,6 +723,48 @@ export class SpriteAtlas {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+    } else if (badgeKind === 'WINTER') {
+      // Cozy red-and-white winter knit beanie with white pom-pom
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-6.6, -35.8 - bob, 13.2, 4.4);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-7, -32.2 - bob, 14, 2.2);
+      ctx.fillRect(-2.2, -38.4 - bob, 4.4, 2.8);
+    } else if (styleVariant === 'FORGE' && dir !== 'up') {
+      // Copper smith visor across brow
+      ctx.fillStyle = '#e8521c';
+      ctx.fillRect(-6.4, -29.2 - bob, 12.8, 1.8);
+      ctx.fillStyle = '#ffae42';
+      ctx.fillRect(-4.6, -26.5 - bob, 9.2, 1.8);
+    } else if (styleVariant === 'OASIS') {
+      // Sandstone desert headscarf & dark/gold agal band
+      ctx.fillStyle = '#e8d5b7';
+      ctx.fillRect(-7.2, -33 - bob, 14.4, 4.2);
+      ctx.fillStyle = '#0e7470';
+      ctx.fillRect(-7.2, -30.5 - bob, 14.4, 1.4);
+      ctx.fillStyle = '#d4a31e';
+      ctx.fillRect(-6.6, -33.2 - bob, 13.2, 1.2);
+    } else if (styleVariant === 'MARBLE' && dir === 'down') {
+      // Sleek dark gold-rimmed glasses
+      ctx.fillStyle = '#111419';
+      ctx.fillRect(-4.8, -26.8 - bob, 3.8, 2.4);
+      ctx.fillRect(1, -26.8 - bob, 3.8, 2.4);
+      ctx.fillStyle = '#e5a91a';
+      ctx.fillRect(-1, -26 - bob, 2, 0.8);
+      ctx.fillRect(-4.8, -27 - bob, 3.8, 0.6);
+      ctx.fillRect(1, -27 - bob, 3.8, 0.6);
+    } else if (styleVariant === 'APEX') {
+      // Carbon racing helmet with scarlet center stripe & dark visor
+      ctx.fillStyle = '#161a22';
+      ctx.fillRect(-6.8, -33.5 - bob, 13.6, 5.2);
+      ctx.fillStyle = '#d91e2a';
+      ctx.fillRect(-1.6, -33.5 - bob, 3.2, 5.2);
+      if (dir !== 'up') {
+        ctx.fillStyle = '#0e1116';
+        ctx.fillRect(-5.2, -27.2 - bob, 10.4, 2.6);
+        ctx.fillStyle = '#d91e2a';
+        ctx.fillRect(-5.2, -24.8 - bob, 10.4, 0.8);
+      }
     }
 
     ctx.restore();

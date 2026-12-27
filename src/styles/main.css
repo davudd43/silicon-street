@@ -855,6 +855,69 @@ kbd {
   display: inline-flex;
 }
 
+/* Leaderboard avatars & Friends / Private DM Chat */
+.lb-player-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.dm-log {
+  height: min(360px, 50vh);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background-color: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  margin: 8px 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dm-msg {
+  align-self: flex-start;
+  max-width: 82%;
+  padding: 6px 10px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent-steel, #526578);
+  word-break: break-word;
+}
+
+.dm-msg.mine {
+  align-self: flex-end;
+  background-color: #241b13;
+  border-color: #7c4d21;
+  border-left: 1px solid #7c4d21;
+  border-right: 3px solid var(--accent-copper);
+}
+
+.dm-msg-body {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.dm-msg-time {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+  text-align: right;
+}
+
+.dm-form {
+  display: flex;
+  gap: 6px;
+}
+
+.dm-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+}
+
 /* Modals */
 #modal-backdrop {
   position: fixed;

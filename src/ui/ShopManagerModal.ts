@@ -12,6 +12,7 @@ import {
 import { estimateItemMarketValue } from '../systems/DiagnosticsSystem';
 import { estimateAssembledPcSalePrice } from '../systems/PcBuilderSystem';
 import { SupabaseService } from '../net/SupabaseService';
+import { renderSkinHeadAvatarHtml } from './AvatarPreview';
 
 export type ErpTab = 'BRANCHES' | 'INVENTORY' | 'STAFF' | 'RECOVERY';
 
@@ -113,20 +114,24 @@ export function renderErpModal(
     body = `
       <div class="box">
         <div class="box-title">Sizin Filiallar</div>
-        <table class="data-table">
-          <thead><tr><th>Filial</th><th>Vitrin</th><th>Axın</th><th>İcarə</th><th>Mənfəət</th><th></th></tr></thead>
-          <tbody>${ownedRows}</tbody>
-        </table>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead><tr><th>Filial</th><th>Vitrin</th><th>Axın</th><th>İcarə</th><th>Mənfəət</th><th></th></tr></thead>
+            <tbody>${ownedRows}</tbody>
+          </table>
+        </div>
       </div>
       <div class="box">
         <div class="box-title" style="display:flex;justify-content:space-between;align-items:center;">
           <span>Boş Obyektlər (${freePlots.length})</span>
           ${reachedBranchLimit ? `<span class="tag bad">MAX ${MAX_BRANCHES_PER_ACCOUNT} FİLİAL</span>` : `<span class="mono" style="font-size:11px;color:#9aa7b6;">Limit: ${playerPlots.length}/${MAX_BRANCHES_PER_ACCOUNT}</span>`}
         </div>
-        <table class="data-table">
-          <thead><tr><th>Obyekt</th><th>Axın</th><th>Vitrin</th><th>İcarə</th><th>Depozit</th><th></th></tr></thead>
-          <tbody>${rentRows || '<tr><td colspan="6">Boş yer yoxdur</td></tr>'}</tbody>
-        </table>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead><tr><th>Obyekt</th><th>Axın</th><th>Vitrin</th><th>İcarə</th><th>Depozit</th><th></th></tr></thead>
+            <tbody>${rentRows || '<tr><td colspan="6">Boş yer yoxdur</td></tr>'}</tbody>
+          </table>
+        </div>
       </div>
     `;
   } else if (activeTab === 'INVENTORY') {
@@ -735,29 +740,46 @@ export function renderLeaderboardModal(
   currentUsername: string,
   onlineUsernames: Set<string>,
   loading: boolean,
-  onRefresh: () => void
+  onRefresh: () => void,
+  friendStatuses?: Map<string, 'FRIEND' | 'PENDING'>,
+  onAddFriend?: (username: string) => void
 ): void {
   const myRank = entries.findIndex((e) => e.username.toLowerCase() === currentUsername.toLowerCase());
   const rows = entries
     .map((e, idx) => {
-      const isMe = e.username.toLowerCase() === currentUsername.toLowerCase();
-      const isOnline = onlineUsernames.has(e.username.trim().toLowerCase());
+      const lower = e.username.trim().toLowerCase();
+      const isMe = lower === currentUsername.trim().toLowerCase();
+      const isOnline = onlineUsernames.has(lower);
       const rank = idx + 1;
       const rankColor =
         rank === 1 ? '#f2cc72' : rank === 2 ? '#cbd5e1' : rank === 3 ? '#d9822b' : '#9aa7b6';
       const dotHtml = isOnline
-        ? `<span title="Online" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#2ea043;box-shadow:0 0 6px rgba(46,160,67,0.85);margin-left:6px;vertical-align:middle;"></span>`
+        ? `<span title="Online" style="display:inline-block;width:7px;height:7px;background:#2ea043;margin-left:5px;vertical-align:middle;"></span>`
         : '';
+      const fStatus = friendStatuses?.get(lower);
+      const friendCell = isMe
+        ? `<span class="tag ok">Sən</span>`
+        : fStatus === 'FRIEND'
+          ? `<span class="tag ok">Dost</span>`
+          : fStatus === 'PENDING'
+            ? `<span class="tag warn">Gözləyir</span>`
+            : `<button class="btn-primary" data-lb-add="${escapeHtml(e.username)}" style="padding:3px 7px;font-size:10.5px;">+ Dost</button>`;
       return `
         <tr style="${isMe ? 'background:rgba(217,130,43,0.14);' : ''}">
           <td class="mono" style="font-weight:700;color:${rankColor};">#${rank}</td>
-          <td><strong>${escapeHtml(e.username)}</strong>${dotHtml}${isMe ? ` <span class="tag ok" style="margin-left:4px;">Sən</span>` : ''}</td>
+          <td>
+            <div class="lb-player-cell">
+              ${renderSkinHeadAvatarHtml(e.skinId, 26)}
+              <strong>${escapeHtml(e.username)}</strong>${dotHtml}
+            </div>
+          </td>
           <td class="mono" style="color:var(--accent-copper);font-weight:700;">${e.score.toLocaleString('az-AZ')}</td>
           <td class="mono">${e.branchesCount}</td>
           <td class="mono">${e.pcsBuilt}</td>
           <td class="mono">${e.repairedCount}</td>
           <td class="mono">${e.reputation}</td>
           <td class="mono">${e.cash.toLocaleString('az-AZ')} ₼</td>
+          <td>${friendCell}</td>
         </tr>
       `;
     })
@@ -799,13 +821,14 @@ export function renderLeaderboardModal(
             <th>Təmir</th>
             <th>Etibar</th>
             <th>Kassa</th>
+            <th>Dost</th>
           </tr>
         </thead>
         <tbody>
           ${
             loading && entries.length === 0
-              ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Yüklənir...</td></tr>'
-              : rows || '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">Hələ qeydiyyatlı oyunçu yoxdur</td></tr>'
+              ? '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">Yüklənir...</td></tr>'
+              : rows || '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">Hələ qeydiyyatlı oyunçu yoxdur</td></tr>'
           }
         </tbody>
       </table>
@@ -813,4 +836,12 @@ export function renderLeaderboardModal(
   `;
 
   container.querySelector('#btn-lb-refresh')?.addEventListener('click', onRefresh);
+  if (onAddFriend) {
+    container.querySelectorAll<HTMLButtonElement>('[data-lb-add]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const name = b.dataset.lbAdd;
+        if (name) onAddFriend(name);
+      });
+    });
+  }
 }
