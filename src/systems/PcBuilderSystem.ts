@@ -384,6 +384,70 @@ export interface MissingPartSuggestion {
   price: number;
 }
 
+export const ULTIMATE_BUILD_SPEC_IDS: Record<PartCategory, string> = {
+  CPU: 'cpu-r9-9950x3d',
+  MOTHERBOARD: 'mb-x870e-apex',
+  RAM: 'ram-128-d5-6800',
+  GPU: 'gpu-rtx-5090',
+  STORAGE: 'st-nvme-4tb-gen5',
+  PSU: 'psu-1600-titanium',
+  CASE_COOLER: 'cc-custom-loop',
+};
+
+export function planUltimateBuild(
+  inventory: HardwareItem[],
+  multipliers: Record<PartCategory, number>
+): { fromInventory: PcPartsMap; missingToBuy: MissingPartSuggestion[]; totalCost: number } {
+  const cats: PartCategory[] = [
+    'CPU',
+    'MOTHERBOARD',
+    'RAM',
+    'GPU',
+    'STORAGE',
+    'PSU',
+    'CASE_COOLER',
+  ];
+  const fromInventory: PcPartsMap = {
+    CPU: null,
+    MOTHERBOARD: null,
+    RAM: null,
+    GPU: null,
+    STORAGE: null,
+    PSU: null,
+    CASE_COOLER: null,
+  };
+  const missingToBuy: MissingPartSuggestion[] = [];
+  const usedUids = new Set<string>();
+
+  for (const cat of cats) {
+    const targetSpecId = ULTIMATE_BUILD_SPEC_IDS[cat];
+    const owned = inventory.find(
+      (i) =>
+        !usedUids.has(i.uid) &&
+        !i.shelfPrice &&
+        i.specId === targetSpecId &&
+        i.fault !== 'BURNT_VRM' &&
+        i.fault !== 'BLOWN_CAPACITOR' &&
+        i.fault !== 'CORRUPT_BIOS' &&
+        i.fault !== 'FAKE_SILICON_DIE'
+    );
+    if (owned) {
+      usedUids.add(owned.uid);
+      fromInventory[cat] = owned;
+    } else {
+      const spec = getSpec(targetSpecId);
+      missingToBuy.push({
+        category: cat,
+        spec,
+        price: Math.round(spec.basePrice * Math.max(1.0, multipliers[spec.category] ?? 1)),
+      });
+    }
+  }
+
+  const totalCost = missingToBuy.reduce((sum, m) => sum + m.price, 0);
+  return { fromInventory, missingToBuy, totalCost };
+}
+
 export function suggestMissingParts(
   activeParts: PcPartsMap,
   multipliers: Record<PartCategory, number>,
@@ -402,8 +466,8 @@ export function suggestMissingParts(
     chosenRam?.perfScore ?? 0,
     chosenMb?.perfScore ?? 0
   );
-  const isFlagship = anchorPerf >= 135;
-  const isHigh = !isFlagship && anchorPerf >= 95;
+  const isFlagship = anchorPerf >= 120;
+  const isHigh = !isFlagship && anchorPerf >= 85;
 
   const pickByTier = (
     list: HardwareSpec[],
@@ -467,10 +531,10 @@ export function suggestMissingParts(
     picked.CPU = effCpu;
   }
 
-  // 3) RAM
+  // 3) RAM (never suggest 8GB weak RAM)
   if (!effRam) {
-    const rams = byPriceAsc('RAM');
-    const minGb = req?.minRamGb ?? 16;
+    const rams = byPriceAsc('RAM').filter((s) => (s.ramGb ?? 0) >= 16);
+    const minGb = Math.max(16, req?.minRamGb ?? 16);
     const typePred = (s: HardwareSpec) => !effMb || s.ramType === effMb.ramType;
     const gbPred = (s: HardwareSpec) => typePred(s) && (s.ramGb ?? 0) >= minGb;
     effRam = rams.some(gbPred)

@@ -28,7 +28,12 @@ import {
   rollDailyNews,
 } from '../systems/EconomySystem';
 import { estimateItemMarketValue } from '../systems/DiagnosticsSystem';
-import { resolveBuildWithInventory } from '../systems/PcBuilderSystem';
+import {
+  buildAssembledPC,
+  planUltimateBuild,
+  resolveBuildWithInventory,
+  validatePcBuild,
+} from '../systems/PcBuilderSystem';
 import { clearGameSnapshot, loadGameSnapshot, saveGameSnapshot } from '../systems/SaveSystem';
 import {
   AssembledPC,
@@ -1579,6 +1584,7 @@ export class GameEngine {
         onToast: (t, tone) => this.toast(t, tone),
         onPcBuilt: (pc, orderCust) => this.handlePcBuilt(pc, orderCust),
         onQuickBuyParts: (items) => this.quickBuyPartsForBuilder(items),
+        onAutoBuildUltimate: (pcName, orderCust) => this.autoBuildUltimatePc(pcName, orderCust),
         onRepairItem: (uid) => {
           this.activeBenchItemUid = uid;
           this.openModal('WORKBENCH_ITEM');
@@ -1836,6 +1842,53 @@ export class GameEngine {
     this.toast(`${items.length} çatışmayan detal alındı və slotlara yerləşdirildi (-${total} ₼).`, 'ok');
     this.updateHud();
     this.renderActiveModal();
+    this.save(true);
+  }
+
+  private autoBuildUltimatePc(pcName: string, orderCustomer?: CustomerNPC): void {
+    const plan = planUltimateBuild(this.player.inventory, this.marketMultipliers);
+    if (this.player.cash < plan.totalCost) {
+      Object.assign(this.activePcParts, plan.fromInventory);
+      soundEngine.errorBuzz();
+      this.toast(
+        `Ən güclü PC üçün çatışmayan detallara ${plan.totalCost.toLocaleString('en-US')} ₼ lazımdır (kassa çatmır).`,
+        'danger'
+      );
+      this.renderActiveModal();
+      return;
+    }
+
+    const finalParts: PcPartsMap = { ...plan.fromInventory };
+    if (plan.totalCost > 0) {
+      this.player.cash -= plan.totalCost;
+      for (const m of plan.missingToBuy) {
+        const bought = generateNewWholesaleItem(m.spec.id, m.price);
+        this.player.inventory.push(bought);
+        finalParts[m.category] = bought;
+        this.player.stats.partsBought += 1;
+      }
+      this.recordExpense(this.player.activePlotId ?? this.starterPlotId, plan.totalCost);
+    }
+
+    const report = validatePcBuild(finalParts);
+    if (!report.compatible) {
+      Object.assign(this.activePcParts, finalParts);
+      soundEngine.errorBuzz();
+      this.toast('Uyğunluq xətası baş verdi.', 'danger');
+      this.renderActiveModal();
+      return;
+    }
+
+    const pc = buildAssembledPC(pcName, finalParts, report);
+    soundEngine.biosPostOk();
+    soundEngine.cashChime();
+    if (plan.missingToBuy.length > 0) {
+      this.toast(
+        `Çatışmayan ${plan.missingToBuy.length} fləqman detal alındı (-${plan.totalCost.toLocaleString('en-US')} ₼) və ən güclü PC yığıldı!`,
+        'ok'
+      );
+    }
+    this.handlePcBuilt(pc, orderCustomer);
     this.save(true);
   }
 
