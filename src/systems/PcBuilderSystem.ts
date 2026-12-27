@@ -351,6 +351,33 @@ export function findBestCompatibleBuild(
   };
 }
 
+export function estimateAssembledPcSalePrice(
+  parts: PcPartsMap,
+  benchmarkScore: number,
+  multipliers: Record<PartCategory, number>,
+  costBasis = 0
+): { partsMarketValue: number; salePrice: number } {
+  let partsMarketValue = 0;
+  for (const part of Object.values(parts)) {
+    if (!part) continue;
+    const sp = getSpec(part.specId);
+    partsMarketValue += Math.round(sp.basePrice * Math.max(1.0, multipliers[sp.category] ?? 1));
+  }
+  const mult =
+    benchmarkScore >= 240
+      ? 1.85
+      : benchmarkScore >= 180
+        ? 1.65
+        : benchmarkScore >= 120
+          ? 1.52
+          : 1.45;
+  const salePrice = Math.max(
+    Math.round(partsMarketValue * mult),
+    Math.round(costBasis * 1.4)
+  );
+  return { partsMarketValue, salePrice };
+}
+
 export interface MissingPartSuggestion {
   category: PartCategory;
   spec: HardwareSpec;
@@ -369,6 +396,37 @@ export function suggestMissingParts(
   const chosenStorage = activeParts.STORAGE ? getSpec(activeParts.STORAGE.specId) : null;
   const chosenCc = activeParts.CASE_COOLER ? getSpec(activeParts.CASE_COOLER.specId) : null;
 
+  const anchorPerf = Math.max(
+    chosenCpu?.perfScore ?? 0,
+    chosenGpu?.perfScore ?? 0,
+    chosenRam?.perfScore ?? 0,
+    chosenMb?.perfScore ?? 0
+  );
+  const isFlagship = anchorPerf >= 135;
+  const isHigh = !isFlagship && anchorPerf >= 95;
+
+  const pickByTier = (
+    list: HardwareSpec[],
+    predicate: (s: HardwareSpec) => boolean,
+    fallbackMinPerf = 0
+  ): HardwareSpec => {
+    const filtered = list.filter(predicate);
+    const pool = filtered.length > 0 ? filtered : list;
+    if (isFlagship) {
+      return [...pool].sort((a, b) => b.perfScore - a.perfScore)[0];
+    }
+    if (isHigh) {
+      return (
+        pool.find((s) => s.perfScore >= 90) ??
+        [...pool].sort((a, b) => b.perfScore - a.perfScore)[0]
+      );
+    }
+    return (
+      pool.find((s) => s.perfScore >= fallbackMinPerf) ??
+      pool[pool.length - 1]
+    );
+  };
+
   let effCpu = chosenCpu;
   let effMb = chosenMb;
   let effRam = chosenRam;
@@ -383,19 +441,17 @@ export function suggestMissingParts(
   // 1) Motherboard
   if (!effMb) {
     const mbs = byPriceAsc('MOTHERBOARD');
-    const strict = mbs.find(
-      (s) =>
-        (!effCpu || s.socket === effCpu.socket) &&
-        (!effRam || s.ramType === effRam.ramType) &&
-        (!effCc || effCc.formFactor !== 'mATX' || s.formFactor === 'mATX') &&
-        (!effCpu || effCpu.tdpWatts < 150 || (s.vrmTier ?? 1) >= 3)
-    );
-    const fallback = mbs.find(
-      (s) =>
-        (!effCpu || s.socket === effCpu.socket) &&
-        (!effRam || s.ramType === effRam.ramType)
-    );
-    effMb = strict ?? fallback ?? mbs[0];
+    const strictPredicate = (s: HardwareSpec) =>
+      (!effCpu || s.socket === effCpu.socket) &&
+      (!effRam || s.ramType === effRam.ramType) &&
+      (!effCc || effCc.formFactor !== 'mATX' || s.formFactor === 'mATX') &&
+      (!effCpu || effCpu.tdpWatts < 150 || (s.vrmTier ?? 1) >= 3);
+    const loosePredicate = (s: HardwareSpec) =>
+      (!effCpu || s.socket === effCpu.socket) &&
+      (!effRam || s.ramType === effRam.ramType);
+    effMb = mbs.some(strictPredicate)
+      ? pickByTier(mbs, strictPredicate)
+      : pickByTier(mbs, loosePredicate);
     picked.MOTHERBOARD = effMb;
   }
 
@@ -403,11 +459,11 @@ export function suggestMissingParts(
   if (!effCpu) {
     const cpus = byPriceAsc('CPU');
     const minCpuScore = req ? Math.min(95, req.minBenchmark * 0.7) : 70;
-    const sockMatches = cpus.filter((s) => !effMb || s.socket === effMb.socket);
-    effCpu =
-      sockMatches.find((s) => s.perfScore >= minCpuScore) ??
-      sockMatches[sockMatches.length - 1] ??
-      cpus[0];
+    effCpu = pickByTier(
+      cpus,
+      (s) => !effMb || s.socket === effMb.socket,
+      minCpuScore
+    );
     picked.CPU = effCpu;
   }
 
@@ -415,11 +471,11 @@ export function suggestMissingParts(
   if (!effRam) {
     const rams = byPriceAsc('RAM');
     const minGb = req?.minRamGb ?? 16;
-    const typeMatches = rams.filter((s) => !effMb || s.ramType === effMb.ramType);
-    effRam =
-      typeMatches.find((s) => (s.ramGb ?? 0) >= minGb) ??
-      typeMatches[typeMatches.length - 1] ??
-      rams[0];
+    const typePred = (s: HardwareSpec) => !effMb || s.ramType === effMb.ramType;
+    const gbPred = (s: HardwareSpec) => typePred(s) && (s.ramGb ?? 0) >= minGb;
+    effRam = rams.some(gbPred)
+      ? pickByTier(rams, gbPred)
+      : pickByTier(rams, typePred);
     picked.RAM = effRam;
   }
 
@@ -427,36 +483,35 @@ export function suggestMissingParts(
   if (!effGpu) {
     const gpus = byPriceAsc('GPU');
     const minGpuScore = req ? Math.min(125, req.minBenchmark * 0.8) : 65;
-    const fitMatches = gpus.filter(
-      (s) => !effCc || (s.gpuLengthMm ?? 0) <= (effCc.maxGpuLengthMm ?? 999)
+    effGpu = pickByTier(
+      gpus,
+      (s) => !effCc || (s.gpuLengthMm ?? 0) <= (effCc.maxGpuLengthMm ?? 999),
+      minGpuScore
     );
-    effGpu =
-      fitMatches.find((s) => s.perfScore >= minGpuScore) ??
-      fitMatches[fitMatches.length - 1] ??
-      gpus[0];
     picked.GPU = effGpu;
   }
 
   // 5) Storage
   if (!effStorage) {
     const sts = byPriceAsc('STORAGE');
-    effStorage =
-      sts.find((s) => s.id === 'st-nvme-500') ??
-      sts.find((s) => s.storageKind === 'NVME_GEN3') ??
-      sts[0];
+    effStorage = pickByTier(
+      sts,
+      (s) => s.storageKind === 'NVME_GEN4' || s.storageKind === 'NVME_GEN3',
+      50
+    );
     picked.STORAGE = effStorage;
   }
 
   // 6) Case + Cooler
   if (!effCc) {
     const ccs = byPriceAsc('CASE_COOLER');
-    const fit = ccs.find(
-      (s) =>
-        (!effMb || effMb.formFactor !== 'ATX' || s.formFactor === 'ATX') &&
-        (s.maxGpuLengthMm ?? 999) >= (effGpu?.gpuLengthMm ?? 0) &&
-        (s.coolingTdp ?? 0) >= (effCpu?.tdpWatts ?? 65)
-    );
-    effCc = fit ?? ccs[ccs.length - 1];
+    const fitPred = (s: HardwareSpec) =>
+      (!effMb || effMb.formFactor !== 'ATX' || s.formFactor === 'ATX') &&
+      (s.maxGpuLengthMm ?? 999) >= (effGpu?.gpuLengthMm ?? 0) &&
+      (s.coolingTdp ?? 0) >= (effCpu?.tdpWatts ?? 65);
+    effCc = ccs.some(fitPred)
+      ? pickByTier(ccs, fitPred)
+      : [...ccs].sort((a, b) => b.perfScore - a.perfScore)[0];
     picked.CASE_COOLER = effCc;
   }
 
@@ -472,10 +527,11 @@ export function suggestMissingParts(
       (effCc?.tdpWatts ?? 0) +
       25;
     const recW = Math.ceil((totalWatts * 1.32) / 50) * 50;
-    const good = psus.find(
-      (s) => s.psuQuality !== 'NONAME' && (s.psuWatts ?? 0) >= recW
-    );
-    picked.PSU = good ?? psus[psus.length - 1];
+    const goodPred = (s: HardwareSpec) =>
+      s.psuQuality !== 'NONAME' && (s.psuWatts ?? 0) >= recW;
+    picked.PSU = psus.some(goodPred)
+      ? pickByTier(psus, goodPred)
+      : [...psus].sort((a, b) => (b.psuWatts ?? 0) - (a.psuWatts ?? 0))[0];
   }
 
   const order: PartCategory[] = [
@@ -494,7 +550,7 @@ export function suggestMissingParts(
       out.push({
         category: cat,
         spec,
-        price: Math.round(spec.basePrice * (multipliers[spec.category] ?? 1)),
+        price: Math.round(spec.basePrice * Math.max(1.0, multipliers[spec.category] ?? 1)),
       });
     }
   }
@@ -552,93 +608,95 @@ export function resolveBuildWithInventory(
   }
 
   const fromInventory: PcPartsMap = { ...activeParts };
+  const allMbs = getSpecsByCategory('MOTHERBOARD');
 
-  // 1) CPU & Motherboard pairing from inventory
-  if (!fromInventory.CPU && !fromInventory.MOTHERBOARD) {
-    const chosenRamSpec = fromInventory.RAM ? getSpec(fromInventory.RAM.specId) : null;
-    let bestPairScore = -1;
-    let bestCpu: HardwareItem | null = null;
-    let bestMb: HardwareItem | null = null;
-    for (const c of byCat.CPU) {
-      const cs = getSpec(c.specId);
-      for (const m of byCat.MOTHERBOARD) {
-        const ms = getSpec(m.specId);
-        if (cs.socket !== ms.socket) continue;
-        if (chosenRamSpec && ms.ramType !== chosenRamSpec.ramType) continue;
-        const sc = cs.perfScore + ms.perfScore * 0.25;
-        if (sc > bestPairScore) {
-          bestPairScore = sc;
-          bestCpu = c;
-          bestMb = m;
+  // 1) GPU priority: pick strongest GPU in inventory (ignore cheap office cases unless user locked one)
+  if (!fromInventory.GPU && byCat.GPU.length > 0) {
+    if (activeParts.CASE_COOLER) {
+      const lockedMax = getSpec(activeParts.CASE_COOLER.specId).maxGpuLengthMm ?? 999;
+      fromInventory.GPU =
+        byCat.GPU.find((g) => (getSpec(g.specId).gpuLengthMm ?? 0) <= lockedMax) ?? null;
+    } else {
+      fromInventory.GPU = byCat.GPU[0];
+    }
+  }
+
+  // 2) Platform (CPU, MOTHERBOARD, RAM) joint flagship-first selection
+  const cpuCands: Array<HardwareItem | null> = activeParts.CPU
+    ? [activeParts.CPU]
+    : [...byCat.CPU, null];
+  const mbCands: Array<HardwareItem | null> = activeParts.MOTHERBOARD
+    ? [activeParts.MOTHERBOARD]
+    : [...byCat.MOTHERBOARD, null];
+  const ramCands: Array<HardwareItem | null> = activeParts.RAM
+    ? [activeParts.RAM]
+    : [...byCat.RAM, null];
+  const lockedCcSpec = activeParts.CASE_COOLER ? getSpec(activeParts.CASE_COOLER.specId) : null;
+
+  let bestTriScore = -1;
+  let bestTriCount = -1;
+  let bestTri: { cpu: HardwareItem | null; mb: HardwareItem | null; ram: HardwareItem | null } = {
+    cpu: activeParts.CPU,
+    mb: activeParts.MOTHERBOARD,
+    ram: activeParts.RAM,
+  };
+
+  const partWeight = (it: HardwareItem | null): number => {
+    if (!it) return 0;
+    const sp = getSpec(it.specId);
+    return sp.perfScore * (sp.basePrice >= 500 ? 2.5 : 1.0);
+  };
+
+  for (const cpu of cpuCands) {
+    const cs = cpu ? getSpec(cpu.specId) : null;
+    for (const mb of mbCands) {
+      const ms = mb ? getSpec(mb.specId) : null;
+      if (cs && ms && cs.socket !== ms.socket) continue;
+      if (lockedCcSpec && lockedCcSpec.formFactor === 'mATX' && ms?.formFactor === 'ATX') continue;
+      for (const ram of ramCands) {
+        const rs = ram ? getSpec(ram.specId) : null;
+        if (ms && rs && ms.ramType !== rs.ramType) continue;
+        if (cs && rs && !ms) {
+          const existsMb = allMbs.some((m) => m.socket === cs.socket && m.ramType === rs.ramType);
+          if (!existsMb) continue;
+        }
+        const score = partWeight(cpu) + partWeight(mb) + partWeight(ram);
+        const count = (cpu ? 1 : 0) + (mb ? 1 : 0) + (ram ? 1 : 0);
+        if (score > bestTriScore || (score === bestTriScore && count > bestTriCount)) {
+          bestTriScore = score;
+          bestTriCount = count;
+          bestTri = { cpu, mb, ram };
         }
       }
     }
-    if (bestCpu && bestMb) {
-      fromInventory.CPU = bestCpu;
-      fromInventory.MOTHERBOARD = bestMb;
-    } else if (byCat.CPU.length > 0) {
-      fromInventory.CPU = byCat.CPU[0];
-    } else if (byCat.MOTHERBOARD.length > 0) {
-      fromInventory.MOTHERBOARD = byCat.MOTHERBOARD[0];
-    }
-  } else if (fromInventory.CPU && !fromInventory.MOTHERBOARD) {
-    const cpuSpec = getSpec(fromInventory.CPU.specId);
-    const chosenRamSpec = fromInventory.RAM ? getSpec(fromInventory.RAM.specId) : null;
-    fromInventory.MOTHERBOARD =
-      byCat.MOTHERBOARD.find(
-        (m) =>
-          getSpec(m.specId).socket === cpuSpec.socket &&
-          (!chosenRamSpec || getSpec(m.specId).ramType === chosenRamSpec.ramType)
-      ) ?? null;
-  } else if (!fromInventory.CPU && fromInventory.MOTHERBOARD) {
-    const mbSpec = getSpec(fromInventory.MOTHERBOARD.specId);
-    fromInventory.CPU =
-      byCat.CPU.find((c) => getSpec(c.specId).socket === mbSpec.socket) ?? null;
   }
 
-  // 2) RAM
-  if (!fromInventory.RAM) {
-    const mbSpec = fromInventory.MOTHERBOARD ? getSpec(fromInventory.MOTHERBOARD.specId) : null;
-    const compatRams = byCat.RAM.filter(
-      (r) => !mbSpec || getSpec(r.specId).ramType === mbSpec.ramType
-    );
-    fromInventory.RAM =
-      (req
-        ? compatRams.find((r) => (getSpec(r.specId).ramGb ?? 0) >= req.minRamGb)
-        : compatRams[0]) ??
-      compatRams[0] ??
-      null;
-  }
+  fromInventory.CPU = bestTri.cpu;
+  fromInventory.MOTHERBOARD = bestTri.mb;
+  fromInventory.RAM = bestTri.ram;
 
-  // 3) GPU
-  if (!fromInventory.GPU) {
-    const ccSpec = fromInventory.CASE_COOLER ? getSpec(fromInventory.CASE_COOLER.specId) : null;
-    fromInventory.GPU =
-      byCat.GPU.find(
-        (g) => !ccSpec || (getSpec(g.specId).gpuLengthMm ?? 0) <= (ccSpec.maxGpuLengthMm ?? 999)
-      ) ?? null;
-  }
-
-  // 4) Storage
+  // 3) Storage
   if (!fromInventory.STORAGE && byCat.STORAGE.length > 0) {
     fromInventory.STORAGE = byCat.STORAGE[0];
   }
 
-  // 5) Case + Cooler
-  if (!fromInventory.CASE_COOLER) {
+  // 4) Case + Cooler (only accept if it fits MB, GPU and cools CPU reasonably)
+  if (!fromInventory.CASE_COOLER && byCat.CASE_COOLER.length > 0) {
     const mbSpec = fromInventory.MOTHERBOARD ? getSpec(fromInventory.MOTHERBOARD.specId) : null;
     const gpuSpec = fromInventory.GPU ? getSpec(fromInventory.GPU.specId) : null;
+    const cpuSpec = fromInventory.CPU ? getSpec(fromInventory.CPU.specId) : null;
     fromInventory.CASE_COOLER =
       byCat.CASE_COOLER.find((cc) => {
         const s = getSpec(cc.specId);
         return (
           (!mbSpec || mbSpec.formFactor !== 'ATX' || s.formFactor === 'ATX') &&
-          (s.maxGpuLengthMm ?? 999) >= (gpuSpec?.gpuLengthMm ?? 0)
+          (s.maxGpuLengthMm ?? 999) >= (gpuSpec?.gpuLengthMm ?? 0) &&
+          (s.coolingTdp ?? 0) >= (cpuSpec?.tdpWatts ?? 0) * 0.8
         );
       }) ?? null;
   }
 
-  // 6) PSU
+  // 5) PSU (only accept if strong enough for current draft and non-NONAME)
   if (!fromInventory.PSU && byCat.PSU.length > 0) {
     const totalWatts =
       (fromInventory.CPU ? getSpec(fromInventory.CPU.specId).tdpWatts : 0) +
@@ -653,9 +711,7 @@ export function resolveBuildWithInventory(
       byCat.PSU.find(
         (p) =>
           getSpec(p.specId).psuQuality !== 'NONAME' && (getSpec(p.specId).psuWatts ?? 0) >= recW
-      ) ??
-      byCat.PSU.find((p) => (getSpec(p.specId).psuWatts ?? 0) >= totalWatts) ??
-      null;
+      ) ?? null;
   }
 
   const missingToBuy = suggestMissingParts(fromInventory, multipliers, req);

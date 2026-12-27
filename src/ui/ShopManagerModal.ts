@@ -10,6 +10,7 @@ import {
   ShopPlot,
 } from '../types/models';
 import { estimateItemMarketValue } from '../systems/DiagnosticsSystem';
+import { estimateAssembledPcSalePrice } from '../systems/PcBuilderSystem';
 import { SupabaseService } from '../net/SupabaseService';
 
 export type ErpTab = 'BRANCHES' | 'INVENTORY' | 'STAFF' | 'RECOVERY';
@@ -168,12 +169,17 @@ export function renderErpModal(
       .map((item) => {
         const sp = getSpec(item.dieInspected ? item.specId : item.disguisedAsSpecId ?? item.specId);
         const mult = Math.max(1.0, multipliers[sp.category] ?? 1);
-        const marketCleanPrice = Math.round(sp.basePrice * mult * (item.condition >= 85 ? 1.0 : 0.92));
+        const marketCleanPrice = Math.round(sp.basePrice * mult * (item.condition >= 85 ? 1.15 : 1.0));
         const recPrice =
           item.fault === 'NONE'
             ? Math.max(15, marketCleanPrice)
             : estimateItemMarketValue(item, multipliers, true);
-        const quickSellPrice = Math.max(15, Math.round(recPrice * 0.78));
+        const quickSellPrice = Math.max(
+          15,
+          item.fault === 'NONE'
+            ? Math.round(sp.basePrice * mult * 0.85)
+            : Math.round(recPrice * 0.78)
+        );
         const onShelf = Boolean(item.shelfPrice);
         const shelfPlot = onShelf ? playerPlots.find((p) => p.plotId === item.branchPlotId) : undefined;
         return `
@@ -204,13 +210,12 @@ export function renderErpModal(
 
     const pcRows = player.assembledPCs
       .map((pc) => {
-        let partsMarketValue = 0;
-        for (const part of Object.values(pc.parts)) {
-          if (!part) continue;
-          const sp = getSpec(part.specId);
-          partsMarketValue += Math.round(sp.basePrice * Math.max(1.0, multipliers[sp.category] ?? 1));
-        }
-        const rec = Math.max(Math.round(partsMarketValue * 1.28), Math.round(pc.costBasis * 1.25));
+        const { partsMarketValue, salePrice } = estimateAssembledPcSalePrice(
+          pc.parts,
+          pc.benchmarkScore,
+          multipliers,
+          pc.costBasis
+        );
         const shelfPlot = pc.shelfPrice ? playerPlots.find((p) => p.plotId === pc.branchPlotId) : undefined;
         return `
           <tr>
@@ -219,13 +224,16 @@ export function renderErpModal(
               ${shelfPlot ? `<div style="font-size:10px;color:var(--accent-green);">Vitrin: ${shelfPlot.branchName}</div>` : ''}
             </td>
             <td>${pc.stabilityRisk >= 0.35 ? `<span class="tag bad">Risk</span>` : `<span class="tag ok">OK</span>`}</td>
-            <td class="mono">${pc.costBasis} ₼</td>
-            <td class="mono">${pc.shelfPrice ? `${pc.shelfPrice} ₼` : `${rec} ₼`}</td>
+            <td class="mono">
+              ${partsMarketValue.toLocaleString('en-US')} ₼
+              ${pc.costBasis < partsMarketValue ? `<div style="font-size:10px;color:#9aa7b6;">Alış: ${pc.costBasis.toLocaleString('en-US')} ₼</div>` : ''}
+            </td>
+            <td class="mono">${(pc.shelfPrice ? pc.shelfPrice : salePrice).toLocaleString('en-US')} ₼</td>
             <td>
               ${
                 pc.shelfPrice
                   ? `<button data-unpc="${pc.uid}" style="padding:3px 7px;font-size:11px;">Götür</button>`
-                  : `<button class="btn-primary" data-pcshelf="${pc.uid}" data-rec="${rec}" style="padding:3px 7px;font-size:11px;">Vitrin</button>`
+                  : `<button class="btn-primary" data-pcshelf="${pc.uid}" data-rec="${salePrice}" style="padding:3px 7px;font-size:11px;">Vitrin</button>`
               }
             </td>
           </tr>

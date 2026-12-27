@@ -1,7 +1,7 @@
 import { getSpec } from '../data/hardwareCatalog';
 import {
   buildAssembledPC,
-  findBestCompatibleBuild,
+  estimateAssembledPcSalePrice,
   resolveBuildWithInventory,
   validatePcBuild,
 } from '../systems/PcBuilderSystem';
@@ -145,6 +145,22 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
                 </div>`
               : ''
           }
+          ${(() => {
+            const hasAnyPart = Object.values(activeParts).some(Boolean);
+            const estParts = hasAnyPart ? activeParts : plan.fromInventory;
+            const estHas = Object.values(estParts).some(Boolean);
+            if (!estHas) return '';
+            const estRep = validatePcBuild(estParts);
+            const { partsMarketValue, salePrice } = estimateAssembledPcSalePrice(
+              estParts,
+              estRep.benchmarkScore,
+              ctx.marketMultipliers
+            );
+            return `<div style="padding:6px 8px;background:var(--bg-panel);border:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;font-size:11.5px;margin-top:6px;">
+              <span style="color:#9aa7b6;">Bazar maya: <strong class="mono">${partsMarketValue.toLocaleString('en-US')} ₼</strong></span>
+              <span style="color:var(--accent-green);">Satış: <strong class="mono">${salePrice.toLocaleString('en-US')} ₼</strong></span>
+            </div>`;
+          })()}
           ${
             missingList.length > 0
               ? `<div style="padding:7px 8px;background:var(--bg-panel);border:1px solid var(--accent-green);display:flex;flex-direction:column;gap:6px;margin-top:8px;">
@@ -152,7 +168,7 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
                     <strong>Çatışmayan ${missingList.length} detal:</strong> ${missingList.map((m) => m.spec.name).join(', ')}
                   </div>
                   <button class="btn-success" id="btn-buy-all-missing" ${player.cash < missingTotal ? 'disabled' : ''} style="padding:6px 10px;font-size:12px;">
-                    Çatışmayan Detalları Al (${missingList.length} ədəd · ${missingTotal} ₼)
+                    Çatışmayan Detalları Al (${missingList.length} ədəd · ${missingTotal.toLocaleString('en-US')} ₼)
                   </button>
                 </div>`
               : ''
@@ -216,23 +232,33 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
   });
 
   container.querySelector('#btn-auto-build-pc')?.addEventListener('click', () => {
-    const best = findBestCompatibleBuild(player.inventory, orderCustomer?.pcRequirement);
-    if (!best.parts) {
-      Object.assign(activeParts, plan.fromInventory);
+    const emptyParts: PcPartsMap = {
+      CPU: null,
+      MOTHERBOARD: null,
+      RAM: null,
+      GPU: null,
+      STORAGE: null,
+      PSU: null,
+      CASE_COOLER: null,
+    };
+    const autoPlan = resolveBuildWithInventory(
+      emptyParts,
+      player.inventory,
+      ctx.marketMultipliers,
+      orderCustomer?.pcRequirement
+    );
+    Object.assign(activeParts, autoPlan.fromInventory);
+
+    if (autoPlan.missingToBuy.length > 0) {
       soundEngine.errorBuzz();
-      if (missingList.length > 0) {
-        ctx.onToast(
-          `Əlindəki detallar yerləşdirildi. Çatışmayan ${missingList.length} detalı sağdakı düymədən ala bilərsən.`,
-          'info'
-        );
-      } else {
-        ctx.onToast(best.reason ?? 'Uyğun yığım tapılmadı.', 'danger');
-      }
+      ctx.onToast(
+        `Anbardakı ən güclü detallar seçildi. Çatışmayan ${autoPlan.missingToBuy.length} detalı sağdakı düymədən al.`,
+        'info'
+      );
       ctx.onRefresh();
       return;
     }
 
-    Object.assign(activeParts, best.parts);
     const autoReport = validatePcBuild(activeParts);
 
     if (orderCustomer?.pcRequirement) {
