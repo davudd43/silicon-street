@@ -1547,10 +1547,12 @@ export class GameEngine {
       renderPcBuilderModal(bodyEl, {
         player: this.player,
         activeParts: this.activePcParts,
+        marketMultipliers: this.marketMultipliers,
         orderCustomer: cust,
         onRefresh: () => this.renderActiveModal(),
         onToast: (t, tone) => this.toast(t, tone),
         onPcBuilt: (pc, orderCust) => this.handlePcBuilt(pc, orderCust),
+        onQuickBuyParts: (items) => this.quickBuyPartsForBuilder(items),
         onRejectOrder: (orderCust) => {
           soundEngine.click();
           this.toast(`${orderCust.name} sifarişi rədd edildi.`, 'info');
@@ -1785,6 +1787,31 @@ export class GameEngine {
     this.sendCustomerAway(cust);
     this.closeModal();
     this.updateHud();
+  }
+
+  private quickBuyPartsForBuilder(
+    items: Array<{ category: PartCategory; specId: string; price: number }>
+  ): void {
+    if (items.length === 0) return;
+    const total = items.reduce((sum, it) => sum + it.price, 0);
+    if (this.player.cash < total) {
+      soundEngine.errorBuzz();
+      this.toast('Kassada kifayət qədər pul yoxdur.', 'danger');
+      return;
+    }
+    this.player.cash -= total;
+    for (const it of items) {
+      const created = generateNewWholesaleItem(it.specId, it.price);
+      this.player.inventory.push(created);
+      this.activePcParts[it.category] = created;
+      this.player.stats.partsBought += 1;
+    }
+    this.recordExpense(this.player.activePlotId ?? this.starterPlotId, total);
+    soundEngine.cashChime();
+    this.toast(`${items.length} çatışmayan detal alındı və slotlara yerləşdirildi (-${total} ₼).`, 'ok');
+    this.updateHud();
+    this.renderActiveModal();
+    this.save(true);
   }
 
   private handlePcBuilt(pc: AssembledPC, orderCustomer?: CustomerNPC): void {

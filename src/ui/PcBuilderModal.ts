@@ -2,6 +2,7 @@ import { getSpec } from '../data/hardwareCatalog';
 import {
   buildAssembledPC,
   findBestCompatibleBuild,
+  suggestMissingParts,
   validatePcBuild,
 } from '../systems/PcBuilderSystem';
 import { soundEngine } from '../audio/SoundEngine';
@@ -16,10 +17,12 @@ import {
 export interface PcBuilderContext {
   player: PlayerState;
   activeParts: PcPartsMap;
+  marketMultipliers: Record<PartCategory, number>;
   orderCustomer?: CustomerNPC;
   onRefresh: () => void;
   onToast: (text: string, tone?: 'info' | 'ok' | 'danger') => void;
   onPcBuilt: (pc: AssembledPC, deliverToCustomer?: CustomerNPC) => void;
+  onQuickBuyParts: (items: Array<{ category: PartCategory; specId: string; price: number }>) => void;
   onRejectOrder?: (customer: CustomerNPC) => void;
   onNavigateWholesale?: () => void;
 }
@@ -37,9 +40,17 @@ const SLOTS: Array<[PartCategory, string]> = [
 export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderContext): void {
   const { player, activeParts, orderCustomer } = ctx;
   const report = validatePcBuild(activeParts);
+  const missingList = suggestMissingParts(
+    activeParts,
+    ctx.marketMultipliers,
+    orderCustomer?.pcRequirement
+  );
+  const missingByCat = new Map(missingList.map((m) => [m.category, m]));
+  const missingTotal = missingList.reduce((sum, m) => sum + m.price, 0);
 
   const slotsHtml = SLOTS.map(([cat, shortLabel]) => {
     const chosen = activeParts[cat];
+    const sug = missingByCat.get(cat);
     const available = player.inventory.filter(
       (i) => !i.shelfPrice && getSpec(i.specId).category === cat
     );
@@ -56,12 +67,17 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       .join('');
 
     return `
-      <div style="display:flex;align-items:center;gap:8px;padding:5px 6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
-        <strong style="width:76px;font-size:12px;">${shortLabel}</strong>
-        <select data-slot="${cat}" style="flex:1;padding:4px 6px;font-size:12px;">
+      <div style="display:flex;align-items:center;gap:6px;padding:5px 6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+        <strong style="width:72px;font-size:12px;flex-shrink:0;">${shortLabel}</strong>
+        <select data-slot="${cat}" style="flex:1;min-width:0;padding:4px 6px;font-size:12px;">
           <option value="">Seç (${available.length})</option>
           ${options}
         </select>
+        ${
+          sug
+            ? `<button data-quick-buy-slot="${cat}" ${player.cash < sug.price ? 'disabled' : ''} title="${sug.spec.name} al" style="padding:4px 7px;font-size:11px;white-space:nowrap;flex-shrink:0;">+ Al · ${sug.price} ₼</button>`
+            : ''
+        }
       </div>
     `;
   }).join('');
@@ -124,6 +140,18 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
                 </div>`
               : ''
           }
+          ${
+            missingList.length > 0
+              ? `<div style="padding:7px 8px;background:var(--bg-panel);border:1px solid var(--accent-green);display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+                  <div style="font-size:11px;color:#cbd5e1;line-height:1.35;">
+                    <strong>Çatışmayan ${missingList.length} detal:</strong> ${missingList.map((m) => m.spec.name).join(', ')}
+                  </div>
+                  <button class="btn-success" id="btn-buy-all-missing" ${player.cash < missingTotal ? 'disabled' : ''} style="padding:6px 10px;font-size:12px;">
+                    Çatışmayan Detalları Al (${missingList.length} ədəd · ${missingTotal} ₼)
+                  </button>
+                </div>`
+              : ''
+          }
         </div>
 
         <div style="display:flex;flex-direction:column;gap:6px;">
@@ -152,6 +180,22 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       soundEngine.click();
       ctx.onRefresh();
     });
+  });
+
+  container.querySelectorAll<HTMLButtonElement>('[data-quick-buy-slot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.quickBuySlot as PartCategory;
+      const sug = missingByCat.get(cat);
+      if (!sug) return;
+      ctx.onQuickBuyParts([{ category: sug.category, specId: sug.spec.id, price: sug.price }]);
+    });
+  });
+
+  container.querySelector('#btn-buy-all-missing')?.addEventListener('click', () => {
+    if (missingList.length === 0) return;
+    ctx.onQuickBuyParts(
+      missingList.map((m) => ({ category: m.category, specId: m.spec.id, price: m.price }))
+    );
   });
 
   container.querySelector('#btn-auto-build-pc')?.addEventListener('click', () => {
