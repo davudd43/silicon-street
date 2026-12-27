@@ -168,7 +168,13 @@ export function renderErpModal(
     const partRows = player.inventory
       .map((item) => {
         const sp = getSpec(item.dieInspected ? item.specId : item.disguisedAsSpecId ?? item.specId);
-        const recPrice = estimateItemMarketValue(item, multipliers, true);
+        const mult = multipliers[sp.category] ?? 1;
+        const marketCleanPrice = Math.round(sp.basePrice * mult * (item.condition >= 85 ? 1.0 : 0.92));
+        const recPrice =
+          item.fault === 'NONE'
+            ? Math.max(15, marketCleanPrice)
+            : estimateItemMarketValue(item, multipliers, true);
+        const quickSellPrice = Math.max(15, Math.round(recPrice * 0.78));
         const onShelf = Boolean(item.shelfPrice);
         const shelfPlot = onShelf ? playerPlots.find((p) => p.plotId === item.branchPlotId) : undefined;
         return `
@@ -190,7 +196,7 @@ export function renderErpModal(
                   ? `<button data-unshelf="${item.uid}" style="padding:3px 7px;font-size:11px;">Götür</button>`
                   : `<button class="btn-success" data-shelf="${item.uid}" data-rec="${recPrice}" style="padding:3px 7px;font-size:11px;">Vitrin</button>`
               }
-              <button data-qsell="${item.uid}" data-qprice="${Math.max(15, Math.round(recPrice * 0.72))}" title="Dərhal topdançılara sat" style="padding:3px 7px;font-size:11px;">Sat (${Math.max(15, Math.round(recPrice * 0.72))}₼)</button>
+              <button data-qsell="${item.uid}" data-qprice="${quickSellPrice}" title="Dərhal topdançılara sat" style="padding:3px 7px;font-size:11px;">Sat (${quickSellPrice}₼)</button>
             </td>
           </tr>
         `;
@@ -199,7 +205,13 @@ export function renderErpModal(
 
     const pcRows = player.assembledPCs
       .map((pc) => {
-        const rec = Math.round(pc.costBasis * 1.32);
+        let partsMarketValue = 0;
+        for (const part of Object.values(pc.parts)) {
+          if (!part) continue;
+          const sp = getSpec(part.specId);
+          partsMarketValue += Math.round(sp.basePrice * (multipliers[sp.category] ?? 1));
+        }
+        const rec = Math.max(Math.round(partsMarketValue * 1.28), Math.round(pc.costBasis * 1.25));
         const shelfPlot = pc.shelfPrice ? playerPlots.find((p) => p.plotId === pc.branchPlotId) : undefined;
         return `
           <tr>
