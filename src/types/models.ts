@@ -195,6 +195,7 @@ export interface ShopPlot {
   wallColor: string;
   awningColor: string;
   floorTone: string;
+  themeId?: string;
 }
 
 export interface PcRequirement {

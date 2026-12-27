@@ -13,7 +13,7 @@ import {
 } from '../data/neighborhoodMap';
 import { soundEngine } from '../audio/SoundEngine';
 import { WorldRenderer } from '../graphics/Renderer';
-import { AuthResult, SupabaseService } from '../net/SupabaseService';
+import { AuthResult, FounderAccountRow, SupabaseService } from '../net/SupabaseService';
 import {
   getOfferAcceptanceChance,
   spawnAngryReturnCustomer,
@@ -62,7 +62,7 @@ import {
 } from '../ui/ShopManagerModal';
 import { CatalogTab, renderHardwareGuideModal } from '../ui/HardwareGuideModal';
 import { StoreTab, renderStyleStoreModal } from '../ui/StyleStoreModal';
-import { getPlayerSkin, getShopTheme } from '../data/cosmeticsCatalog';
+import { PLAYER_SKINS, SHOP_THEMES, getPlayerSkin, getShopTheme } from '../data/cosmeticsCatalog';
 import { renderWorkbenchModal } from '../ui/WorkbenchModal';
 import { Icons } from '../ui/Icons';
 import {
@@ -141,6 +141,8 @@ export class GameEngine {
   private activeErpTab: ErpTab = 'BRANCHES';
   private activeCatalogTab: CatalogTab = 'GPU';
   private activeStoreTab: StoreTab = 'SHOP_THEME';
+  private founderAccounts: FounderAccountRow[] = [];
+  private founderLoading = false;
   private activeBenchItemUid: string | null = null;
   private activeCustomerId: string | null = null;
   private activeRivalPlotId: number | null = null;
@@ -209,6 +211,7 @@ export class GameEngine {
               plot.wallColor = theme.wallColor;
               plot.awningColor = theme.awningColor;
               plot.floorTone = theme.floorTone;
+              plot.themeId = theme.id;
             }
           }
         }
@@ -235,6 +238,7 @@ export class GameEngine {
           plot.wallColor = theme.wallColor;
           plot.awningColor = theme.awningColor;
           plot.floorTone = theme.floorTone;
+          plot.themeId = theme.id;
         }
       },
       onPlotReleased: (plotId) => {
@@ -251,6 +255,33 @@ export class GameEngine {
         plot.wallColor = '#36414f';
         plot.awningColor = '#526578';
         plot.floorTone = '#2a241d';
+        plot.themeId = undefined;
+      },
+      onGithubSkinChanged: (targetUsername, granted) => {
+        if (targetUsername.trim().toLowerCase() !== this.player.name.trim().toLowerCase()) return;
+        const cos = this.ensureCosmetics();
+        if (granted) {
+          if (!cos.ownedSkins.includes('github_contrib')) cos.ownedSkins.push('github_contrib');
+          if (!cos.ownedShopThemes.includes('github_hq')) cos.ownedShopThemes.push('github_hq');
+          soundEngine.cashChime();
+          this.toast('Founder sənə GitHub Töhfəçisi skin və dükan mövzusu verdi!', 'ok');
+        } else {
+          cos.ownedSkins = cos.ownedSkins.filter((id) => id !== 'github_contrib');
+          cos.ownedShopThemes = cos.ownedShopThemes.filter((id) => id !== 'github_hq');
+          if (cos.equippedSkin === 'github_contrib') cos.equippedSkin = 'classic';
+          if (cos.equippedShopTheme === 'github_hq') {
+            cos.equippedShopTheme = 'classic';
+            this.applyEquippedShopTheme();
+          }
+          this.toast('GitHub Töhfəçisi skini geri alındı.', 'info');
+        }
+        this.supabase.broadcastPlayer(
+          this.player,
+          this.plots.filter((p) => p.isPlayerOwned).length,
+          true
+        );
+        if (this.activeModal === 'STORE') this.renderActiveModal();
+        this.save(true);
       },
       onAuctionBid: (lotId, bid, bidderId, bidderName) => {
         if (this.activeAuction && this.activeAuction.id === lotId && bid > this.activeAuction.currentBid) {
@@ -347,6 +378,9 @@ export class GameEngine {
       },
     ];
     inv[0].originNote = 'Başlanğıc stok';
+    const starter5090 = generateNewWholesaleItem('gpu-rtx-5090', 0);
+    starter5090.originNote = 'Yeni hesab hədiyyəsi';
+    inv.push(starter5090);
 
     const plot = this.plots.find((p) => p.plotId === starterPlotId) ?? this.plots[0];
     const spawnX = (plot.x + plot.w / 2) * TILE_SIZE;
@@ -492,12 +526,33 @@ export class GameEngine {
           equippedSkin: 'classic',
         };
       }
+      this.syncServerExclusiveCosmetics(auth.grantedSkins ?? [], auth.grantedShopThemes ?? []);
       this.applyEquippedShopTheme();
     } else {
       this.player = this.createStarterPlayer(auth.accountId, auth.username, starterId);
       this.day = 1;
       this.gameMinutes = 540;
       this.pendingReturns = [];
+      this.syncServerExclusiveCosmetics(auth.grantedSkins ?? [], auth.grantedShopThemes ?? []);
+      this.applyEquippedShopTheme();
+    }
+
+    if (auth.ogGiftPending) {
+      const ogRes = await this.supabase.claimOgGiftAuthenticated();
+      if (ogRes.ok && ogRes.claimed) {
+        this.player.cash += 15000;
+        for (let i = 0; i < 5; i++) {
+          const giftGpu = generateNewWholesaleItem('gpu-rtx-5090', 0);
+          giftGpu.originNote = 'İlk 3 oyunçu hədiyyəsi';
+          this.player.inventory.push(giftGpu);
+        }
+        const cos = this.ensureCosmetics();
+        if (!cos.ownedSkins.includes('og_pioneer')) cos.ownedSkins.push('og_pioneer');
+        if (!cos.ownedShopThemes.includes('og_pioneer_hq')) cos.ownedShopThemes.push('og_pioneer_hq');
+        soundEngine.cashChime();
+        this.toast('İlk 3 oyunçu hədiyyəsi: +15,000 ₼, 5× RTX 5090 və Özəl OG Skini!', 'ok');
+        this.save(true);
+      }
     }
 
     this.map = buildNeighborhoodMap(this.plots);
@@ -1368,6 +1423,9 @@ export class GameEngine {
     this.moveTarget = null;
     document.getElementById('modal-backdrop')?.classList.add('open');
     this.syncBusyUiClass();
+    if (kind === 'STORE' && this.isFounderUser()) {
+      void this.refreshFounderAccounts();
+    }
     this.renderActiveModal();
   }
 
@@ -1573,15 +1631,28 @@ export class GameEngine {
     } else if (this.activeModal === 'STORE') {
       titleEl.textContent = 'Dizayn Mağazası';
       renderStyleStoreModal(bodyEl, this.activeStoreTab, this.player, {
+        isFounder: this.isFounderUser(),
+        founderAccounts: this.founderAccounts,
+        founderLoading: this.founderLoading,
         onTab: (tab) => {
           this.activeStoreTab = tab;
           soundEngine.click();
-          this.renderActiveModal();
+          if (tab === 'FOUNDER_ADMIN' && this.isFounderUser()) {
+            void this.refreshFounderAccounts();
+          } else {
+            this.renderActiveModal();
+          }
         },
         onBuyTheme: (themeId) => this.buyShopTheme(themeId),
         onEquipTheme: (themeId) => this.equipShopTheme(themeId),
         onBuySkin: (skinId) => this.buyPlayerSkin(skinId),
         onEquipSkin: (skinId) => this.equipPlayerSkin(skinId),
+        onRefreshFounderAccounts: () => {
+          void this.refreshFounderAccounts();
+        },
+        onSetGithubSkin: (username, grant) => {
+          void this.setGithubSkinForUser(username, grant);
+        },
       });
     } else if (this.activeModal === 'NAV') {
       winEl.classList.add('narrow');
@@ -1804,6 +1875,93 @@ export class GameEngine {
     return this.player.cosmetics;
   }
 
+  private isFounderUser(): boolean {
+    return this.player.name.trim().toLowerCase() === 'fazil';
+  }
+
+  private syncServerExclusiveCosmetics(grantedSkins: string[], grantedThemes: string[]): void {
+    const cos = this.ensureCosmetics();
+    const allowedSkins = new Set(grantedSkins);
+    const allowedThemes = new Set(grantedThemes);
+
+    if (this.isFounderUser()) {
+      allowedSkins.add('founder_skin');
+      allowedThemes.add('founder_hq');
+    }
+
+    for (const id of allowedSkins) {
+      if (!cos.ownedSkins.includes(id)) cos.ownedSkins.push(id);
+    }
+    for (const id of allowedThemes) {
+      if (!cos.ownedShopThemes.includes(id)) cos.ownedShopThemes.push(id);
+    }
+
+    const exclusiveSkinIds = new Set(PLAYER_SKINS.filter((s) => s.exclusive).map((s) => s.id));
+    const exclusiveThemeIds = new Set(SHOP_THEMES.filter((t) => t.exclusive).map((t) => t.id));
+
+    cos.ownedSkins = cos.ownedSkins.filter(
+      (id) => !exclusiveSkinIds.has(id) || allowedSkins.has(id)
+    );
+    cos.ownedShopThemes = cos.ownedShopThemes.filter(
+      (id) => !exclusiveThemeIds.has(id) || allowedThemes.has(id)
+    );
+
+    if (exclusiveSkinIds.has(cos.equippedSkin) && !allowedSkins.has(cos.equippedSkin)) {
+      cos.equippedSkin = 'classic';
+    }
+    if (exclusiveThemeIds.has(cos.equippedShopTheme) && !allowedThemes.has(cos.equippedShopTheme)) {
+      cos.equippedShopTheme = 'classic';
+    }
+  }
+
+  private async refreshFounderAccounts(): Promise<void> {
+    if (!this.isFounderUser()) return;
+    this.founderLoading = true;
+    if (this.activeModal === 'STORE') this.renderActiveModal();
+    const res = await this.supabase.listAccountsForFounder();
+    this.founderLoading = false;
+    if (res.ok) {
+      this.founderAccounts = res.accounts;
+    } else if (res.error) {
+      this.toast(res.error, 'danger');
+    }
+    if (this.activeModal === 'STORE') this.renderActiveModal();
+  }
+
+  private async setGithubSkinForUser(targetUsername: string, grant: boolean): Promise<void> {
+    if (!this.isFounderUser()) return;
+    const res = await this.supabase.setGithubSkinForUser(targetUsername, grant);
+    if (!res.ok) {
+      soundEngine.errorBuzz();
+      this.toast(res.error ?? 'GitHub skini dəyişdirilə bilmədi.', 'danger');
+      return;
+    }
+    soundEngine.cashChime();
+    this.toast(
+      grant
+        ? `${res.username} üçün GitHub skini verildi.`
+        : `${res.username} hesabından GitHub skini geri alındı.`,
+      'ok'
+    );
+    if (targetUsername.trim().toLowerCase() === this.player.name.trim().toLowerCase()) {
+      const cos = this.ensureCosmetics();
+      if (grant) {
+        if (!cos.ownedSkins.includes('github_contrib')) cos.ownedSkins.push('github_contrib');
+        if (!cos.ownedShopThemes.includes('github_hq')) cos.ownedShopThemes.push('github_hq');
+      } else {
+        cos.ownedSkins = cos.ownedSkins.filter((id) => id !== 'github_contrib');
+        cos.ownedShopThemes = cos.ownedShopThemes.filter((id) => id !== 'github_hq');
+        if (cos.equippedSkin === 'github_contrib') cos.equippedSkin = 'classic';
+        if (cos.equippedShopTheme === 'github_hq') {
+          cos.equippedShopTheme = 'classic';
+          this.applyEquippedShopTheme();
+        }
+      }
+      this.save(true);
+    }
+    await this.refreshFounderAccounts();
+  }
+
   private applyEquippedShopTheme(): void {
     const theme = getShopTheme(this.player.cosmetics?.equippedShopTheme);
     for (const p of this.plots) {
@@ -1811,6 +1969,7 @@ export class GameEngine {
         p.wallColor = theme.wallColor;
         p.awningColor = theme.awningColor;
         p.floorTone = theme.floorTone;
+        p.themeId = theme.id;
       }
     }
   }
@@ -1820,6 +1979,11 @@ export class GameEngine {
     const cos = this.ensureCosmetics();
     if (cos.ownedShopThemes.includes(theme.id)) {
       this.equipShopTheme(theme.id);
+      return;
+    }
+    if (theme.exclusive) {
+      soundEngine.errorBuzz();
+      this.toast('Bu eksklüziv dükan dizaynı pulla satılmır.', 'danger');
       return;
     }
     if (this.player.cash < theme.price) {
@@ -1846,7 +2010,7 @@ export class GameEngine {
   private equipShopTheme(themeId: string): void {
     const theme = getShopTheme(themeId);
     const cos = this.ensureCosmetics();
-    if (!cos.ownedShopThemes.includes(theme.id) && theme.price > 0) return;
+    if (!cos.ownedShopThemes.includes(theme.id) && (theme.exclusive || theme.price > 0)) return;
     cos.equippedShopTheme = theme.id;
     this.applyEquippedShopTheme();
     this.supabase.broadcastPlayer(
@@ -1865,6 +2029,11 @@ export class GameEngine {
     const cos = this.ensureCosmetics();
     if (cos.ownedSkins.includes(skin.id)) {
       this.equipPlayerSkin(skin.id);
+      return;
+    }
+    if (skin.exclusive) {
+      soundEngine.errorBuzz();
+      this.toast('Bu eksklüziv xarakter dizaynı pulla satılmır.', 'danger');
       return;
     }
     if (this.player.cash < skin.price) {
@@ -1890,7 +2059,7 @@ export class GameEngine {
   private equipPlayerSkin(skinId: string): void {
     const skin = getPlayerSkin(skinId);
     const cos = this.ensureCosmetics();
-    if (!cos.ownedSkins.includes(skin.id) && skin.price > 0) return;
+    if (!cos.ownedSkins.includes(skin.id) && (skin.exclusive || skin.price > 0)) return;
     cos.equippedSkin = skin.id;
     this.supabase.broadcastPlayer(
       this.player,
@@ -1950,6 +2119,7 @@ export class GameEngine {
     plot.wallColor = '#36414f';
     plot.awningColor = '#526578';
     plot.floorTone = '#2a241d';
+    plot.themeId = undefined;
     plot.ledger = {
       todayRevenue: 0,
       todayExpense: 0,

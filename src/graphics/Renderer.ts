@@ -567,6 +567,7 @@ export class WorldRenderer {
       list.push({
         y: rp.y,
         draw: () => {
+          const skinObj = rp.isBot ? null : getPlayerSkin(rp.skinId ?? 'classic');
           const pal = rp.isBot
             ? {
                 skin: '#e0b490',
@@ -576,13 +577,37 @@ export class WorldRenderer {
                 pants: '#1c2128',
                 shoes: '#0f1216',
               }
-            : getPlayerSkin(rp.skinId ?? 'classic').palette;
-          this.atlas.drawCharacter(ctx, rp.x, rp.y, rp.dir, rp.walkFrame, pal, 1);
+            : skinObj!.palette;
+          this.atlas.drawCharacter(
+            ctx,
+            rp.x,
+            rp.y,
+            rp.dir,
+            rp.walkFrame,
+            pal,
+            1,
+            skinObj?.badgeKind
+          );
+          const isFounderRemote =
+            !rp.isBot &&
+            (rp.skinId === 'founder_skin' || rp.name.trim().toLowerCase() === 'fazil');
+          const isGithubRemote = !rp.isBot && rp.skinId === 'github_contrib';
           tags.push({
             wx: rp.x,
-            wy: rp.y - 38,
-            text: `${rp.isBot ? '' : 'ONL · '}${rp.name}`,
-            accent: rp.isBot ? '#6c8299' : '#2ea043',
+            wy: rp.y - (skinObj?.badgeKind === 'FOUNDER' ? 46 : 38),
+            text: isFounderRemote
+              ? `★ FOUNDER · ${rp.name}`
+              : isGithubRemote
+                ? `GH · ${rp.name}`
+                : `${rp.isBot ? '' : 'ONL · '}${rp.name}`,
+            accent: isFounderRemote
+              ? '#ffbe2e'
+              : isGithubRemote
+                ? '#f0f6fc'
+                : rp.isBot
+                  ? '#6c8299'
+                  : '#2ea043',
+            textColor: isFounderRemote ? '#ffe082' : isGithubRemote ? '#ffffff' : undefined,
             size: 'sm',
           });
         },
@@ -592,22 +617,31 @@ export class WorldRenderer {
     list.push({
       y: state.player.y,
       draw: () => {
-        const playerPalette = getPlayerSkin(state.player.cosmetics?.equippedSkin).palette;
+        const playerSkin = getPlayerSkin(state.player.cosmetics?.equippedSkin);
         this.atlas.drawCharacter(
           ctx,
           state.player.x,
           state.player.y,
           state.player.dir,
           state.player.walkFrame,
-          playerPalette,
-          1.05
+          playerSkin.palette,
+          1.05,
+          playerSkin.badgeKind
         );
+        const isFounderSelf =
+          playerSkin.id === 'founder_skin' ||
+          state.player.name.trim().toLowerCase() === 'fazil';
+        const isGithubSelf = playerSkin.id === 'github_contrib';
         tags.push({
           wx: state.player.x,
-          wy: state.player.y - 41,
-          text: state.player.name,
-          accent: '#d9822b',
-          textColor: '#ffd48a',
+          wy: state.player.y - (playerSkin.badgeKind === 'FOUNDER' ? 49 : 41),
+          text: isFounderSelf
+            ? `★ FOUNDER · ${state.player.name}`
+            : isGithubSelf
+              ? `GH · ${state.player.name}`
+              : state.player.name,
+          accent: isFounderSelf ? '#ffbe2e' : isGithubSelf ? '#f0f6fc' : '#d9822b',
+          textColor: isFounderSelf ? '#ffe082' : isGithubSelf ? '#ffffff' : '#ffd48a',
           size: 'sm',
         });
       },
@@ -704,8 +738,88 @@ export class WorldRenderer {
           ctx.fillRect(ax, awnY, 6, 7);
         }
 
-        ctx.strokeStyle = '#526275';
-        ctx.lineWidth = 1.2;
+        // Exclusive roof emblem for Founder / GitHub / OG themes
+        if (plot.themeId === 'founder_hq') {
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          ctx.fillStyle = '#0c1017';
+          ctx.fillRect(cx - 22, cy - 16, 44, 32);
+          ctx.strokeStyle = '#ffbe2e';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(cx - 22, cy - 16, 44, 32);
+          ctx.fillStyle = '#ffbe2e';
+          ctx.beginPath();
+          ctx.moveTo(cx - 12, cy + 8);
+          ctx.lineTo(cx - 12, cy - 5);
+          ctx.lineTo(cx - 5, cy + 1);
+          ctx.lineTo(cx, cy - 9);
+          ctx.lineTo(cx + 5, cy + 1);
+          ctx.lineTo(cx + 12, cy - 5);
+          ctx.lineTo(cx + 12, cy + 8);
+          ctx.closePath();
+          ctx.fill();
+        } else if (plot.themeId === 'github_hq') {
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          ctx.fillStyle = '#0d1117';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#f0f6fc';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          // Crisp white Octocat silhouette
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(cx, cy - 1, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(cx - 8.5, cy - 4);
+          ctx.lineTo(cx - 7.5, cy - 12);
+          ctx.lineTo(cx - 2.5, cy - 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(cx + 8.5, cy - 4);
+          ctx.lineTo(cx + 7.5, cy - 12);
+          ctx.lineTo(cx + 2.5, cy - 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillRect(cx - 5, cy + 6, 10, 9);
+          ctx.fillRect(cx - 10, cy + 8, 5, 3);
+        } else if (plot.themeId === 'og_pioneer_hq') {
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          ctx.fillStyle = '#0e1f26';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 16);
+          ctx.lineTo(cx + 18, cy);
+          ctx.lineTo(cx, cy + 16);
+          ctx.lineTo(cx - 18, cy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#4fd1c5';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.fillStyle = '#ffd04d';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 7);
+          ctx.lineTo(cx + 7, cy);
+          ctx.lineTo(cx, cy + 7);
+          ctx.lineTo(cx - 7, cy);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        ctx.strokeStyle =
+          plot.themeId === 'founder_hq'
+            ? '#ffbe2e'
+            : plot.themeId === 'github_hq'
+              ? '#f0f6fc'
+              : plot.themeId === 'og_pioneer_hq'
+                ? '#4fd1c5'
+                : '#526275';
+        ctx.lineWidth = plot.themeId === 'founder_hq' || plot.themeId === 'github_hq' ? 2 : 1.2;
         ctx.strokeRect(px + 0.6, roofY + 0.6, pw - 1.2, roofH - 1.2);
         ctx.restore();
       }

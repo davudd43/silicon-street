@@ -30,6 +30,16 @@ export interface AuthResult {
   starterPlotId?: number;
   ownedPlots?: number[];
   saveJson?: GameSnapshot | null;
+  grantedSkins?: string[];
+  grantedShopThemes?: string[];
+  ogGiftPending?: boolean;
+}
+
+export interface FounderAccountRow {
+  id: string;
+  username: string;
+  grantedSkins: string[];
+  grantedShopThemes: string[];
 }
 
 export interface PersistedBranchRow {
@@ -45,6 +55,7 @@ export interface SupabaseCallbacks {
   onTradeMessage: (msg: TradeMessage, isHistory?: boolean) => void;
   onPlotClaimed: (plotId: number, ownerId: string, ownerName: string, branchName: string) => void;
   onPlotReleased: (plotId: number) => void;
+  onGithubSkinChanged?: (targetUsername: string, granted: boolean) => void;
   onAuctionBid: (lotId: string, bid: number, bidderId: string, bidderName: string) => void;
   onListingAdded: (listing: PublicListing) => void;
   onListingRemoved: (listingId: string) => void;
@@ -198,6 +209,9 @@ export class SupabaseService {
         starterPlotId: Number(res.starter_plot_id ?? 1),
         ownedPlots: Array.isArray(res.owned_plots) ? (res.owned_plots as number[]) : [Number(res.starter_plot_id ?? 1)],
         saveJson: (res.save_json as GameSnapshot | null) ?? null,
+        grantedSkins: Array.isArray(res.granted_skins) ? (res.granted_skins as string[]) : [],
+        grantedShopThemes: Array.isArray(res.granted_shop_themes) ? (res.granted_shop_themes as string[]) : [],
+        ogGiftPending: Boolean(res.og_gift_pending),
       };
     }
 
@@ -263,6 +277,9 @@ export class SupabaseService {
         starterPlotId: Number(res.starter_plot_id ?? 1),
         ownedPlots: Array.isArray(res.owned_plots) ? (res.owned_plots as number[]) : [Number(res.starter_plot_id ?? 1)],
         saveJson: (res.save_json as GameSnapshot | null) ?? null,
+        grantedSkins: Array.isArray(res.granted_skins) ? (res.granted_skins as string[]) : [],
+        grantedShopThemes: Array.isArray(res.granted_shop_themes) ? (res.granted_shop_themes as string[]) : [],
+        ogGiftPending: Boolean(res.og_gift_pending),
       };
     }
 
@@ -305,6 +322,9 @@ export class SupabaseService {
         starterPlotId: Number(res.starter_plot_id ?? 1),
         ownedPlots: Array.isArray(res.owned_plots) ? (res.owned_plots as number[]) : [Number(res.starter_plot_id ?? 1)],
         saveJson: (res.save_json as GameSnapshot | null) ?? null,
+        grantedSkins: Array.isArray(res.granted_skins) ? (res.granted_skins as string[]) : [],
+        grantedShopThemes: Array.isArray(res.granted_shop_themes) ? (res.granted_shop_themes as string[]) : [],
+        ogGiftPending: Boolean(res.og_gift_pending),
       };
     }
 
@@ -543,6 +563,91 @@ export class SupabaseService {
     return { ok: true };
   }
 
+  public async claimOgGiftAuthenticated(): Promise<{ ok: boolean; claimed: boolean }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('claim_og_gift_auth', { p_token: token });
+      if (error) return { ok: false, claimed: false };
+      const res = data as { ok?: boolean; claimed?: boolean } | null;
+      return { ok: Boolean(res?.ok), claimed: Boolean(res?.claimed) };
+    }
+    return { ok: true, claimed: false };
+  }
+
+  public async listAccountsForFounder(): Promise<{
+    ok: boolean;
+    accounts: FounderAccountRow[];
+    error?: string;
+  }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('founder_list_accounts', { p_token: token });
+      if (error) return { ok: false, accounts: [], error: error.message };
+      const res = data as {
+        ok?: boolean;
+        error?: string;
+        accounts?: Array<{
+          id: string;
+          username: string;
+          granted_skins?: string[];
+          granted_shop_themes?: string[];
+        }>;
+      } | null;
+      if (!res?.ok) {
+        return { ok: false, accounts: [], error: res?.error ?? 'İcazə yoxdur.' };
+      }
+      const rows = (res.accounts ?? []).map((a) => ({
+        id: a.id,
+        username: a.username,
+        grantedSkins: Array.isArray(a.granted_skins) ? a.granted_skins : [],
+        grantedShopThemes: Array.isArray(a.granted_shop_themes) ? a.granted_shop_themes : [],
+      }));
+      return { ok: true, accounts: rows };
+    }
+    const localRows: FounderAccountRow[] = readLocalAccounts().map((a) => ({
+      id: a.id,
+      username: a.username,
+      grantedSkins: a.saveJson?.player?.cosmetics?.ownedSkins ?? [],
+      grantedShopThemes: a.saveJson?.player?.cosmetics?.ownedShopThemes ?? [],
+    }));
+    return { ok: true, accounts: localRows };
+  }
+
+  public async setGithubSkinForUser(
+    targetUsername: string,
+    grant: boolean
+  ): Promise<{ ok: boolean; username?: string; granted?: boolean; error?: string }> {
+    const clean = targetUsername.trim();
+    if (!clean) return { ok: false, error: 'İstifadəçi adı yaz.' };
+
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('founder_set_github_skin', {
+        p_token: token,
+        p_target_username: clean,
+        p_grant: grant,
+      });
+      if (error) return { ok: false, error: error.message };
+      const res = data as { ok?: boolean; username?: string; granted?: boolean; error?: string } | null;
+      if (!res?.ok) {
+        return { ok: false, error: res?.error ?? 'Əməliyyat alınmadı.' };
+      }
+      if (this.channel && this.status.connected) {
+        void this.channel.send({
+          type: 'broadcast',
+          event: 'github_skin_grant',
+          payload: { username: res.username ?? clean, granted: Boolean(res.granted) },
+        });
+      }
+      return { ok: true, username: res.username ?? clean, granted: Boolean(res.granted) };
+    }
+
+    return { ok: false, error: 'Online bağlantı tələb olunur.' };
+  }
+
   // --- Realtime Channel & Neighborhood Sync ---
 
   public async connectFromSavedOrEnv(localPlayer: PlayerState): Promise<void> {
@@ -625,6 +730,10 @@ export class SupabaseService {
         .on('broadcast', { event: 'plot_release' }, ({ payload }) => {
           const p = payload as { plotId: number };
           if (p?.plotId) this.callbacks.onPlotReleased(p.plotId);
+        })
+        .on('broadcast', { event: 'github_skin_grant' }, ({ payload }) => {
+          const p = payload as { username: string; granted: boolean };
+          if (p?.username) this.callbacks.onGithubSkinChanged?.(p.username, Boolean(p.granted));
         })
         .on('broadcast', { event: 'auction_bid' }, ({ payload }) => {
           const b = payload as { lotId: string; bid: number; bidderId: string; bidderName: string };

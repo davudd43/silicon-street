@@ -1,12 +1,15 @@
 import { CharacterPalette } from '../graphics/SpriteGenerator';
 
-export type CosmeticRarity = 'ADI' | 'NADIR' | 'EFSANEVI' | 'MIFIK';
+export type CosmeticRarity = 'ADI' | 'NADIR' | 'EFSANEVI' | 'MIFIK' | 'OZEL';
+export type CosmeticBadge = 'FOUNDER' | 'GITHUB' | 'OG';
 
 export interface ShopThemeItem {
   id: string;
   name: string;
   price: number;
   rarity: CosmeticRarity;
+  exclusive?: CosmeticBadge;
+  badgeKind?: CosmeticBadge;
   wallColor: string;
   awningColor: string;
   floorTone: string;
@@ -18,6 +21,8 @@ export interface PlayerSkinItem {
   name: string;
   price: number;
   rarity: CosmeticRarity;
+  exclusive?: CosmeticBadge;
+  badgeKind?: CosmeticBadge;
   note: string;
   palette: CharacterPalette;
 }
@@ -122,6 +127,42 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#7de2ff',
     floorTone: '#1d2b3d',
     note: 'Tək nümunəlik bina',
+  },
+  {
+    id: 'founder_hq',
+    name: 'Founder Qərargahı',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'FOUNDER',
+    badgeKind: 'FOUNDER',
+    wallColor: '#0c1017',
+    awningColor: '#ffbe2e',
+    floorTone: '#1f1a11',
+    note: 'Yalnız oyun qurucusu',
+  },
+  {
+    id: 'github_hq',
+    name: 'GitHub Emalatxanası',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'GITHUB',
+    badgeKind: 'GITHUB',
+    wallColor: '#0d1117',
+    awningColor: '#f0f6fc',
+    floorTone: '#1b2028',
+    note: 'GitHub töhfəçisi',
+  },
+  {
+    id: 'og_pioneer_hq',
+    name: 'İlk Üçlük Salonu',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'OG',
+    badgeKind: 'OG',
+    wallColor: '#12232b',
+    awningColor: '#4fd1c5',
+    floorTone: '#19252b',
+    note: 'İlk 3 oyunçu hədiyyəsi',
   },
 ];
 
@@ -274,6 +315,57 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
       shirt: '#22c7eb',
       pants: '#0e1729',
       shoes: '#7de2ff',
+    },
+  },
+  {
+    id: 'founder_skin',
+    name: 'Oyun Qurucusu',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'FOUNDER',
+    badgeKind: 'FOUNDER',
+    note: 'Yalnız Fazil (Founder)',
+    palette: {
+      skin: '#eac09e',
+      hair: '#121318',
+      jacket: '#14171f',
+      shirt: '#ffbe2e',
+      pants: '#0d1016',
+      shoes: '#d99b1e',
+    },
+  },
+  {
+    id: 'github_contrib',
+    name: 'GitHub Töhfəçisi',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'GITHUB',
+    badgeKind: 'GITHUB',
+    note: 'GitHub qatqı mükafatı',
+    palette: {
+      skin: '#eac09e',
+      hair: '#0d1117',
+      jacket: '#0d1117',
+      shirt: '#ffffff',
+      pants: '#161b22',
+      shoes: '#f0f6fc',
+    },
+  },
+  {
+    id: 'og_pioneer',
+    name: 'İlk Üçlük OG',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'OG',
+    badgeKind: 'OG',
+    note: 'İlk 3 oyunçu hədiyyəsi',
+    palette: {
+      skin: '#eac09e',
+      hair: '#10181d',
+      jacket: '#132a2e',
+      shirt: '#5ce1e6',
+      pants: '#0d1518',
+      shoes: '#e09f3e',
     },
   },
 ];

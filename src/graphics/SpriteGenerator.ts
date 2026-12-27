@@ -514,7 +514,8 @@ export class SpriteAtlas {
     dir: Direction,
     walkFrame: number,
     palette: CharacterPalette,
-    scale = 1
+    scale = 1,
+    badgeKind?: 'FOUNDER' | 'GITHUB' | 'OG'
   ): void {
     const bob = Math.abs(Math.sin(walkFrame)) * 1.6;
     const legSwing = Math.sin(walkFrame) * 2.8;
@@ -551,8 +552,60 @@ export class SpriteAtlas {
       ctx.fillStyle = palette.shirt;
       ctx.fillRect(-2.2, -20 - bob, 4.4, 9.5);
     }
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = 0.8;
+    if (badgeKind === 'FOUNDER') {
+      // Gold founder trim stripes along jacket edges
+      ctx.fillStyle = '#ffbe2e';
+      ctx.fillRect(-7.5, -20.5 - bob, 1.5, 12.5);
+      ctx.fillRect(6, -20.5 - bob, 1.5, 12.5);
+      ctx.fillRect(-7.5, -9.2 - bob, 15, 1.2);
+    } else if (badgeKind === 'GITHUB') {
+      // Crisp black-and-white shoulder trim + Octocat emblem
+      ctx.fillStyle = '#f0f6fc';
+      ctx.fillRect(-7.5, -20.5 - bob, 15, 1.3);
+      ctx.fillRect(-7.5, -9.3 - bob, 15, 1.1);
+      // Center badge circle on chest (or back when facing up)
+      ctx.fillStyle = '#0d1117';
+      ctx.fillRect(-4.6, -18.8 - bob, 9.2, 8.2);
+      ctx.strokeStyle = '#f0f6fc';
+      ctx.lineWidth = 0.7;
+      ctx.strokeRect(-4.6, -18.8 - bob, 9.2, 8.2);
+      // Simplified crisp white Octocat silhouette
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, -15.3 - bob, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+      // Cat ears
+      ctx.beginPath();
+      ctx.moveTo(-2.5, -16.6 - bob);
+      ctx.lineTo(-2.1, -18.4 - bob);
+      ctx.lineTo(-0.8, -17.3 - bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(2.5, -16.6 - bob);
+      ctx.lineTo(2.1, -18.4 - bob);
+      ctx.lineTo(0.8, -17.3 - bob);
+      ctx.closePath();
+      ctx.fill();
+      // Lower torso/tentacle base
+      ctx.fillRect(-1.7, -13.1 - bob, 3.4, 2.2);
+      ctx.fillRect(-3, -12.2 - bob, 1.5, 1.1);
+    } else if (badgeKind === 'OG') {
+      // Turquoise-gold diamond emblem
+      ctx.fillStyle = '#4fd1c5';
+      ctx.beginPath();
+      ctx.moveTo(0, -17.5 - bob);
+      ctx.lineTo(3, -14.2 - bob);
+      ctx.lineTo(0, -11 - bob);
+      ctx.lineTo(-3, -14.2 - bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffd04d';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = badgeKind === 'FOUNDER' ? '#ffbe2e' : badgeKind === 'GITHUB' ? '#f0f6fc' : 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = badgeKind === 'FOUNDER' || badgeKind === 'GITHUB' ? 0.9 : 0.8;
     ctx.strokeRect(-7.5, -20.5 - bob, 15, 12.5);
 
     // Arms & hands
@@ -589,6 +642,25 @@ export class SpriteAtlas {
       ctx.fillRect(-6.2, -30.5 - bob, 4.7, 5.5);
       ctx.fillStyle = '#11151c';
       ctx.fillRect(2.3, -26 - bob, 1.8, 2);
+    }
+
+    if (badgeKind === 'FOUNDER') {
+      // Sharp 3-point gold crown above head
+      const cy = -32.6 - bob;
+      ctx.fillStyle = '#ffbe2e';
+      ctx.strokeStyle = '#92610c';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(-5.2, cy);
+      ctx.lineTo(-5.2, cy - 5.2);
+      ctx.lineTo(-2.1, cy - 2.6);
+      ctx.lineTo(0, cy - 6.6);
+      ctx.lineTo(2.1, cy - 2.6);
+      ctx.lineTo(5.2, cy - 5.2);
+      ctx.lineTo(5.2, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     }
 
     ctx.restore();
