@@ -1942,7 +1942,7 @@ export class GameEngine {
         },
       });
     } else if (this.activeModal === 'ERP') {
-      titleEl.textContent = 'Filiallar, Stok və İşçi İdarəetməsi';
+      titleEl.innerHTML = `<span class="erp-brand-header"><img src="./stoksy-erp-logo.png" alt="Stoksy ERP" class="erp-brand-logo" width="22" height="22" /><span class="erp-brand-name">Stoksy ERP</span><span class="erp-brand-sep">·</span><span class="erp-brand-sub">Filiallar, Stok və İşçilər</span></span>`;
       renderErpModal(bodyEl, this.activeErpTab, this.player, this.plots, this.marketMultipliers, {
         onTab: (t) => {
           this.activeErpTab = t;

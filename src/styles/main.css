@@ -1040,6 +1040,39 @@ kbd {
   font-weight: 700;
 }
 
+.erp-brand-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.erp-brand-logo {
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  border: 1px solid #3c8c67;
+  flex-shrink: 0;
+  display: block;
+}
+
+.erp-brand-name {
+  color: #f0f6fc;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.erp-brand-sep {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.erp-brand-sub {
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
 #modal-close {
   width: 26px;
   height: 26px;
