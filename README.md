@@ -4,6 +4,20 @@
 
 Canlı versiya: [fazilmemmedzade.github.io/silicon-street](https://fazilmemmedzade.github.io/silicon-street/)
 
+## Ekran Görüntüləri
+
+| Məhəllə və Dükan | Filiallar və İdarəetmə (ERP) |
+| --- | --- |
+| ![Məhəllə və Dükan](docs/screenshots/01-main-world.png) | ![Filiallar və İdarəetmə](docs/screenshots/02-shop-erp.png) |
+
+| PC Yığım Masası | Detallar və Güc Kataloqu |
+| --- | --- |
+| ![PC Yığım Masası](docs/screenshots/03-pc-builder.png) | ![Detallar və Güc Kataloqu](docs/screenshots/04-parts-catalog.png) |
+
+| Dizayn Mağazası | Liderlər Cədvəli (Online) |
+| --- | --- |
+| ![Dizayn Mağazası](docs/screenshots/05-design-store.png) | ![Liderlər Cədvəli](docs/screenshots/06-leaderboard.png) |
+
 ## Əsas Mexanikalar
 
 * **4 Mərhələli Test və Təmir Stendi**: Soyuducunun 4 vintini açıb lazer çip kodu ilə saxta BIOS yazılmış GPU-nu aşkarla, multimetrlə `12V / 5V / Vcore / VRAM / BIOS` xətlərini ölç, stress testi işə sal, termopasta yenilə, kondensator/MOSFET lehimlə və pulsuz `BIOS Yaz`.
