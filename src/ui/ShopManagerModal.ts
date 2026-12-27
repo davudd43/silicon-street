@@ -168,7 +168,7 @@ export function renderErpModal(
     const partRows = player.inventory
       .map((item) => {
         const sp = getSpec(item.dieInspected ? item.specId : item.disguisedAsSpecId ?? item.specId);
-        const mult = multipliers[sp.category] ?? 1;
+        const mult = Math.max(1.0, multipliers[sp.category] ?? 1);
         const marketCleanPrice = Math.round(sp.basePrice * mult * (item.condition >= 85 ? 1.0 : 0.92));
         const recPrice =
           item.fault === 'NONE'
@@ -209,7 +209,7 @@ export function renderErpModal(
         for (const part of Object.values(pc.parts)) {
           if (!part) continue;
           const sp = getSpec(part.specId);
-          partsMarketValue += Math.round(sp.basePrice * (multipliers[sp.category] ?? 1));
+          partsMarketValue += Math.round(sp.basePrice * Math.max(1.0, multipliers[sp.category] ?? 1));
         }
         const rec = Math.max(Math.round(partsMarketValue * 1.28), Math.round(pc.costBasis * 1.25));
         const shelfPlot = pc.shelfPrice ? playerPlots.find((p) => p.plotId === pc.branchPlotId) : undefined;
