@@ -88,6 +88,7 @@ import {
   getShopTheme,
   isWinterGiftActive,
 } from '../data/cosmeticsCatalog';
+import { GAME_VERSION, LATEST_RELEASE } from '../data/releaseNotes';
 import { renderWorkbenchModal } from '../ui/WorkbenchModal';
 import { Icons } from '../ui/Icons';
 import {
@@ -114,7 +115,8 @@ type ModalKind =
   | 'LEADERBOARD'
   | 'FRIENDS'
   | 'IDEAS'
-  | 'GIFT';
+  | 'GIFT'
+  | 'UPDATE_NOTICE';
 
 export class GameEngine {
   private canvas: HTMLCanvasElement;
@@ -185,6 +187,7 @@ export class GameEngine {
   private pendingStarterGift = false;
   private pendingGithubNotice = false;
   private pendingIdeaNotice = false;
+  private pendingUpdateNotice = false;
   private activeFriendsTab: FriendsTab = 'FRIENDS';
   private activeIdeasTab: IdeasTab = 'SUBMIT';
   private myIdeas: GameIdeaEntry[] = [];
@@ -757,6 +760,7 @@ export class GameEngine {
 
     this.pendingOgGift = Boolean(auth.ogGiftPending);
     this.pendingWinterGift = Boolean(auth.winterGiftPending) && isWinterGiftActive();
+    this.pendingUpdateNotice = await this.supabase.checkUpdateGiftPending(GAME_VERSION);
     this.updateGiftButtonVisibility();
 
     this.map = buildNeighborhoodMap(this.plots);
@@ -824,7 +828,9 @@ export class GameEngine {
     if (!hasSeenOnboardingGuide()) {
       this.openGuide(0);
     }
-    if (this.pendingWinterGift || this.pendingOgGift || this.pendingStarterGift) {
+    if (this.pendingUpdateNotice) {
+      this.openModal('UPDATE_NOTICE');
+    } else if (this.pendingWinterGift || this.pendingOgGift || this.pendingStarterGift) {
       this.openModal('GIFT');
     }
     void this.refreshFriendsState();
@@ -1127,7 +1133,9 @@ export class GameEngine {
         }
         else if (act === 'CATALOG') this.openModal('CATALOG');
         else if (act === 'STORE') this.openModal('STORE');
-        else if (act === 'GIFT') this.openModal('GIFT');
+        else if (act === 'GIFT') {
+          this.openModal(this.pendingUpdateNotice ? 'UPDATE_NOTICE' : 'GIFT');
+        }
         else if (act === 'LEADERBOARD') this.openLeaderboard();
         else if (act === 'FRIENDS') this.openFriends();
         else if (act === 'IDEAS') this.openIdeas();
@@ -1158,7 +1166,9 @@ export class GameEngine {
     });
     document.getElementById('btn-open-catalog')?.addEventListener('click', () => this.openModal('CATALOG'));
     document.getElementById('btn-open-store')?.addEventListener('click', () => this.openModal('STORE'));
-    document.getElementById('btn-open-gift')?.addEventListener('click', () => this.openModal('GIFT'));
+    document.getElementById('btn-open-gift')?.addEventListener('click', () => {
+      this.openModal(this.pendingUpdateNotice ? 'UPDATE_NOTICE' : 'GIFT');
+    });
     document.getElementById('hud-lowcash')?.addEventListener('click', () => {
       this.activeErpTab = 'RECOVERY';
       this.openModal('ERP');
@@ -2358,6 +2368,10 @@ export class GameEngine {
           void this.setIdeaSkinForUser(username, grant);
         },
       });
+    } else if (this.activeModal === 'UPDATE_NOTICE') {
+      winEl.classList.add('narrow');
+      titleEl.textContent = `${LATEST_RELEASE.title} · v${LATEST_RELEASE.version}`;
+      this.renderUpdateNoticeModal(bodyEl);
     } else if (this.activeModal === 'GIFT') {
       winEl.classList.add('narrow');
       titleEl.textContent = 'Gözləyən Hədiyyələr';
@@ -2654,6 +2668,7 @@ export class GameEngine {
 
   private updateGiftButtonVisibility(): void {
     const hasAny =
+      this.pendingUpdateNotice ||
       this.pendingWinterGift ||
       this.pendingOgGift ||
       this.pendingStarterGift ||
@@ -2663,6 +2678,81 @@ export class GameEngine {
     const mobBtn = document.getElementById('btn-mob-gift');
     if (desktopBtn) desktopBtn.style.display = hasAny ? '' : 'none';
     if (mobBtn) mobBtn.style.display = hasAny ? '' : 'none';
+  }
+
+  private renderUpdateNoticeModal(bodyEl: HTMLElement): void {
+    const highlightsHtml = LATEST_RELEASE.highlights
+      .map(
+        (line) =>
+          `<div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:#e6edf3;line-height:1.4;">
+            <span style="color:var(--accent-copper);font-weight:700;flex-shrink:0;">·</span>
+            <span>${line}</span>
+          </div>`
+      )
+      .join('');
+
+    bodyEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div class="box" style="display:flex;flex-direction:column;gap:8px;border-color:var(--accent-copper);background:linear-gradient(135deg, #131a24, #1e1913);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:14px;color:#f8fafc;">Silikon Məhəlləsi</strong>
+            <span class="tag ok mono" style="border-color:var(--accent-copper);color:#ffd04d;">v${LATEST_RELEASE.version} · Canlı</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:2px;">
+            ${highlightsHtml}
+          </div>
+        </div>
+
+        <div class="box" style="padding:10px 12px;background:rgba(11,15,20,0.75);border-color:#d9822b;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span style="font-size:12.5px;"><strong>${LATEST_RELEASE.giftLabel}</strong></span>
+          <strong class="mono" style="color:#ffd04d;font-size:14px;">${LATEST_RELEASE.giftQty}× HƏDİYYƏ</strong>
+        </div>
+
+        <button class="btn-primary" id="btn-claim-update-gift" style="width:100%;padding:10px 14px;font-size:13px;">
+          Hədiyyəni Götür (+${LATEST_RELEASE.giftQty}× RTX 5090)
+        </button>
+      </div>
+    `;
+
+    bodyEl
+      .querySelector<HTMLButtonElement>('#btn-claim-update-gift')
+      ?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget as HTMLButtonElement;
+        btn.disabled = true;
+        btn.textContent = 'Götürülür...';
+        const res = await this.supabase.claimUpdateGiftAuthenticated(GAME_VERSION);
+        if (res.ok && res.claimed) {
+          for (let i = 0; i < LATEST_RELEASE.giftQty; i++) {
+            const g = generateNewWholesaleItem(LATEST_RELEASE.giftSpecId, 0);
+            g.originNote = `v${GAME_VERSION} güncəlləmə hədiyyəsi`;
+            this.player.inventory.push(g);
+          }
+          this.pendingUpdateNotice = false;
+          this.updateGiftButtonVisibility();
+          soundEngine.cashChime();
+          this.toast(
+            `v${GAME_VERSION} hədiyyəsi alındı: ${LATEST_RELEASE.giftQty}× RTX 5090 32GB!`,
+            'ok'
+          );
+          this.updateHud();
+          this.save(true);
+        } else {
+          this.pendingUpdateNotice = false;
+          this.updateGiftButtonVisibility();
+          this.toast('Bu güncəlləmə hədiyyəsi artıq götürülüb.', 'info');
+        }
+        if (
+          this.pendingWinterGift ||
+          this.pendingOgGift ||
+          this.pendingStarterGift ||
+          this.pendingGithubNotice ||
+          this.pendingIdeaNotice
+        ) {
+          this.openModal('GIFT');
+        } else {
+          this.closeModal();
+        }
+      });
   }
 
   private renderGiftModal(bodyEl: HTMLElement): void {

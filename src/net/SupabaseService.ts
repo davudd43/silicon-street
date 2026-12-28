@@ -693,6 +693,49 @@ export class SupabaseService {
     return { ok: true, claimed: false };
   }
 
+  public async checkUpdateGiftPending(version: string): Promise<boolean> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('check_update_gift_pending_auth', {
+        p_token: token,
+        p_version: version,
+      });
+      if (error || !data) return false;
+      const res = data as { ok?: boolean; pending?: boolean };
+      return Boolean(res.ok && res.pending);
+    }
+    if (token?.startsWith('local:')) {
+      const id = token.slice(6);
+      return !localStorage.getItem(`silicon_street_update_claimed_${version}_${id}`);
+    }
+    return false;
+  }
+
+  public async claimUpdateGiftAuthenticated(
+    version: string
+  ): Promise<{ ok: boolean; claimed: boolean }> {
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('claim_update_gift_auth', {
+        p_token: token,
+        p_version: version,
+      });
+      if (error) return { ok: false, claimed: false };
+      const res = data as { ok?: boolean; claimed?: boolean } | null;
+      return { ok: Boolean(res?.ok), claimed: Boolean(res?.claimed) };
+    }
+    if (token?.startsWith('local:')) {
+      const id = token.slice(6);
+      const key = `silicon_street_update_claimed_${version}_${id}`;
+      if (localStorage.getItem(key)) return { ok: true, claimed: false };
+      localStorage.setItem(key, '1');
+      return { ok: true, claimed: true };
+    }
+    return { ok: true, claimed: false };
+  }
+
   // --- Friends & Private Direct Messages ---
 
   public async fetchFriendsState(): Promise<{ ok: boolean; state: FriendListState; error?: string }> {

@@ -27,6 +27,7 @@ import {
   rollDailyNews,
 } from '../systems/EconomySystem';
 import { ORDER_TEMPLATES_AZ } from '../data/dialogues';
+import { GAME_VERSION, LATEST_RELEASE } from '../data/releaseNotes';
 import { censorProfanity, censorProfanityHtml, containsProfanity } from '../systems/ProfanityFilter';
 import { getOfferAcceptanceChance, spawnCustomerForPlot } from '../systems/CustomerAISystem';
 import { HardwareItem, PcPartsMap } from '../types/models';
@@ -348,6 +349,16 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
     assert.equal(censorProfanity(s), s, `Təmiz mətndə səhv sansür: "${s}" -> "${censorProfanity(s)}"`);
   }
   console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + yanlış pozitiv yoxlaması) təsdiqləndi');
+}
+
+// 11. Release version & v2.7.0 gift metadata
+{
+  assert.equal(GAME_VERSION, '2.7.0', 'Versiya 2.7.0 olmalıdır');
+  assert.equal(GAME_VERSION.startsWith('1.'), false, 'Versiya 1.x olmamalıdır');
+  assert.equal(LATEST_RELEASE.giftSpecId, 'gpu-rtx-5090');
+  assert.equal(LATEST_RELEASE.giftQty, 1);
+  assert.ok(LATEST_RELEASE.highlights.length >= 5);
+  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} və 1× RTX 5090 hədiyyə metadata-sı təsdiqləndi`);
 }
 
 console.log('--- BÜTÜN TESTLƏR UĞURLA KEÇDİ ---');
