@@ -1326,6 +1326,8 @@ kbd {
 .title-card {
   width: 360px;
   max-width: 90vw;
+  max-height: 94dvh;
+  overflow-y: auto;
   background-color: var(--bg-panel);
   border: 1px solid var(--accent-copper);
   padding: 20px;
@@ -1589,4 +1591,13 @@ select {
 
 *::-webkit-scrollbar-corner {
   background: var(--bg-input);
+}
+
+.legal-disclaimer {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 10px;
+  line-height: 1.38;
+  color: var(--text-muted);
 }
