@@ -23,7 +23,7 @@ export interface WorldProp {
 }
 
 export interface ShopFurniture {
-  kind: 'CASH_COUNTER' | 'TEST_BENCH' | 'PC_BUILDER' | 'STORAGE_CABINET' | 'DISPLAY_SHELF';
+  kind: 'CASH_COUNTER' | 'TEST_BENCH' | 'PC_BUILDER' | 'STORAGE_CABINET' | 'DISPLAY_SHELF' | 'STAIRS';
   tx: number;
   ty: number;
   shelfIndex?: number;
@@ -962,6 +962,12 @@ export function createInitialPlots(
     },
   ];
 
+  for (const p of plots) {
+    p.floors = 1;
+    p.baseMaxShelves = p.maxShelves;
+    p.staffCounts = {};
+  }
+
   const starter = plots.find((p) => p.plotId === starterPlotId);
   if (starter && localPlayerId) {
     starter.ownerId = localPlayerId;
@@ -976,10 +982,39 @@ export function createInitialPlots(
   return plots;
 }
 
-export function getShopFurniture(plot: ShopPlot): ShopFurniture[] {
+export function getShopFurniture(plot: ShopPlot, floor = 1): ShopFurniture[] {
   const doorAtBottom = plot.doorTileY === plot.y + plot.h - 1;
   const backRowY = doorAtBottom ? plot.y + 1 : plot.y + plot.h - 2;
   const midY = doorAtBottom ? plot.y + 3 : plot.y + 2;
+  const baseMax = plot.baseMaxShelves ?? plot.maxShelves;
+  const floors = Math.max(1, Math.min(3, Math.floor(plot.floors ?? 1)));
+  const viewFloor = Math.max(1, Math.min(floors, Math.floor(floor)));
+  const stairsTile: ShopFurniture = { kind: 'STAIRS', tx: plot.x + 1, ty: backRowY };
+
+  if (viewFloor === 2) {
+    return [
+      stairsTile,
+      { kind: 'TEST_BENCH', tx: plot.x + 2, ty: backRowY },
+      { kind: 'STORAGE_CABINET', tx: plot.x + 6, ty: backRowY },
+      { kind: 'DISPLAY_SHELF', tx: plot.x + 2, ty: midY, shelfIndex: baseMax },
+      { kind: 'DISPLAY_SHELF', tx: plot.x + 3, ty: midY, shelfIndex: baseMax + 1 },
+      { kind: 'DISPLAY_SHELF', tx: plot.x + 5, ty: midY, shelfIndex: baseMax + 2 },
+      { kind: 'DISPLAY_SHELF', tx: plot.x + 6, ty: midY, shelfIndex: baseMax + 3 },
+    ];
+  }
+
+  if (viewFloor === 3) {
+    return [
+      stairsTile,
+      { kind: 'PC_BUILDER', tx: plot.x + 3, ty: backRowY },
+      { kind: 'STORAGE_CABINET', tx: plot.x + 6, ty: backRowY },
+      { kind: 'DISPLAY_SHELF', tx: plot.x + 2, ty: midY, shelfIndex: baseMax + 4 },
+      { kind: 'DISPLAY_SHELF', tx: plot.x + 3, ty: midY, shelfIndex: baseMax + 5 },
+      { kind: 'DISPLAY_SHELF', tx: plot.x + 5, ty: midY, shelfIndex: baseMax + 6 },
+      { kind: 'DISPLAY_SHELF', tx: plot.x + 6, ty: midY, shelfIndex: baseMax + 7 },
+    ];
+  }
+
   const shelves: ShopFurniture[] = [];
 
   const shelfCoords = doorAtBottom
@@ -1000,7 +1035,7 @@ export function getShopFurniture(plot: ShopPlot): ShopFurniture[] {
         { tx: plot.x + 6, ty: plot.y + 3 },
       ];
 
-  for (let i = 0; i < Math.min(plot.maxShelves, shelfCoords.length); i++) {
+  for (let i = 0; i < Math.min(baseMax, shelfCoords.length); i++) {
     shelves.push({
       kind: 'DISPLAY_SHELF',
       tx: shelfCoords[i].tx,
@@ -1009,13 +1044,17 @@ export function getShopFurniture(plot: ShopPlot): ShopFurniture[] {
     });
   }
 
-  return [
+  const out: ShopFurniture[] = [
     { kind: 'CASH_COUNTER', tx: plot.x + 1, ty: midY },
     { kind: 'TEST_BENCH', tx: plot.x + 2, ty: backRowY },
     { kind: 'PC_BUILDER', tx: plot.x + 4, ty: backRowY },
     { kind: 'STORAGE_CABINET', tx: plot.x + 6, ty: backRowY },
     ...shelves,
   ];
+  if (floors >= 2) {
+    out.unshift(stairsTile);
+  }
+  return out;
 }
 
 export interface NeighborhoodMapData {

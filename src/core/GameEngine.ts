@@ -39,6 +39,23 @@ import {
   resolveBuildWithInventory,
   validatePcBuild,
 } from '../systems/PcBuilderSystem';
+import {
+  FLOOR_NAMES_AZ,
+  STAFF_DEFINITIONS,
+  getBaseMaxShelves,
+  getBranchDepositCost,
+  getEffectiveDailyRent,
+  getEffectiveMaxShelves,
+  getEffectivePlotDailySalary,
+  getFloorSaleBonusMultiplier,
+  getFloorTrafficMultiplier,
+  getFloorUpgradeStatus,
+  getNewBranchUnlockStatus,
+  getShopFloors,
+  getStaffCount,
+  getStaffHireCost,
+  getStaffMaxForPlot,
+} from '../systems/ShopProgressionSystem';
 import { clearGameSnapshot, loadGameSnapshot, saveGameSnapshot } from '../systems/SaveSystem';
 import {
   AssembledPC,
@@ -200,6 +217,8 @@ export class GameEngine {
   private activeChatFriend: FriendEntry | null = null;
   private dmMessages: DirectMessageEntry[] = [];
   private dmLoading = false;
+  private activeShopFloor = 1;
+  private lastFloorSwitcherKey = '';
   private activeBenchItemUid: string | null = null;
   private activeCustomerId: string | null = null;
   private activeRivalPlotId: number | null = null;
@@ -748,6 +767,10 @@ export class GameEngine {
         const cur = this.plots.find((p) => p.plotId === savedPlot.plotId && p.isPlayerOwned);
         if (cur) {
           cur.staff = savedPlot.staff ?? cur.staff;
+          cur.staffCounts = savedPlot.staffCounts ? { ...savedPlot.staffCounts } : {};
+          cur.floors = Math.max(1, Math.min(3, Math.floor(savedPlot.floors ?? 1)));
+          cur.baseMaxShelves = savedPlot.baseMaxShelves ?? cur.baseMaxShelves ?? cur.maxShelves;
+          cur.maxShelves = getEffectiveMaxShelves(cur);
           // Legacy disable toggle was removed in favor of full release/fire; clear stuck flags on load.
           cur.disabledStaff = {};
           cur.isDisabled = false;
@@ -1313,7 +1336,15 @@ export class GameEngine {
       if (owned.length > 0 && this.customers.length < owned.length * 4 + 3) {
         const pool = emptyOwned.length > 0 ? emptyOwned : owned;
         const target = pool[Math.floor(Math.random() * pool.length)];
-        const mult = target.trafficMultiplier * (this.isStaffActive(target, 'manager') ? 1.45 : 1);
+        const floors = getShopFloors(target);
+        const marketerCount = this.isStaffActive(target, 'marketer') ? getStaffCount(target, 'marketer') : 0;
+        const hasVip = this.isStaffActive(target, 'vip_consultant');
+        const mult =
+          target.trafficMultiplier *
+          getFloorTrafficMultiplier(floors) *
+          (this.isStaffActive(target, 'manager') ? 1.45 : 1) *
+          (1 + marketerCount * 0.12) *
+          (hasVip ? 1.15 : 1);
         const chance = emptyOwned.length > 0 ? 1 : Math.min(0.96, 0.72 * mult);
         if (Math.random() < chance) {
           this.customers.push(spawnCustomerForPlot(target, this.marketMultipliers, undefined, this.player.cash));
@@ -1487,19 +1518,36 @@ export class GameEngine {
     for (const plot of this.plots) {
       const door = getDoorEntryPixel(plot);
       if (!plot.ownerId) {
+        const ownedCount = this.plots.filter((p) => p.isPlayerOwned).length;
+        const nextDeposit = getBranchDepositCost(plot, ownedCount);
         consider({
           type: 'PLOT_SIGN',
           label: plot.title,
-          subLabel: `${plot.rentPerDay} ₼/g`,
+          subLabel: `${nextDeposit.toLocaleString('en-US')} ₼ · 3F tələb`,
           x: door.x,
           y: door.y,
           plotId: plot.plotId,
         });
       } else if (plot.isPlayerOwned) {
-        for (const f of getShopFurniture(plot)) {
+        const floors = getShopFloors(plot);
+        const viewFloor =
+          this.player.activePlotId === plot.plotId
+            ? Math.max(1, Math.min(floors, this.activeShopFloor))
+            : 1;
+        for (const f of getShopFurniture(plot, viewFloor)) {
           const fx = (f.tx + 0.5) * TILE_SIZE;
           const fy = (f.ty + 0.5) * TILE_SIZE;
-          if (f.kind === 'CASH_COUNTER') {
+          if (f.kind === 'STAIRS') {
+            const nextFloor = viewFloor >= floors ? 1 : viewFloor + 1;
+            consider({
+              type: 'FLOOR_STAIRS',
+              label: 'Pilləkən',
+              subLabel: `${nextFloor}F keç`,
+              x: fx,
+              y: fy,
+              plotId: plot.plotId,
+            });
+          } else if (f.kind === 'CASH_COUNTER') {
             const cust = this.customers.find(
               (c) => c.targetPlotId === plot.plotId && c.state === 'WAITING_COUNTER'
             );
@@ -1614,7 +1662,18 @@ export class GameEngine {
     if (!t) return;
     soundEngine.click();
 
-    if (t.type === 'PLOT_SIGN' && t.plotId) {
+    if (t.type === 'FLOOR_STAIRS' && t.plotId) {
+      const plot = this.plots.find((p) => p.plotId === t.plotId && p.isPlayerOwned);
+      if (plot) {
+        const floors = getShopFloors(plot);
+        if (floors >= 2) {
+          this.activeShopFloor = this.activeShopFloor >= floors ? 1 : this.activeShopFloor + 1;
+          this.renderFloorSwitcher();
+          this.toast(`${plot.branchName}: ${FLOOR_NAMES_AZ[this.activeShopFloor]}`, 'info');
+        }
+      }
+      return;
+    } else if (t.type === 'PLOT_SIGN' && t.plotId) {
       this.activeErpTab = 'BRANCHES';
       this.openModal('ERP');
     } else if (t.type === 'CASH_COUNTER' && t.plotId) {
@@ -2044,6 +2103,7 @@ export class GameEngine {
           this.renderActiveModal();
         },
         onRentPlot: (plotId, branchName) => this.rentNewBranch(plotId, branchName),
+        onUpgradeFloor: (plotId) => this.upgradeBranchFloor(plotId),
         onReleaseBranch: (plotId) => {
           void this.releaseBranch(plotId);
         },
@@ -2620,9 +2680,37 @@ export class GameEngine {
     this.updateHud();
   }
 
+  private upgradeBranchFloor(plotId: number): void {
+    const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
+    if (!plot) return;
+    const status = getFloorUpgradeStatus(plot, this.player);
+    if (!status.canUpgrade || !status.nextFloor) {
+      soundEngine.errorBuzz();
+      this.toast(status.reasons[0] ?? 'Mərtəbə artırmaq üçün şərtlər ödənmir.', 'danger');
+      return;
+    }
+    this.player.cash -= status.cost;
+    plot.floors = status.nextFloor;
+    plot.baseMaxShelves = getBaseMaxShelves(plot);
+    plot.maxShelves = getEffectiveMaxShelves(plot);
+    this.recordExpense(plotId, status.cost);
+    soundEngine.cashChime();
+    this.toast(
+      `${plot.branchName}: ${FLOOR_NAMES_AZ[status.nextFloor]} açıldı! (+4 vitrin rəfi, yeni işçi yuvaları)`,
+      'ok'
+    );
+    if (this.player.activePlotId === plotId) {
+      this.activeShopFloor = status.nextFloor;
+    }
+    this.renderFloorSwitcher();
+    this.renderActiveModal();
+    this.updateHud();
+    this.save(true);
+  }
+
   private async rentNewBranch(plotId: number, branchName: string): Promise<void> {
-    const ownedCount = this.plots.filter((p) => p.isPlayerOwned).length;
-    if (ownedCount >= MAX_BRANCHES_PER_ACCOUNT) {
+    const ownedPlots = this.plots.filter((p) => p.isPlayerOwned);
+    if (ownedPlots.length >= MAX_BRANCHES_PER_ACCOUNT) {
       soundEngine.errorBuzz();
       this.toast(`Bir hesabla maksimum ${MAX_BRANCHES_PER_ACCOUNT} filial aça bilərsən!`, 'danger');
       return;
@@ -2632,9 +2720,10 @@ export class GameEngine {
       this.toast('Bu obyekt artıq tutulub!', 'danger');
       return;
     }
-    if (this.player.cash < plot.purchaseDeposit) {
+    const unlock = getNewBranchUnlockStatus(plot, ownedPlots, this.player);
+    if (!unlock.canRent) {
       soundEngine.errorBuzz();
-      this.toast('Depozit üçün kifayət qədər pul yoxdur.', 'danger');
+      this.toast(unlock.reasons[0] ?? 'Yeni filial üçün şərtlər ödənmir.', 'danger');
       return;
     }
     const claim = await this.supabase.claimPlotAuthenticated(plot, censorProfanity(branchName), this.player);
@@ -2643,17 +2732,21 @@ export class GameEngine {
       this.toast(claim.error ?? 'Bu obyekt artıq başqa oyunçuya aiddir!', 'danger');
       return;
     }
-    this.player.cash -= plot.purchaseDeposit;
+    this.player.cash -= unlock.deposit;
     const safeBranchName = censorProfanity(branchName);
     plot.ownerId = this.player.id;
     plot.ownerName = this.player.name;
     plot.branchName = safeBranchName;
     plot.isPlayerOwned = true;
     plot.isRivalBot = false;
+    plot.floors = 1;
+    plot.baseMaxShelves = getBaseMaxShelves(plot);
+    plot.maxShelves = getEffectiveMaxShelves(plot);
+    plot.staffCounts = {};
     this.applyEquippedShopTheme();
     this.player.stats.branchesOpened += 1;
     soundEngine.cashChime();
-    this.toast(`Yeni filial açıldı: ${safeBranchName}!`, 'ok');
+    this.toast(`Yeni filial açıldı: ${safeBranchName}! (-${unlock.deposit.toLocaleString('en-US')} ₼)`, 'ok');
     this.pushTradeMessage(
       {
         id: nextUid('claim'),
@@ -2671,7 +2764,7 @@ export class GameEngine {
   }
 
   private isStaffActive(plot: ShopPlot, role: StaffRole): boolean {
-    return plot.isPlayerOwned && !plot.isDisabled && Boolean(plot.staff[role]) && !plot.disabledStaff?.[role];
+    return plot.isPlayerOwned && !plot.isDisabled && getStaffCount(plot, role) > 0 && !plot.disabledStaff?.[role];
   }
 
   private ensureCosmetics() {
@@ -3438,7 +3531,11 @@ export class GameEngine {
     plot.ownerId = null;
     plot.ownerName = '';
     plot.branchName = '';
-    plot.staff = { cashier: false, technician: false, manager: false, stocker: false, assembler: false };
+    plot.floors = 1;
+    plot.baseMaxShelves = getBaseMaxShelves(plot);
+    plot.maxShelves = plot.baseMaxShelves;
+    plot.staff = { cashier: false, technician: false, manager: false, stocker: false, assembler: false, marketer: false, security: false, vip_consultant: false };
+    plot.staffCounts = {};
     plot.disabledStaff = {};
     plot.wallColor = '#36414f';
     plot.awningColor = '#526578';
@@ -3462,27 +3559,36 @@ export class GameEngine {
 
   private hireStaff(plotId: number, role: StaffRole): void {
     const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
-    if (!plot || plot.staff[role]) return;
-    const hireCosts: Record<StaffRole, number> = {
-      cashier: 250,
-      technician: 400,
-      manager: 600,
-      stocker: 350,
-      assembler: 850,
-    };
-    const hireCost = hireCosts[role];
+    if (!plot) return;
+    const def = STAFF_DEFINITIONS[role];
+    const currentCount = getStaffCount(plot, role);
+    const maxCount = getStaffMaxForPlot(plot, role);
+    if (maxCount <= 0) {
+      soundEngine.errorBuzz();
+      this.toast(`${def.title} üçün ${def.minFloor}F mərtəbəsi açılmalıdır!`, 'danger');
+      return;
+    }
+    if (currentCount >= maxCount) {
+      soundEngine.errorBuzz();
+      this.toast(`${def.title} limiti dolub (${currentCount}/${maxCount}). Daha çox işçi üçün mərtəbə artır!`, 'danger');
+      return;
+    }
+    const hireCost = getStaffHireCost(role, currentCount);
     if (this.player.cash < hireCost) {
       soundEngine.errorBuzz();
       this.toast('İşçi götürmək üçün pul çatmır.', 'danger');
       return;
     }
     this.player.cash -= hireCost;
+    if (!plot.staffCounts) plot.staffCounts = {};
+    const nextCount = currentCount + 1;
+    plot.staffCounts[role] = nextCount;
     plot.staff[role] = true;
     if (!plot.disabledStaff) plot.disabledStaff = {};
     plot.disabledStaff[role] = false;
     this.recordExpense(plotId, hireCost);
     soundEngine.cashChime();
-    this.toast(`${plot.branchName} filialına yeni işçi əlavə edildi.`, 'ok');
+    this.toast(`${plot.branchName}: ${def.title} işə götürüldü (${nextCount}/${maxCount}).`, 'ok');
     this.renderActiveModal();
     this.updateHud();
     this.save(true);
@@ -3490,20 +3596,19 @@ export class GameEngine {
 
   private fireStaff(plotId: number, role: StaffRole): void {
     const plot = this.plots.find((p) => p.plotId === plotId && p.isPlayerOwned);
-    if (!plot || !plot.staff[role]) return;
-    plot.staff[role] = false;
-    if (plot.disabledStaff) {
+    if (!plot) return;
+    const currentCount = getStaffCount(plot, role);
+    if (currentCount <= 0) return;
+    if (!plot.staffCounts) plot.staffCounts = {};
+    const nextCount = Math.max(0, currentCount - 1);
+    plot.staffCounts[role] = nextCount;
+    plot.staff[role] = nextCount > 0;
+    if (nextCount === 0 && plot.disabledStaff) {
       delete plot.disabledStaff[role];
     }
     soundEngine.click();
-    const labels: Record<StaffRole, string> = {
-      cashier: 'Kassir',
-      technician: 'Usta',
-      manager: 'Müdir',
-      stocker: 'Vitrinçi',
-      assembler: 'Yığımçı',
-    };
-    this.toast(`${plot.branchName}: ${labels[role]} işdən çıxarıldı (pul qaytarılmır).`, 'info');
+    const def = STAFF_DEFINITIONS[role];
+    this.toast(`${plot.branchName}: 1× ${def.title} işdən çıxarıldı (${nextCount} qaldı).`, 'info');
     this.renderActiveModal();
     this.updateHud();
     this.save(true);
@@ -3773,10 +3878,14 @@ export class GameEngine {
 
   private trySellRandomShelfItemToCustomer(plotId: number, _cust?: CustomerNPC): boolean {
     const plot = this.plots.find((p) => p.plotId === plotId);
+    const floors = plot ? getShopFloors(plot) : 1;
     const managerMult = plot && this.isStaffActive(plot, 'manager') ? 1.15 : 1;
+    const marketerCount = plot && this.isStaffActive(plot, 'marketer') ? getStaffCount(plot, 'marketer') : 0;
+    const vipMult = plot && this.isStaffActive(plot, 'vip_consultant') ? 1.12 : 1;
+    const saleMult = managerMult * getFloorSaleBonusMultiplier(floors) * (1 + Math.min(0.16, marketerCount * 0.08));
     const item = this.player.inventory.find((i) => i.branchPlotId === plotId && i.shelfPrice);
     if (item) {
-      const price = Math.round((item.shelfPrice ?? 100) * managerMult);
+      const price = Math.round((item.shelfPrice ?? 100) * saleMult);
       this.player.cash += price;
       this.player.stats.partsSold += 1;
       this.player.inventory = this.player.inventory.filter((i) => i.uid !== item.uid);
@@ -3800,7 +3909,7 @@ export class GameEngine {
     }
     const pc = this.player.assembledPCs.find((p) => p.branchPlotId === plotId && p.shelfPrice);
     if (pc) {
-      const price = Math.round((pc.shelfPrice ?? 700) * managerMult);
+      const price = Math.round((pc.shelfPrice ?? 700) * saleMult * vipMult);
       this.player.cash += price;
       this.player.stats.partsSold += 1;
       this.player.assembledPCs = this.player.assembledPCs.filter((p) => p.uid !== pc.uid);
@@ -3817,16 +3926,18 @@ export class GameEngine {
   private runAutomatedShelfSales(): void {
     for (const p of this.plots) {
       if (!this.isStaffActive(p, 'cashier')) continue;
-      // Kassada gözləyən BUY_SHELF müştərisinə dərhal xidmət et
-      const buyer = this.customers.find(
-        (c) => c.targetPlotId === p.plotId && c.state === 'WAITING_COUNTER' && c.intent === 'BUY_SHELF'
-      );
-      if (buyer && this.trySellRandomShelfItemToCustomer(p.plotId, buyer)) {
-        this.sendCustomerAway(buyer);
-        continue;
-      }
-      if (Math.random() < 0.45 * p.trafficMultiplier) {
-        this.trySellRandomShelfItemToCustomer(p.plotId);
+      const cashierCount = Math.max(1, getStaffCount(p, 'cashier'));
+      for (let i = 0; i < cashierCount; i++) {
+        const buyer = this.customers.find(
+          (c) => c.targetPlotId === p.plotId && c.state === 'WAITING_COUNTER' && c.intent === 'BUY_SHELF'
+        );
+        if (buyer && this.trySellRandomShelfItemToCustomer(p.plotId, buyer)) {
+          this.sendCustomerAway(buyer);
+          continue;
+        }
+        if (Math.random() < 0.45 * p.trafficMultiplier * getFloorTrafficMultiplier(getShopFloors(p))) {
+          this.trySellRandomShelfItemToCustomer(p.plotId);
+        }
       }
     }
   }
@@ -4061,19 +4172,29 @@ export class GameEngine {
     const risky = this.player.inventory.filter((i) => i.undocumented && i.shelfPrice);
     if (risky.length === 0) return;
     const hasActiveManager = this.plots.some((p) => this.isStaffActive(p, 'manager'));
-    const fine = Math.round(risky.length * 260 * (hasActiveManager ? 0.5 : 1));
+    const hasActiveSecurity = this.plots.some((p) => this.isStaffActive(p, 'security'));
+    const fineMult = hasActiveSecurity && hasActiveManager ? 0.18 : hasActiveSecurity ? 0.35 : hasActiveManager ? 0.5 : 1;
+    const repLoss = hasActiveSecurity && hasActiveManager ? 2 : hasActiveSecurity ? 3 : hasActiveManager ? 5 : 10;
+    const note =
+      hasActiveSecurity && hasActiveManager
+        ? ' (Mühafizəçi + Müdir 82% azaltdı)'
+        : hasActiveSecurity
+          ? ' (Mühafizəçi 65% azaltdı)'
+          : hasActiveManager
+            ? ' (Müdir 50% azaltdı)'
+            : '';
+    const fine = Math.round(risky.length * 260 * fineMult);
     for (const rItem of risky) {
       void this.supabase.removeOwnListing(rItem.uid, 'raid');
     }
     this.player.inventory = this.player.inventory.filter((i) => !(i.undocumented && i.shelfPrice));
     this.player.cash = Math.max(0, this.player.cash - fine);
-    this.player.reputation = Math.max(0, this.player.reputation - (hasActiveManager ? 5 : 10));
+    this.player.reputation = Math.max(0, this.player.reputation - repLoss);
     this.player.stats.raidsFined += 1;
     soundEngine.policeSiren();
-    const repLoss = hasActiveManager ? 5 : 10;
     this.showPoliceAlertBanner(
       'YOXLAMA REYDİ!',
-      `${risky.length} sənədsiz detal müsadirə olundu${hasActiveManager ? ' (Müdir 50% azaltdı)' : ''}`,
+      `${risky.length} sənədsiz detal müsadirə olundu${note}`,
       fine,
       repLoss
     );
@@ -4125,12 +4246,7 @@ export class GameEngine {
         p.ledger.todayExpense = 0;
         continue;
       }
-      let cost = p.rentPerDay;
-      if (this.isStaffActive(p, 'cashier')) cost += 80;
-      if (this.isStaffActive(p, 'technician')) cost += 110;
-      if (this.isStaffActive(p, 'manager')) cost += 150;
-      if (this.isStaffActive(p, 'stocker')) cost += 95;
-      if (this.isStaffActive(p, 'assembler')) cost += 180;
+      let cost = getEffectiveDailyRent(p) + getEffectivePlotDailySalary(p);
       if (this.isStaffActive(p, 'manager')) {
         cost = Math.round(cost * 0.85);
       }
@@ -4453,7 +4569,44 @@ export class GameEngine {
     this.showSingleToast(div, 3600);
   }
 
+  private renderFloorSwitcher(): void {
+    const el = document.getElementById('hud-floor-switcher');
+    if (!el) return;
+    const plot = this.plots.find((p) => p.plotId === this.player.activePlotId && p.isPlayerOwned);
+    const floors = plot ? getShopFloors(plot) : 1;
+    if (!plot || floors < 2) {
+      if (this.activeShopFloor !== 1) this.activeShopFloor = 1;
+      if (this.lastFloorSwitcherKey !== 'hidden') {
+        el.classList.remove('visible');
+        el.innerHTML = '';
+        this.lastFloorSwitcherKey = 'hidden';
+      }
+      return;
+    }
+    if (this.activeShopFloor > floors) this.activeShopFloor = floors;
+    const key = `${plot.plotId}:${floors}:${this.activeShopFloor}`;
+    if (key === this.lastFloorSwitcherKey) return;
+    this.lastFloorSwitcherKey = key;
+    el.classList.add('visible');
+    el.innerHTML = Array.from({ length: floors }, (_, i) => {
+      const f = floors - i;
+      return `<button type="button" data-floor-btn="${f}" class="${f === this.activeShopFloor ? 'active' : ''}">${f}F</button>`;
+    }).join('');
+    el.querySelectorAll<HTMLButtonElement>('[data-floor-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextF = Number(btn.dataset.floorBtn);
+        if (nextF >= 1 && nextF <= floors) {
+          this.activeShopFloor = nextF;
+          soundEngine.click();
+          this.renderFloorSwitcher();
+          this.toast(`${plot.branchName}: ${FLOOR_NAMES_AZ[nextF]}`, 'info');
+        }
+      });
+    });
+  }
+
   private render(): void {
+    this.renderFloorSwitcher();
     const activeGuideStep = this.guideActive ? this.guideSteps[this.guideStepIndex] : null;
     const state = {
       map: this.map,
@@ -4469,6 +4622,7 @@ export class GameEngine {
       zoom: this.zoom,
       timeSec: this.timeSec,
       shadyActive: this.isShadyActive(),
+      activeShopFloor: this.activeShopFloor,
       guideSpotlight: activeGuideStep
         ? {
             x: activeGuideStep.focusX,
