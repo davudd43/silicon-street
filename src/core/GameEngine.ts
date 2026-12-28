@@ -2851,6 +2851,17 @@ export class GameEngine {
       const badgeHtml = isLatest
         ? `<span class="tag ok mono" style="border-color:var(--accent-copper);color:#ffd04d;">v${rel.version} · Canlı</span>`
         : `<span class="tag mono" style="color:var(--text-muted);">v${rel.version}</span>`;
+      const contributorsHtml = rel.contributors?.length
+        ? `<div class="mono" style="margin-top:4px;padding-top:7px;border-top:1px solid var(--border-subtle);font-size:11px;color:var(--text-muted);display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span>GitHub:</span>
+            ${rel.contributors
+              .map(
+                (u) =>
+                  `<a href="https://github.com/${u}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-copper);text-decoration:none;">@${u}</a>`
+              )
+              .join('<span style="opacity:0.5;">·</span>')}
+          </div>`
+        : '';
 
       return `
         <div class="box" style="${borderStyle}display:flex;flex-direction:column;gap:8px;">
@@ -2861,6 +2872,7 @@ export class GameEngine {
           <div style="display:flex;flex-direction:column;gap:6px;margin-top:2px;">
             ${highlightsHtml}
           </div>
+          ${contributorsHtml}
         </div>
       `;
     }).join('');
@@ -2950,6 +2962,18 @@ export class GameEngine {
       ? 'Hədiyyə Dəstini Götür (3 Fləqman Detal)'
       : 'Davam Et';
 
+    const contributorsHtml = LATEST_RELEASE.contributors?.length
+      ? `<div class="mono" style="margin-top:4px;padding-top:7px;border-top:1px solid var(--border-subtle);font-size:11px;color:var(--text-muted);display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <span>GitHub:</span>
+          ${LATEST_RELEASE.contributors
+            .map(
+              (u) =>
+                `<a href="https://github.com/${u}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-copper);text-decoration:none;">@${u}</a>`
+            )
+            .join('<span style="opacity:0.5;">·</span>')}
+        </div>`
+      : '';
+
     bodyEl.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:10px;">
         ${economyBoxHtml}
@@ -2961,6 +2985,7 @@ export class GameEngine {
           <div style="display:flex;flex-direction:column;gap:6px;margin-top:2px;">
             ${highlightsHtml}
           </div>
+          ${contributorsHtml}
         </div>
         ${giftBoxHtml}
         <button class="btn-primary" id="btn-claim-update-gift" style="width:100%;padding:10px 14px;font-size:13px;">

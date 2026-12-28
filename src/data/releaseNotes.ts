@@ -13,6 +13,7 @@ export interface ReleaseNoteConfig {
   giftQty: number;
   giftLabel: string;
   gifts?: readonly ReleaseGiftItem[];
+  contributors?: readonly string[];
   highlights: readonly string[];
 }
 
@@ -22,6 +23,7 @@ export const RELEASE_3_0_0: ReleaseNoteConfig = {
   giftSpecId: null,
   giftQty: 0,
   giftLabel: '',
+  contributors: ['fazilmemmedzade', 'xv3gasx'],
   highlights: [
     'Xüsusi çatda (DM) yeni mesaj gələndə yazılan mətn və fokus artıq silinmir',
     'Bütün pəncərələrdə qaranlıq (dark) scrollbar stili qorunur',
@@ -42,6 +44,7 @@ export const LATEST_RELEASE: ReleaseNoteConfig = {
     { specId: 'gpu-rtx-5080', qty: 1, label: 'RTX 5080 16GB' },
     { specId: 'mb-x870e-apex', qty: 1, label: 'X870E Crosshair Extreme' },
   ],
+  contributors: ['fazilmemmedzade', 'xv3gasx'],
   highlights: [
     '3 mərtəbəli dükan yüksəltmələri (1F / 2F / 3F), gəzilə bilən pilləkən və çöldən 2F/3F bina görünüşü',
     '8 işçi rolu (çoxlu 2×/3× heyət, yeni Marketoloq, Mühafizəçi və VIP Konsultant) və 3F filial şərti',
