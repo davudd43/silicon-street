@@ -297,7 +297,9 @@ export interface PublicListing {
   plotId: number;
   ownerId: string;
   ownerName: string;
-  item: HardwareItem;
+  item?: HardwareItem;
+  assembledPc?: AssembledPC;
+  shelfSlotIndex?: number;
   price: number;
   createdAt: number;
 }

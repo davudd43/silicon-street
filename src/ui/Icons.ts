@@ -17,5 +17,6 @@ export const Icons = {
   store: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5l1-3h8l1 3v9H3V5zM3 5h10M6 8a2 2 0 0 0 4 0"/></svg>`,
   users: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="6" cy="5.5" r="2.5"/><path d="M1.5 13.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4"/><circle cx="11.8" cy="6" r="1.8"/><path d="M11.2 10c1.9 0 3.3 1.2 3.3 3.2"/></svg>`,
   bulb: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2a4 4 0 0 0-2.4 7.2c.4.3.6.7.6 1.2V11h3.6v-.6c0-.5.2-.9.6-1.2A4 4 0 0 0 8 2z"/><path d="M6.4 13h3.2M7 14.8h2"/></svg>`,
+  code: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5.5 4L1.5 8l4 4M10.5 4l4 4-4 4M9 2.5L7 13.5"/></svg>`,
   menu: `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 4h12M2 8h12M2 12h12"/></svg>`,
 };

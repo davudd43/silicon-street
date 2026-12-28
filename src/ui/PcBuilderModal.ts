@@ -2,10 +2,12 @@ import { getSpec } from '../data/hardwareCatalog';
 import {
   buildAssembledPC,
   estimateAssembledPcSalePrice,
+  planOrderBuild,
   planUltimateBuild,
   resolveBuildWithInventory,
   validatePcBuild,
 } from '../systems/PcBuilderSystem';
+import { censorProfanity } from '../systems/ProfanityFilter';
 import { soundEngine } from '../audio/SoundEngine';
 import {
   AssembledPC,
@@ -25,6 +27,7 @@ export interface PcBuilderContext {
   onPcBuilt: (pc: AssembledPC, deliverToCustomer?: CustomerNPC) => void;
   onQuickBuyParts: (items: Array<{ category: PartCategory; specId: string; price: number }>) => void;
   onAutoBuildUltimate: (pcName: string, deliverToCustomer?: CustomerNPC) => void;
+  onAutoBuildForOrder?: (pcName: string, orderCustomer: CustomerNPC) => void;
   onRepairItem?: (uid: string) => void;
   onRejectOrder?: (customer: CustomerNPC) => void;
   onNavigateWholesale?: () => void;
@@ -52,9 +55,18 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
   const missingList = plan.missingToBuy;
   const missingByCat = new Map(missingList.map((m) => [m.category, m]));
   const missingTotal = missingList.reduce((sum, m) => sum + m.price, 0);
+  const orderPlan = orderCustomer?.pcRequirement
+    ? planOrderBuild(player.inventory, ctx.marketMultipliers, orderCustomer.pcRequirement)
+    : null;
   const ultimatePlan = planUltimateBuild(player.inventory, ctx.marketMultipliers);
-  const ultimateBtnLabel =
-    ultimatePlan.missingToBuy.length === 0
+  const autoBtnDisabled = orderPlan
+    ? !orderPlan.meetsRequirement || player.cash < orderPlan.totalCost
+    : player.cash < ultimatePlan.totalCost;
+  const autoBtnLabel = orderPlan
+    ? orderPlan.missingToBuy.length === 0
+      ? `Sifarişi Avto Yığ və Ver (Anbardan · ${orderPlan.report.benchmarkScore} Xal)`
+      : `Sifarişi Al və Ver (+${orderPlan.missingToBuy.length} · ${orderPlan.totalCost.toLocaleString('en-US')} ₼ · ${orderPlan.report.benchmarkScore} Xal)`
+    : ultimatePlan.missingToBuy.length === 0
       ? 'Avtomatik Ən Güclünü Yığ (Anbardan)'
       : `Ən Güclünü Al və Yığ (+${ultimatePlan.missingToBuy.length} · ${ultimatePlan.totalCost.toLocaleString('en-US')} ₼)`;
 
@@ -136,7 +148,7 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
           <span>Hissələr</span>
           <div style="display:flex;gap:5px;">
             <button id="btn-clear-pc-parts" style="padding:3px 8px;font-size:11px;">Təmizlə</button>
-            <button class="btn-success" id="btn-auto-build-pc" ${player.cash < ultimatePlan.totalCost ? 'disabled' : ''} title="Əlində olan fləqman detalları istifadə edir, çatışmayanları pulla alıb ən güclü PC-ni yaradır" style="padding:3px 9px;font-size:11px;">${ultimateBtnLabel}</button>
+            <button class="btn-success" id="btn-auto-build-pc" ${autoBtnDisabled ? 'disabled' : ''} title="${orderPlan ? 'Müştəri sifarişinə uyğun ən sərfəli etibarlı sistemi yığıb təhvil verir' : 'Əlində olan fləqman detalları istifadə edir, çatışmayanları pulla alıb ən güclü PC-ni yaradır'}" style="padding:3px 9px;font-size:11px;">${autoBtnLabel}</button>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:5px;">
@@ -279,10 +291,15 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
   });
 
   container.querySelector('#btn-auto-build-pc')?.addEventListener('click', () => {
-    const nameInput = container.querySelector<HTMLInputElement>('#input-pc-name')?.value.trim();
-    const pcName =
-      nameInput || (orderCustomer ? `${orderCustomer.name} PC` : `Sistem #${player.stats.pcsBuilt + 1}`);
-    ctx.onAutoBuildUltimate(pcName, orderCustomer);
+    const rawName = container.querySelector<HTMLInputElement>('#input-pc-name')?.value.trim();
+    const pcName = censorProfanity(
+      rawName || (orderCustomer ? `${orderCustomer.name} PC` : `Sistem #${player.stats.pcsBuilt + 1}`)
+    );
+    if (orderCustomer?.pcRequirement && ctx.onAutoBuildForOrder) {
+      ctx.onAutoBuildForOrder(pcName, orderCustomer);
+    } else {
+      ctx.onAutoBuildUltimate(pcName, orderCustomer);
+    }
   });
 
   container.querySelector('#btn-nav-ws-pc')?.addEventListener('click', () => {
@@ -302,8 +319,8 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
       soundEngine.errorBuzz();
       return;
     }
-    const nameInput = (container.querySelector('#input-pc-name') as HTMLInputElement).value.trim();
-    const pcName = nameInput || 'Sistem';
+    const rawName = (container.querySelector('#input-pc-name') as HTMLInputElement).value.trim();
+    const pcName = censorProfanity(rawName || 'Sistem');
     if (orderCustomer?.pcRequirement) {
       const ramSpec = activeParts.RAM ? getSpec(activeParts.RAM.specId) : null;
       if (report.benchmarkScore < orderCustomer.pcRequirement.minBenchmark) {

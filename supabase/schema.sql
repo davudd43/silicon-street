@@ -172,3 +172,18 @@ begin
   alter publication supabase_realtime add table public.trade_messages;
 exception when duplicate_object then null;
 end $$;
+
+-- Shared world clock & authenticated shop listings sync (added 2026-12-28)
+alter table public.shop_listings
+  add column if not exists seller_paid boolean not null default false;
+alter table public.shop_listings replica identity full;
+
+create or replace function public.get_server_time()
+returns bigint
+language sql
+stable
+security definer
+set search_path to 'public', 'extensions'
+as $$
+  select (extract(epoch from now()) * 1000)::bigint;
+$$;

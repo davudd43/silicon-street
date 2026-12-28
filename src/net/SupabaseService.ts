@@ -2,12 +2,19 @@ import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabas
 import { MAX_BRANCHES_PER_ACCOUNT, TOTAL_PLOTS_COUNT } from '../data/neighborhoodMap';
 import { getPlayerSkin, isWinterGiftActive } from '../data/cosmeticsCatalog';
 import {
+  censorProfanity,
+  censorProfanityHtml,
+  containsProfanity,
+} from '../systems/ProfanityFilter';
+import {
+  AssembledPC,
   DirectMessageEntry,
   FriendEntry,
   FriendListState,
   FriendRequestEntry,
   GameIdeaEntry,
   GameSnapshot,
+  HardwareItem,
   LeaderboardEntry,
   NetworkStatus,
   PlayerState,
@@ -67,7 +74,8 @@ export interface SupabaseCallbacks {
   onFriendEvent?: (ev: { kind: 'REQUEST' | 'ACCEPT' | 'REMOVE'; targetAccountId: string; fromUsername: string }) => void;
   onDirectMessage?: (msg: DirectMessageEntry) => void;
   onListingAdded: (listing: PublicListing) => void;
-  onListingRemoved: (listingId: string) => void;
+  onListingRemoved: (listingId: string, ownerId?: string, buyerId?: string) => void;
+  onListingsSynced?: (listings: PublicListing[]) => void;
   onStatusChange: (status: NetworkStatus) => void;
 }
 
@@ -121,6 +129,7 @@ export class SupabaseService {
   private remoteMap = new Map<string, RemotePlayerState>();
   private lastBroadcastAt = 0;
   private lastCloudSaveAt = 0;
+  private serverClockOffsetMs = 0;
   private sessionToken: string | null = null;
   private callbacks: SupabaseCallbacks;
   private status: NetworkStatus = {
@@ -140,6 +149,68 @@ export class SupabaseService {
       this.sessionToken = null;
     }
     this.ensureClient();
+    void this.syncServerClock();
+  }
+
+  public async syncServerClock(): Promise<number> {
+    const client = this.ensureClient();
+    if (!client) return this.serverClockOffsetMs;
+    try {
+      const t0 = Date.now();
+      const { data, error } = await client.rpc('get_server_time');
+      const t1 = Date.now();
+      if (!error && data !== null && data !== undefined) {
+        const serverMs = Number(data);
+        if (Number.isFinite(serverMs) && serverMs > 1_600_000_000_000) {
+          this.serverClockOffsetMs = serverMs - Math.round((t0 + t1) / 2);
+        }
+      }
+    } catch {
+      // ignore transient clock sync failure
+    }
+    return this.serverClockOffsetMs;
+  }
+
+  public getAuthoritativeNowMs(): number {
+    return Date.now() + this.serverClockOffsetMs;
+  }
+
+  private parseListingRow(row: {
+    id: string;
+    plot_id: number;
+    owner_id: string;
+    owner_name: string;
+    item_json: Record<string, unknown> | null;
+    price: number;
+    created_at: string;
+  }): PublicListing | null {
+    const raw = row.item_json;
+    if (!raw || typeof raw !== 'object') return null;
+    const isPc = raw.__kind === 'PC' || Boolean(raw.parts);
+    const slotIdx = typeof raw.shelfSlotIndex === 'number' ? raw.shelfSlotIndex : undefined;
+    if (isPc) {
+      const { __kind: _k, ...pcRest } = raw;
+      return {
+        id: row.id,
+        plotId: row.plot_id,
+        ownerId: row.owner_id,
+        ownerName: row.owner_name,
+        assembledPc: pcRest as unknown as AssembledPC,
+        shelfSlotIndex: slotIdx,
+        price: row.price,
+        createdAt: new Date(row.created_at).getTime() || Date.now(),
+      };
+    }
+    return {
+      id: row.id,
+      plotId: row.plot_id,
+      ownerId: row.owner_id,
+      ownerName: row.owner_name,
+      item: raw as unknown as HardwareItem,
+      shelfSlotIndex: slotIdx,
+      price: row.price,
+      createdAt: new Date(row.created_at).getTime() || Date.now(),
+    };
   }
 
   private ensureClient(): SupabaseClient | null {
@@ -190,6 +261,9 @@ export class SupabaseService {
     const clean = username.trim();
     if (clean.length < 3 || clean.length > 18) {
       return { ok: false, error: 'İstifadəçi adı 3 ilə 18 simvol arası olmalıdır.' };
+    }
+    if (containsProfanity(clean)) {
+      return { ok: false, error: 'İstifadəçi adında qadağan olunmuş 18+ söz ola bilməz.' };
     }
     if (password.length < 4) {
       return { ok: false, error: 'Şifrə ən azı 4 simvol olmalıdır.' };
@@ -812,7 +886,7 @@ export class SupabaseService {
     const { data, error } = await client.rpc('dm_send_message', {
       p_token: token,
       p_friend_account_id: friendAccountId,
-      p_body: body.trim(),
+      p_body: censorProfanity(body.trim()),
     });
     if (error) return { ok: false, error: error.message };
     const res = data as {
@@ -959,8 +1033,8 @@ export class SupabaseService {
     }
     const { data, error } = await client.rpc('submit_game_idea', {
       p_token: token,
-      p_title: title,
-      p_body_html: bodyHtml,
+      p_title: censorProfanity(title),
+      p_body_html: censorProfanityHtml(bodyHtml),
     });
     if (error) return { ok: false, error: error.message };
     const res = data as { ok?: boolean; username?: string; title?: string; error?: string } | null;
@@ -1151,9 +1225,42 @@ export class SupabaseService {
           if (l) this.callbacks.onListingAdded(l);
         })
         .on('broadcast', { event: 'listing_buy' }, ({ payload }) => {
-          const p = payload as { listingId: string };
-          if (p?.listingId) this.callbacks.onListingRemoved(p.listingId);
+          const p = payload as { listingId: string; ownerId?: string; buyerId?: string };
+          if (p?.listingId) this.callbacks.onListingRemoved(p.listingId, p.ownerId, p.buyerId);
         })
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'shop_listings' },
+          (change) => {
+            if (change.eventType === 'DELETE') {
+              const oldRow = change.old as { id?: string; owner_id?: string } | undefined;
+              if (oldRow?.id) {
+                this.callbacks.onListingRemoved(oldRow.id, oldRow.owner_id, 'owner_removed');
+              }
+              return;
+            }
+            const row = change.new as {
+              id: string;
+              plot_id: number;
+              owner_id: string;
+              owner_name: string;
+              item_json: Record<string, unknown> | null;
+              price: number;
+              sold: boolean;
+              buyer_id?: string;
+              created_at: string;
+            } | undefined;
+            if (!row?.id) return;
+            if (row.sold) {
+              this.callbacks.onListingRemoved(row.id, row.owner_id, row.buyer_id);
+              return;
+            }
+            if (row.owner_id !== localPlayer.id) {
+              const parsed = this.parseListingRow(row);
+              if (parsed) this.callbacks.onListingAdded(parsed);
+            }
+          }
+        )
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'branches' },
@@ -1185,6 +1292,7 @@ export class SupabaseService {
               lastSyncAt: Date.now(),
             };
             void this.channel?.track({ id: localPlayer.id, name: localPlayer.name, onlineAt: Date.now() });
+            void this.syncServerClock();
             void this.pullPersistedWorld(localPlayer.id);
           } else if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') {
             this.status = {
@@ -1239,6 +1347,44 @@ export class SupabaseService {
     this.callbacks.onStatusChange(this.getStatus());
   }
 
+  public async fetchUnsoldListings(
+    excludeOwnerId?: string,
+    plotId?: number
+  ): Promise<PublicListing[]> {
+    const client = this.ensureClient();
+    if (!client) return [];
+    try {
+      let query = client
+        .from('shop_listings')
+        .select('*')
+        .eq('sold', false)
+        .order('created_at', { ascending: false })
+        .limit(500);
+      if (plotId !== undefined) {
+        query = query.eq('plot_id', plotId);
+      }
+      const { data } = await query;
+      if (!Array.isArray(data)) return [];
+      const out: PublicListing[] = [];
+      for (const row of data as Array<{
+        id: string;
+        plot_id: number;
+        owner_id: string;
+        owner_name: string;
+        item_json: Record<string, unknown> | null;
+        price: number;
+        created_at: string;
+      }>) {
+        if (excludeOwnerId && row.owner_id === excludeOwnerId) continue;
+        const parsed = this.parseListingRow(row);
+        if (parsed) out.push(parsed);
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  }
+
   private async pullPersistedWorld(localPlayerId: string): Promise<void> {
     if (!this.client) return;
     try {
@@ -1249,32 +1395,12 @@ export class SupabaseService {
         }
       }
 
-      const { data: listings } = await this.client
-        .from('shop_listings')
-        .select('*')
-        .eq('sold', false)
-        .limit(40);
-      if (listings) {
-        for (const row of listings as Array<{
-          id: string;
-          plot_id: number;
-          owner_id: string;
-          owner_name: string;
-          item_json: PublicListing['item'];
-          price: number;
-          created_at: string;
-        }>) {
-          if (row.owner_id !== localPlayerId && row.item_json) {
-            this.callbacks.onListingAdded({
-              id: row.id,
-              plotId: row.plot_id,
-              ownerId: row.owner_id,
-              ownerName: row.owner_name,
-              item: row.item_json,
-              price: row.price,
-              createdAt: new Date(row.created_at).getTime() || Date.now(),
-            });
-          }
+      const listings = await this.fetchUnsoldListings(localPlayerId);
+      if (this.callbacks.onListingsSynced) {
+        this.callbacks.onListingsSynced(listings);
+      } else {
+        for (const l of listings) {
+          this.callbacks.onListingAdded(l);
         }
       }
 
@@ -1341,50 +1467,150 @@ export class SupabaseService {
   }
 
   public async publishListing(listing: PublicListing): Promise<void> {
-    if (!this.channel || !this.status.connected) return;
-    void this.channel.send({ type: 'broadcast', event: 'listing_add', payload: listing });
-    if (this.client) {
-      await this.client
-        .from('shop_listings')
-        .upsert({
-          id: listing.id,
-          plot_id: listing.plotId,
-          owner_id: listing.ownerId,
-          owner_name: listing.ownerName,
-          item_json: listing.item,
-          price: listing.price,
-          sold: false,
+    const itemJson = listing.assembledPc
+      ? { ...listing.assembledPc, __kind: 'PC' }
+      : listing.item;
+    if (!itemJson) return;
+
+    const client = this.ensureClient();
+    const token = this.sessionToken;
+    if (client && token && !token.startsWith('local:')) {
+      await client
+        .rpc('upsert_shelf_listing_auth', {
+          p_token: token,
+          p_id: listing.id,
+          p_plot_id: listing.plotId,
+          p_item_json: itemJson,
+          p_price: listing.price,
         })
         .then(() => undefined, () => undefined);
     }
+    if (this.channel && this.status.connected) {
+      void this.channel.send({ type: 'broadcast', event: 'listing_add', payload: listing });
+    }
+  }
+
+  public async removeOwnListing(listingId: string, reason = 'removed'): Promise<void> {
+    const client = this.ensureClient();
+    const token = this.sessionToken;
+    if (client && token && !token.startsWith('local:')) {
+      await client
+        .rpc('remove_shelf_listing_auth', {
+          p_token: token,
+          p_listing_id: listingId,
+          p_reason: reason,
+        })
+        .then(() => undefined, () => undefined);
+    }
+    if (this.channel && this.status.connected) {
+      void this.channel.send({
+        type: 'broadcast',
+        event: 'listing_buy',
+        payload: { listingId, buyerId: reason },
+      });
+    }
+  }
+
+  public async syncOwnShelfListings(activeListings: PublicListing[]): Promise<void> {
+    const client = this.ensureClient();
+    const token = this.sessionToken;
+    if (!client || !token || token.startsWith('local:')) return;
+    await client
+      .rpc('sync_my_shelf_listings_auth', {
+        p_token: token,
+        p_active_ids: activeListings.map((l) => l.id),
+      })
+      .then(() => undefined, () => undefined);
+    for (const lst of activeListings) {
+      await this.publishListing(lst);
+    }
+  }
+
+  public async purchaseListingAuthenticated(
+    listingId: string
+  ): Promise<{ ok: boolean; error?: string; ownerId?: string }> {
+    const client = this.ensureClient();
+    const token = this.sessionToken;
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: true };
+    }
+    const { data, error } = await client.rpc('purchase_listing_auth', {
+      p_token: token,
+      p_listing_id: listingId,
+    });
+    if (error) return { ok: false, error: error.message };
+    const res = data as { ok?: boolean; error?: string; owner_id?: string } | null;
+    if (!res?.ok) {
+      return { ok: false, error: res?.error ?? 'Bu məhsul artıq satılıb.' };
+    }
+    if (this.channel && this.status.connected) {
+      void this.channel.send({
+        type: 'broadcast',
+        event: 'listing_buy',
+        payload: { listingId, ownerId: res.owner_id, buyerId: 'player' },
+      });
+    }
+    return { ok: true, ownerId: res.owner_id };
+  }
+
+  public async claimPlayerSalesAuthenticated(): Promise<{
+    ok: boolean;
+    sales: Array<{ id: string; plotId: number; price: number; buyerName: string }>;
+  }> {
+    const client = this.ensureClient();
+    const token = this.sessionToken;
+    if (!client || !token || token.startsWith('local:')) {
+      return { ok: true, sales: [] };
+    }
+    const { data, error } = await client.rpc('claim_player_sales_auth', {
+      p_token: token,
+    });
+    if (error) return { ok: false, sales: [] };
+    const res = data as {
+      ok?: boolean;
+      sales?: Array<{ id: string; plot_id: number; price: number; buyer_name?: string }>;
+    } | null;
+    if (!res?.ok || !Array.isArray(res.sales)) return { ok: true, sales: [] };
+    return {
+      ok: true,
+      sales: res.sales.map((s) => ({
+        id: String(s.id),
+        plotId: Number(s.plot_id),
+        price: Number(s.price),
+        buyerName: String(s.buyer_name ?? 'Oyunçu'),
+      })),
+    };
   }
 
   public async markListingSold(listingId: string, buyerId: string): Promise<void> {
-    if (!this.channel || !this.status.connected) return;
-    void this.channel.send({
-      type: 'broadcast',
-      event: 'listing_buy',
-      payload: { listingId, buyerId },
-    });
-    if (this.client) {
-      await this.client
+    if (this.channel && this.status.connected) {
+      void this.channel.send({
+        type: 'broadcast',
+        event: 'listing_buy',
+        payload: { listingId, buyerId },
+      });
+    }
+    const client = this.ensureClient();
+    if (client) {
+      await client
         .rpc('purchase_listing', { p_listing_id: listingId, p_buyer_id: buyerId })
         .then(() => undefined, () => undefined);
     }
   }
 
   public async publishTradeMessage(msg: TradeMessage): Promise<void> {
+    const cleanMsg: TradeMessage = { ...msg, text: censorProfanity(msg.text) };
     if (!this.channel || !this.status.connected) return;
-    void this.channel.send({ type: 'broadcast', event: 'trade_msg', payload: msg });
+    void this.channel.send({ type: 'broadcast', event: 'trade_msg', payload: cleanMsg });
     if (this.client) {
       await this.client
         .from('trade_messages')
         .insert({
-          id: msg.id,
-          sender_id: msg.senderId,
-          sender_name: msg.senderName,
-          text: msg.text,
-          kind: msg.kind,
+          id: cleanMsg.id,
+          sender_id: cleanMsg.senderId,
+          sender_name: cleanMsg.senderName,
+          text: cleanMsg.text,
+          kind: cleanMsg.kind,
         })
         .then(() => undefined, () => undefined);
     }

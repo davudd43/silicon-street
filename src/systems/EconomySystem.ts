@@ -31,11 +31,25 @@ export function defaultMarketMultipliers(): Record<PartCategory, number> {
   };
 }
 
+export const WORLD_TIME_EPOCH_MS = Date.UTC(2026, 11, 28, 0, 0, 0);
+export const WORLD_DAY_START_MIN = 510; // 08:30
+export const WORLD_DAY_SPAN_MIN = 900; // 08:30 -> 23:30 (6 real minutes per game day)
+export const WORLD_MIN_PER_REAL_SEC = 2.5;
+
+export function computeSharedWorldTime(nowMs: number): { day: number; gameMinutes: number } {
+  const elapsedSec = Math.max(0, (nowMs - WORLD_TIME_EPOCH_MS) / 1000);
+  const totalMin = elapsedSec * WORLD_MIN_PER_REAL_SEC;
+  const day = Math.floor(totalMin / WORLD_DAY_SPAN_MIN) + 1;
+  const gameMinutes = WORLD_DAY_START_MIN + (totalMin % WORLD_DAY_SPAN_MIN);
+  return { day, gameMinutes };
+}
+
 export function rollDailyNews(day: number): MarketNewsEvent {
-  const tpl = MARKET_NEWS_POOL[(day + Math.floor(Math.random() * MARKET_NEWS_POOL.length)) % MARKET_NEWS_POOL.length];
+  const idx = (Math.abs(day - 1) * 7 + 3) % MARKET_NEWS_POOL.length;
+  const tpl = MARKET_NEWS_POOL[idx];
   return {
     ...tpl,
-    id: `news-${day}-${Date.now()}`,
+    id: `news-d${day}`,
     day,
     expiresDay: day + 1,
   };

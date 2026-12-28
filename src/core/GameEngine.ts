@@ -23,15 +23,18 @@ import {
 } from '../systems/CustomerAISystem';
 import {
   computeMultipliersFromNews,
+  computeSharedWorldTime,
   generateNewWholesaleItem,
   generateUsedHardwareItem,
   nextUid,
   rollDailyNews,
 } from '../systems/EconomySystem';
-import { estimateItemMarketValue } from '../systems/DiagnosticsSystem';
+import { createMultimeterReadings, estimateItemMarketValue } from '../systems/DiagnosticsSystem';
+import { censorProfanity } from '../systems/ProfanityFilter';
 import {
   buildAssembledPC,
   estimateAssembledPcSalePrice,
+  planOrderBuild,
   planUltimateBuild,
   resolveBuildWithInventory,
   validatePcBuild,
@@ -141,6 +144,7 @@ export class GameEngine {
   private marketMultipliers: Record<PartCategory, number>;
 
   private day = 1;
+  private lastProcessedWorldDay = 0;
   private gameMinutes = 540; // 09:00
   private timeSec = 0;
   private lastTs = 0;
@@ -227,8 +231,10 @@ export class GameEngine {
     this.plots = createInitialPlots(localId, localName, 0);
     this.map = buildNeighborhoodMap(this.plots);
     this.player = this.createStarterPlayer('guest', 'Qonaq', 1);
-    this.day = 1;
-    this.gameMinutes = 540;
+    const initTime = computeSharedWorldTime(Date.now());
+    this.day = initTime.day;
+    this.lastProcessedWorldDay = initTime.day;
+    this.gameMinutes = initTime.gameMinutes;
     this.activeNews = rollDailyNews(this.day);
     this.marketMultipliers = computeMultipliersFromNews(this.activeNews);
     this.pendingReturns = [];
@@ -378,9 +384,32 @@ export class GameEngine {
         void this.refreshIdeasState();
       },
       onListingAdded: (listing) => {
-        if (!this.rivalListings.some((l) => l.id === listing.id)) {
-          this.rivalListings.push(listing);
+        if (listing.ownerId === this.player.id) return;
+        const slotIdx =
+          listing.shelfSlotIndex ??
+          listing.item?.shelfSlotIndex ??
+          listing.assembledPc?.shelfSlotIndex;
+        this.rivalListings = this.rivalListings.filter(
+          (l) =>
+            l.id !== listing.id &&
+            !(
+              l.plotId === listing.plotId &&
+              slotIdx !== undefined &&
+              (l.shelfSlotIndex ?? l.item?.shelfSlotIndex ?? l.assembledPc?.shelfSlotIndex) === slotIdx
+            )
+        );
+        this.rivalListings.push(listing);
+        if (this.activeModal === 'RIVAL_SHOP' && this.activeRivalPlotId === listing.plotId) {
+          this.renderActiveModal();
         }
+      },
+      onListingsSynced: (listings) => {
+        const botIds = new Set(
+          this.plots.filter((p) => p.isRivalBot).map((p) => p.ownerId ?? '')
+        );
+        const botsOnly = this.rivalListings.filter((l) => botIds.has(l.ownerId));
+        this.rivalListings = [...botsOnly, ...listings.filter((l) => l.ownerId !== this.player.id)];
+        if (this.activeModal === 'RIVAL_SHOP') this.renderActiveModal();
       },
       onFriendEvent: (ev) => {
         if (ev.targetAccountId !== this.player.id) return;
@@ -411,9 +440,16 @@ export class GameEngine {
         this.showDmNotification(msg);
         void this.refreshFriendsState();
       },
-      onListingRemoved: (listingId) => {
+      onListingRemoved: (listingId, ownerId, buyerId) => {
         this.rivalListings = this.rivalListings.filter((l) => l.id !== listingId);
         if (this.activeModal === 'RIVAL_SHOP') this.renderActiveModal();
+        if (
+          ownerId === this.player.id &&
+          buyerId &&
+          !['npc', 'removed', 'owner_removed', 'raid', 'quick_sell', 'cleanup'].includes(buyerId)
+        ) {
+          void this.processPendingPlayerSales();
+        }
       },
       onStatusChange: (status) => {
         this.networkStatus = status;
@@ -461,6 +497,7 @@ export class GameEngine {
     setIcon('icon-trophy', Icons.trophy);
     setIcon('icon-friends', Icons.users);
     setIcon('icon-bulb', Icons.bulb);
+    setIcon('icon-code', Icons.code);
     setIcon('icon-globe', Icons.globe);
     setIcon('icon-target', Icons.target);
     setIcon('icon-alert', Icons.alert);
@@ -680,8 +717,6 @@ export class GameEngine {
       this.player = snap.player;
       this.player.id = auth.accountId;
       this.player.name = auth.username;
-      this.day = snap.day ?? 1;
-      this.gameMinutes = snap.gameMinutes ?? 540;
       this.pendingReturns = snap.pendingReturns ?? [];
       // Restore owned branch staff, disabled states & ledgers only for plots still owned by this account
       for (const savedPlot of snap.plots ?? []) {
@@ -706,13 +741,19 @@ export class GameEngine {
       this.applyEquippedShopTheme();
     } else {
       this.player = this.createStarterPlayer(auth.accountId, auth.username, starterId);
-      this.day = 1;
-      this.gameMinutes = 540;
       this.pendingReturns = [];
       this.pendingStarterGift = true;
       this.syncServerExclusiveCosmetics(auth.grantedSkins ?? [], auth.grantedShopThemes ?? []);
       this.applyEquippedShopTheme();
     }
+
+    await this.supabase.syncServerClock();
+    const sharedTime = computeSharedWorldTime(this.supabase.getAuthoritativeNowMs());
+    this.day = sharedTime.day;
+    this.lastProcessedWorldDay = sharedTime.day;
+    this.gameMinutes = sharedTime.gameMinutes;
+    this.activeNews = rollDailyNews(this.day);
+    this.marketMultipliers = computeMultipliersFromNews(this.activeNews);
 
     this.pendingOgGift = Boolean(auth.ogGiftPending);
     this.pendingWinterGift = Boolean(auth.winterGiftPending) && isWinterGiftActive();
@@ -772,6 +813,8 @@ export class GameEngine {
     this.updateHud();
     this.renderMissions();
     void this.supabase.connectFromSavedOrEnv(this.player);
+    await this.processPendingPlayerSales();
+    void this.syncMyShelvesToCloud();
 
     if (!this.running) {
       this.running = true;
@@ -951,6 +994,7 @@ export class GameEngine {
         this.openModal('ERP');
       } else if (k === 'b') {
         e.preventDefault();
+        this.activeCustomerId = null;
         this.openModal('PC_BUILDER');
       } else if (k === 'k') {
         e.preventDefault();
@@ -1077,13 +1121,19 @@ export class GameEngine {
         const act = btn.dataset.mob;
         this.setMobileDrawer(false);
         if (act === 'ERP') this.openModal('ERP');
-        else if (act === 'PC') this.openModal('PC_BUILDER');
+        else if (act === 'PC') {
+          this.activeCustomerId = null;
+          this.openModal('PC_BUILDER');
+        }
         else if (act === 'CATALOG') this.openModal('CATALOG');
         else if (act === 'STORE') this.openModal('STORE');
         else if (act === 'GIFT') this.openModal('GIFT');
         else if (act === 'LEADERBOARD') this.openLeaderboard();
         else if (act === 'FRIENDS') this.openFriends();
         else if (act === 'IDEAS') this.openIdeas();
+        else if (act === 'CODE') {
+          window.open('https://github.com/fazilmemmedzade/silicon-street', '_blank', 'noopener,noreferrer');
+        }
         else if (act === 'NAV') this.openModal('NAV');
         else if (act === 'NET') this.openModal('NETWORK');
         else if (act === 'GUIDE') this.openGuide(0);
@@ -1102,7 +1152,10 @@ export class GameEngine {
       });
     });
     document.getElementById('btn-open-erp')?.addEventListener('click', () => this.openModal('ERP'));
-    document.getElementById('btn-open-pc')?.addEventListener('click', () => this.openModal('PC_BUILDER'));
+    document.getElementById('btn-open-pc')?.addEventListener('click', () => {
+      this.activeCustomerId = null;
+      this.openModal('PC_BUILDER');
+    });
     document.getElementById('btn-open-catalog')?.addEventListener('click', () => this.openModal('CATALOG'));
     document.getElementById('btn-open-store')?.addEventListener('click', () => this.openModal('STORE'));
     document.getElementById('btn-open-gift')?.addEventListener('click', () => this.openModal('GIFT'));
@@ -1133,7 +1186,7 @@ export class GameEngine {
     document.getElementById('chat-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const input = document.getElementById('chat-input') as HTMLInputElement;
-      const text = input.value.trim();
+      const text = censorProfanity(input.value.trim());
       if (!text) return;
       input.value = '';
       const msg: TradeMessage = {
@@ -1174,13 +1227,16 @@ export class GameEngine {
   }
 
   private update(dt: number): void {
-    // Clock progression (1 real sec = ~2.5 game min; paused while reading onboarding guide)
-    if (this.guideActive) {
-      // Keep world calm while user reads onboarding tour
-    } else if (this.activeModal === 'NONE') {
-      this.gameMinutes += dt * 2.5;
-    } else {
-      this.gameMinutes += dt * 0.4;
+    // Global shared world clock synced to server UTC
+    const wt = computeSharedWorldTime(this.supabase.getAuthoritativeNowMs());
+    this.gameMinutes = wt.gameMinutes;
+    if (this.lastProcessedWorldDay === 0) {
+      this.lastProcessedWorldDay = wt.day;
+      this.day = wt.day;
+    } else if (wt.day > this.lastProcessedWorldDay) {
+      this.day = wt.day;
+      this.lastProcessedWorldDay = wt.day;
+      this.onSharedDayRollover();
     }
 
     // Random daytime inspection raid if holding undocumented items on public display shelves
@@ -1189,11 +1245,6 @@ export class GameEngine {
         this.raidCheckedToday = true;
         this.checkInspectionRaid();
       }
-    }
-
-    // Day rollover at 23:30
-    if (this.gameMinutes >= 1410) {
-      this.advanceDay();
     }
 
     // Check delayed angry customer returns
@@ -1637,7 +1688,12 @@ export class GameEngine {
       // If all slots are empty, auto-populate from inventory so owned parts are immediately selected
       if (Object.values(this.activePcParts).every((v) => !v)) {
         const cust = this.activeCustomerId
-          ? this.customers.find((c) => c.id === this.activeCustomerId)
+          ? this.customers.find(
+              (c) =>
+                c.id === this.activeCustomerId &&
+                c.state === 'WAITING_COUNTER' &&
+                c.intent === 'ORDER_PC'
+            )
           : undefined;
         const initPlan = resolveBuildWithInventory(
           this.activePcParts,
@@ -1647,6 +1703,18 @@ export class GameEngine {
         );
         Object.assign(this.activePcParts, initPlan.fromInventory);
       }
+    }
+    if (kind === 'RIVAL_SHOP' && this.activeRivalPlotId !== null) {
+      const targetPlotId = this.activeRivalPlotId;
+      void this.supabase.fetchUnsoldListings(this.player.id, targetPlotId).then((fresh) => {
+        this.rivalListings = [
+          ...this.rivalListings.filter((l) => l.plotId !== targetPlotId || this.plots.find((p) => p.plotId === targetPlotId)?.isRivalBot),
+          ...fresh,
+        ];
+        if (this.activeModal === 'RIVAL_SHOP' && this.activeRivalPlotId === targetPlotId) {
+          this.renderActiveModal();
+        }
+      });
     }
     this.renderActiveModal();
   }
@@ -1658,6 +1726,7 @@ export class GameEngine {
     }
     this.activeModal = 'NONE';
     this.lastRenderedModal = 'NONE';
+    this.activeCustomerId = null;
     document.getElementById('modal-backdrop')?.classList.remove('open');
     this.syncBusyUiClass();
   }
@@ -1794,7 +1863,8 @@ export class GameEngine {
   private showDmNotification(msg: DirectMessageEntry): void {
     const friend = this.friendsState.friends.find((f) => f.accountId === msg.senderId);
     const senderName = msg.senderName ?? friend?.username ?? 'Dost';
-    const preview = msg.body.length > 64 ? `${msg.body.slice(0, 64)}...` : msg.body;
+    const safeBody = censorProfanity(msg.body);
+    const preview = safeBody.length > 64 ? `${safeBody.slice(0, 64)}...` : safeBody;
     const div = document.createElement('div');
     div.className = 'toast chat-notify';
     div.innerHTML = `<span class="chat-notify-tag" style="background:#2ea043;">DM</span> <strong>${this.escapeChatText(senderName)}:</strong> ${this.escapeChatText(preview)}`;
@@ -1911,7 +1981,12 @@ export class GameEngine {
       });
     } else if (this.activeModal === 'PC_BUILDER') {
       const cust = this.activeCustomerId
-        ? this.customers.find((c) => c.id === this.activeCustomerId)
+        ? this.customers.find(
+            (c) =>
+              c.id === this.activeCustomerId &&
+              c.state === 'WAITING_COUNTER' &&
+              c.intent === 'ORDER_PC'
+          )
         : undefined;
       titleEl.textContent = 'PC Yığım və Uyğunluq Masası';
       renderPcBuilderModal(bodyEl, {
@@ -1924,6 +1999,7 @@ export class GameEngine {
         onPcBuilt: (pc, orderCust) => this.handlePcBuilt(pc, orderCust),
         onQuickBuyParts: (items) => this.quickBuyPartsForBuilder(items),
         onAutoBuildUltimate: (pcName, orderCust) => this.autoBuildUltimatePc(pcName, orderCust),
+        onAutoBuildForOrder: (pcName, orderCust) => this.autoBuildOrderPc(pcName, orderCust),
         onRepairItem: (uid) => {
           this.activeBenchItemUid = uid;
           this.openModal('WORKBENCH_ITEM');
@@ -1962,13 +2038,17 @@ export class GameEngine {
         onRemoveFromShelf: (uid, isPc) => this.removeFromShelf(uid, isPc),
         onQuickSell: (uid, price, isPc) => {
           if (!isPc) {
+            const target = this.player.inventory.find((i) => i.uid === uid);
+            if (target?.shelfPrice) void this.supabase.removeOwnListing(uid, 'quick_sell');
             this.player.inventory = this.player.inventory.filter((i) => i.uid !== uid);
           } else {
+            const target = this.player.assembledPCs.find((p) => p.uid === uid);
+            if (target?.shelfPrice) void this.supabase.removeOwnListing(uid, 'quick_sell');
             this.player.assembledPCs = this.player.assembledPCs.filter((p) => p.uid !== uid);
           }
           this.player.cash += price;
           this.player.stats.partsSold += 1;
-          this.recordRevenue(this.plots[0].plotId, price);
+          this.recordRevenue(this.getPrimaryOwnedPlotId(), price);
           soundEngine.cashChime();
           this.toast(`Təcili satış: +${price} ₼`, 'ok');
           this.renderActiveModal();
@@ -1978,9 +2058,8 @@ export class GameEngine {
           const used = this.player.dailyCalloutsDone ?? 0;
           if (used >= 2) return;
           this.player.dailyCalloutsDone = used + 1;
-          this.gameMinutes += 45;
           this.player.cash += 80;
-          this.recordRevenue(this.plots[0].plotId, 80);
+          this.recordRevenue(this.getPrimaryOwnedPlotId(), 80);
           soundEngine.cashChime();
           this.toast('Səyyar diaqnostika tamamlandı: +80 ₼', 'ok');
           this.renderActiveModal();
@@ -2116,9 +2195,9 @@ export class GameEngine {
       }
       titleEl.textContent = `Rəqib Dükanı: ${plot.branchName}`;
       const list = this.rivalListings.filter((l) => l.plotId === plot.plotId);
-      renderRivalShopModal(bodyEl, plot, list, this.player, (listingId) =>
-        this.buyRivalListing(listingId)
-      );
+      renderRivalShopModal(bodyEl, plot, list, this.player, (listingId) => {
+        void this.buyRivalListing(listingId);
+      });
     } else if (this.activeModal === 'LEADERBOARD') {
       titleEl.textContent = 'Liderlər Cədvəli (Online)';
       const onlineSet = new Set<string>([
@@ -2397,7 +2476,7 @@ export class GameEngine {
       return;
     }
 
-    const pc = buildAssembledPC(pcName, finalParts, report);
+    const pc = buildAssembledPC(censorProfanity(pcName), finalParts, report);
     soundEngine.biosPostOk();
     soundEngine.cashChime();
     if (plan.missingToBuy.length > 0) {
@@ -2410,7 +2489,56 @@ export class GameEngine {
     this.save(true);
   }
 
+  private autoBuildOrderPc(pcName: string, orderCustomer: CustomerNPC): void {
+    const req = orderCustomer.pcRequirement;
+    if (!req) return;
+    const plan = planOrderBuild(this.player.inventory, this.marketMultipliers, req);
+    if (!plan.meetsRequirement) {
+      soundEngine.errorBuzz();
+      this.toast('Bu sifariş üçün uyğun kombinasiya tapılmadı.', 'danger');
+      return;
+    }
+    if (this.player.cash < plan.totalCost) {
+      Object.assign(this.activePcParts, plan.fromInventory);
+      soundEngine.errorBuzz();
+      this.toast(
+        `Sifariş üçün çatışmayan detallara ${plan.totalCost.toLocaleString('en-US')} ₼ lazımdır (kassa çatmır).`,
+        'danger'
+      );
+      this.renderActiveModal();
+      return;
+    }
+
+    const finalParts: PcPartsMap = { ...plan.fromInventory };
+    if (plan.totalCost > 0) {
+      this.player.cash -= plan.totalCost;
+      for (const m of plan.missingToBuy) {
+        const bought = generateNewWholesaleItem(m.spec.id, m.price);
+        this.player.inventory.push(bought);
+        finalParts[m.category] = bought;
+        this.player.stats.partsBought += 1;
+      }
+      this.recordExpense(this.getPrimaryOwnedPlotId(), plan.totalCost);
+    }
+
+    const report = validatePcBuild(finalParts);
+    if (!report.compatible || report.benchmarkScore < req.minBenchmark) {
+      Object.assign(this.activePcParts, finalParts);
+      soundEngine.errorBuzz();
+      this.toast('Yığım sifariş tələbinə cavab vermədi.', 'danger');
+      this.renderActiveModal();
+      return;
+    }
+
+    const pc = buildAssembledPC(censorProfanity(pcName), finalParts, report);
+    soundEngine.biosPostOk();
+    soundEngine.cashChime();
+    this.handlePcBuilt(pc, orderCustomer);
+    this.save(true);
+  }
+
   private handlePcBuilt(pc: AssembledPC, orderCustomer?: CustomerNPC): void {
+    pc.name = censorProfanity(pc.name);
     // Consume parts from player inventory
     const usedIds = new Set(
       Object.values(pc.parts)
@@ -2475,28 +2603,29 @@ export class GameEngine {
       this.toast('Depozit üçün kifayət qədər pul yoxdur.', 'danger');
       return;
     }
-    const claim = await this.supabase.claimPlotAuthenticated(plot, branchName, this.player);
+    const claim = await this.supabase.claimPlotAuthenticated(plot, censorProfanity(branchName), this.player);
     if (!claim.ok) {
       soundEngine.errorBuzz();
       this.toast(claim.error ?? 'Bu obyekt artıq başqa oyunçuya aiddir!', 'danger');
       return;
     }
     this.player.cash -= plot.purchaseDeposit;
+    const safeBranchName = censorProfanity(branchName);
     plot.ownerId = this.player.id;
     plot.ownerName = this.player.name;
-    plot.branchName = branchName;
+    plot.branchName = safeBranchName;
     plot.isPlayerOwned = true;
     plot.isRivalBot = false;
     this.applyEquippedShopTheme();
     this.player.stats.branchesOpened += 1;
     soundEngine.cashChime();
-    this.toast(`Yeni filial açıldı: ${branchName}!`, 'ok');
+    this.toast(`Yeni filial açıldı: ${safeBranchName}!`, 'ok');
     this.pushTradeMessage(
       {
         id: nextUid('claim'),
         senderId: 'system',
         senderName: 'Məhəllə',
-        text: `${this.player.name} yeni filial açdı: ${branchName} (${plot.title}).`,
+        text: `${this.player.name} yeni filial açdı: ${safeBranchName} (${plot.title}).`,
         kind: 'SYSTEM',
         timestamp: Date.now(),
       },
@@ -3063,6 +3192,7 @@ export class GameEngine {
     // Vitrindəki detalları və hazır PC-ləri anbara qaytar (silmə)
     for (const item of this.player.inventory) {
       if (item.branchPlotId === plotId) {
+        if (item.shelfPrice) void this.supabase.removeOwnListing(item.uid, 'owner_removed');
         item.branchPlotId = undefined;
         item.shelfSlotIndex = undefined;
         item.shelfPrice = undefined;
@@ -3070,6 +3200,7 @@ export class GameEngine {
     }
     for (const pc of this.player.assembledPCs) {
       if (pc.branchPlotId === plotId) {
+        if (pc.shelfPrice) void this.supabase.removeOwnListing(pc.uid, 'owner_removed');
         pc.branchPlotId = undefined;
         pc.shelfSlotIndex = undefined;
         pc.shelfPrice = undefined;
@@ -3189,6 +3320,16 @@ export class GameEngine {
       pc.branchPlotId = plotId;
       pc.shelfSlotIndex = freeSlot;
       pc.shelfPrice = price;
+      void this.supabase.publishListing({
+        id: pc.uid,
+        plotId,
+        ownerId: this.player.id,
+        ownerName: this.player.name,
+        assembledPc: pc,
+        shelfSlotIndex: freeSlot,
+        price,
+        createdAt: Date.now(),
+      });
     } else {
       const item = this.player.inventory.find((i) => i.uid === uid);
       if (!item) return;
@@ -3201,6 +3342,7 @@ export class GameEngine {
         ownerId: this.player.id,
         ownerName: this.player.name,
         item,
+        shelfSlotIndex: freeSlot,
         price,
         createdAt: Date.now(),
       });
@@ -3208,6 +3350,7 @@ export class GameEngine {
     soundEngine.click();
     this.toast(`Məhsul vitrinə yerləşdirildi (${price} ₼).`, 'ok');
     this.renderActiveModal();
+    this.save(true);
   }
 
   private removeFromShelf(uid: string, isPc: boolean): void {
@@ -3216,16 +3359,86 @@ export class GameEngine {
       if (pc) {
         pc.shelfPrice = undefined;
         pc.shelfSlotIndex = undefined;
+        pc.branchPlotId = undefined;
+        void this.supabase.removeOwnListing(pc.uid, 'removed');
       }
     } else {
       const item = this.player.inventory.find((i) => i.uid === uid);
       if (item) {
         item.shelfPrice = undefined;
         item.shelfSlotIndex = undefined;
-        void this.supabase.markListingSold(item.uid, this.player.id);
+        item.branchPlotId = undefined;
+        void this.supabase.removeOwnListing(item.uid, 'removed');
       }
     }
     this.renderActiveModal();
+    this.save(true);
+  }
+
+  private async processPendingPlayerSales(): Promise<void> {
+    const res = await this.supabase.claimPlayerSalesAuthenticated();
+    if (!res.ok || res.sales.length === 0) return;
+    let totalEarned = 0;
+    for (const s of res.sales) {
+      this.player.inventory = this.player.inventory.filter((i) => i.uid !== s.id);
+      this.player.assembledPCs = this.player.assembledPCs.filter((p) => p.uid !== s.id);
+      this.player.cash += s.price;
+      this.player.stats.partsSold += 1;
+      this.recordRevenue(s.plotId, s.price);
+      totalEarned += s.price;
+      this.toast(`${s.buyerName} vitrinindən məhsul aldı! +${s.price.toLocaleString('en-US')} ₼`, 'ok');
+    }
+    if (totalEarned > 0) {
+      soundEngine.cashChime();
+      this.updateHud();
+      this.save(true);
+    }
+  }
+
+  private async syncMyShelvesToCloud(): Promise<void> {
+    const activeListings: PublicListing[] = [];
+    for (const item of this.player.inventory) {
+      if (item.shelfPrice && item.shelfPrice > 0 && item.branchPlotId) {
+        activeListings.push({
+          id: item.uid,
+          plotId: item.branchPlotId,
+          ownerId: this.player.id,
+          ownerName: this.player.name,
+          item,
+          shelfSlotIndex: item.shelfSlotIndex,
+          price: item.shelfPrice,
+          createdAt: Date.now(),
+        });
+      }
+    }
+    for (const pc of this.player.assembledPCs) {
+      if (pc.shelfPrice && pc.shelfPrice > 0 && pc.branchPlotId) {
+        activeListings.push({
+          id: pc.uid,
+          plotId: pc.branchPlotId,
+          ownerId: this.player.id,
+          ownerName: this.player.name,
+          assembledPc: pc,
+          shelfSlotIndex: pc.shelfSlotIndex,
+          price: pc.shelfPrice,
+          createdAt: Date.now(),
+        });
+      }
+    }
+    await this.supabase.syncOwnShelfListings(activeListings);
+  }
+
+  private getPrimaryOwnedPlotId(): number {
+    if (
+      this.player.activePlotId &&
+      this.plots.some((p) => p.plotId === this.player.activePlotId && p.isPlayerOwned)
+    ) {
+      return this.player.activePlotId;
+    }
+    const starter = this.plots.find((p) => p.plotId === this.starterPlotId && p.isPlayerOwned);
+    if (starter) return starter.plotId;
+    const first = this.plots.find((p) => p.isPlayerOwned);
+    return first ? first.plotId : this.starterPlotId;
   }
 
   private buyWholesalePart(specId: string, price: number): void {
@@ -3233,7 +3446,7 @@ export class GameEngine {
     this.player.cash -= price;
     this.player.inventory.push(generateNewWholesaleItem(specId, price));
     this.player.stats.partsBought += 1;
-    this.recordExpense(this.plots[0].plotId, price);
+    this.recordExpense(this.getPrimaryOwnedPlotId(), price);
     soundEngine.cashChime();
     this.toast(`${getSpec(specId).name} alındı (-${price} ₼).`, 'ok');
     this.renderActiveModal();
@@ -3293,7 +3506,7 @@ export class GameEngine {
     this.updateHud();
   }
 
-  private buyRivalListing(listingId: string): void {
+  private async buyRivalListing(listingId: string): Promise<void> {
     const idx = this.rivalListings.findIndex((l) => l.id === listingId);
     if (idx === -1) return;
     const lst = this.rivalListings[idx];
@@ -3301,15 +3514,44 @@ export class GameEngine {
       soundEngine.errorBuzz();
       return;
     }
-    this.rivalListings.splice(idx, 1);
-    const bought = { ...lst.item, shelfPrice: undefined, shelfSlotIndex: undefined, costBasis: lst.price };
+    const isBot = Boolean(this.plots.find((p) => p.plotId === lst.plotId)?.isRivalBot);
+    if (!isBot) {
+      const res = await this.supabase.purchaseListingAuthenticated(listingId);
+      if (!res.ok) {
+        this.rivalListings = this.rivalListings.filter((l) => l.id !== listingId);
+        soundEngine.errorBuzz();
+        this.toast(res.error ?? 'Bu məhsul artıq satılıb.', 'danger');
+        this.renderActiveModal();
+        return;
+      }
+    }
+    this.rivalListings = this.rivalListings.filter((l) => l.id !== listingId);
     this.player.cash -= lst.price;
-    this.player.inventory.push(bought);
+    if (lst.assembledPc) {
+      const boughtPc = {
+        ...lst.assembledPc,
+        shelfPrice: undefined,
+        shelfSlotIndex: undefined,
+        branchPlotId: undefined,
+        costBasis: lst.price,
+      };
+      this.player.assembledPCs.push(boughtPc);
+      this.toast(`${lst.ownerName} vitrinindən hazır PC alındı: ${boughtPc.name} (-${lst.price.toLocaleString('en-US')} ₼).`, 'ok');
+    } else if (lst.item) {
+      const bought = {
+        ...lst.item,
+        shelfPrice: undefined,
+        shelfSlotIndex: undefined,
+        branchPlotId: undefined,
+        costBasis: lst.price,
+      };
+      this.player.inventory.push(bought);
+      this.toast(`${lst.ownerName} vitrinindən detal alındı (-${lst.price.toLocaleString('en-US')} ₼).`, 'ok');
+    }
     soundEngine.cashChime();
-    void this.supabase.markListingSold(listingId, this.player.id);
-    this.toast(`${lst.ownerName} vitrinindən detal alındı (-${lst.price} ₼).`, 'ok');
     this.renderActiveModal();
     this.updateHud();
+    this.save(true);
   }
 
   private trySellRandomShelfItemToCustomer(plotId: number, _cust?: CustomerNPC): boolean {
@@ -3321,6 +3563,7 @@ export class GameEngine {
       this.player.cash += price;
       this.player.stats.partsSold += 1;
       this.player.inventory = this.player.inventory.filter((i) => i.uid !== item.uid);
+      void this.supabase.removeOwnListing(item.uid, 'npc');
       this.recordRevenue(plotId, price);
       soundEngine.cashChime();
       this.toast(`Vitrin satışı: ${getSpec(item.specId).name} (+${price} ₼).`, 'ok');
@@ -3344,6 +3587,7 @@ export class GameEngine {
       this.player.cash += price;
       this.player.stats.partsSold += 1;
       this.player.assembledPCs = this.player.assembledPCs.filter((p) => p.uid !== pc.uid);
+      void this.supabase.removeOwnListing(pc.uid, 'npc');
       this.recordRevenue(plotId, price);
       soundEngine.cashChime();
       this.toast(`Hazır PC satıldı: ${pc.name} (+${price} ₼).`, 'ok');
@@ -3399,7 +3643,9 @@ export class GameEngine {
           (!i.isTested ||
             i.fault === 'DRY_PASTE' ||
             i.fault === 'CORRUPT_BIOS' ||
-            i.fault === 'BLOWN_CAPACITOR')
+            i.fault === 'BLOWN_CAPACITOR' ||
+            i.fault === 'BURNT_VRM' ||
+            i.fault === 'DEGRADED_VRAM')
       );
       if (!candidate) continue;
 
@@ -3412,15 +3658,26 @@ export class GameEngine {
       } else if (
         candidate.fault === 'DRY_PASTE' ||
         candidate.fault === 'CORRUPT_BIOS' ||
-        candidate.fault === 'BLOWN_CAPACITOR'
+        candidate.fault === 'BLOWN_CAPACITOR' ||
+        candidate.fault === 'BURNT_VRM' ||
+        candidate.fault === 'DEGRADED_VRAM'
       ) {
         if (candidate.fault === 'DRY_PASTE' && this.player.supplies.thermalPaste > 0) {
           this.player.supplies.thermalPaste -= 1;
         } else if (candidate.fault === 'BLOWN_CAPACITOR' && this.player.supplies.capacitors > 0) {
           this.player.supplies.capacitors -= 1;
+        } else if (
+          (candidate.fault === 'BURNT_VRM' || candidate.fault === 'DEGRADED_VRAM') &&
+          this.player.supplies.mosfets > 0
+        ) {
+          this.player.supplies.mosfets -= 1;
         }
         candidate.fault = 'NONE';
         candidate.condition = Math.max(candidate.condition, 92);
+        candidate.readings = createMultimeterReadings(candidate);
+        candidate.stressPostPassed = true;
+        candidate.stressArtifacts = 0;
+        candidate.stressTempPeak = 65;
         this.player.stats.repairedCount += 1;
         p.ledger.repairsCount += 1;
         this.toast(`Usta detalı təmir etdi: ${getSpec(candidate.specId).name} (92%).`, 'ok');
@@ -3466,6 +3723,16 @@ export class GameEngine {
         unshelvedPc.branchPlotId = p.plotId;
         unshelvedPc.shelfSlotIndex = freeSlot;
         unshelvedPc.shelfPrice = salePrice;
+        void this.supabase.publishListing({
+          id: unshelvedPc.uid,
+          plotId: p.plotId,
+          ownerId: this.player.id,
+          ownerName: this.player.name,
+          assembledPc: unshelvedPc,
+          shelfSlotIndex: freeSlot,
+          price: salePrice,
+          createdAt: Date.now(),
+        });
         changed = true;
         continue;
       }
@@ -3490,6 +3757,7 @@ export class GameEngine {
           ownerId: this.player.id,
           ownerName: this.player.name,
           item: unshelvedPart,
+          shelfSlotIndex: freeSlot,
           price: recPrice,
           createdAt: Date.now(),
         });
@@ -3577,6 +3845,9 @@ export class GameEngine {
     if (risky.length === 0) return;
     const hasActiveManager = this.plots.some((p) => this.isStaffActive(p, 'manager'));
     const fine = Math.round(risky.length * 260 * (hasActiveManager ? 0.5 : 1));
+    for (const rItem of risky) {
+      void this.supabase.removeOwnListing(rItem.uid, 'raid');
+    }
     this.player.inventory = this.player.inventory.filter((i) => !(i.undocumented && i.shelfPrice));
     this.player.cash = Math.max(0, this.player.cash - fine);
     this.player.reputation = Math.max(0, this.player.reputation - (hasActiveManager ? 5 : 10));
@@ -3624,9 +3895,7 @@ export class GameEngine {
     }, 6200);
   }
 
-  private advanceDay(): void {
-    this.day += 1;
-    this.gameMinutes = 510; // 08:30
+  private onSharedDayRollover(): void {
     this.raidCheckedToday = false;
     this.player.dailyCalloutsDone = 0;
 
@@ -3666,7 +3935,10 @@ export class GameEngine {
   }
 
   private sendCustomerAway(c: CustomerNPC): void {
-    const plot = this.plots.find((p) => p.plotId === c.targetPlotId) ?? this.plots[0];
+    const plot =
+      this.plots.find((p) => p.plotId === c.targetPlotId) ??
+      this.plots.find((p) => p.plotId === this.getPrimaryOwnedPlotId()) ??
+      this.plots[0];
     const door = getDoorEntryPixel(plot);
     c.state = 'LEAVING';
     c.waypoints = [door, { x: door.x + 280, y: door.y }];
@@ -3749,7 +4021,8 @@ export class GameEngine {
   }
 
   private showChatNotification(msg: TradeMessage): void {
-    const preview = msg.text.length > 68 ? `${msg.text.slice(0, 68)}...` : msg.text;
+    const cleanText = censorProfanity(msg.text);
+    const preview = cleanText.length > 68 ? `${cleanText.slice(0, 68)}...` : cleanText;
     const div = document.createElement('div');
     div.className = 'toast chat-notify';
     div.innerHTML = `<span class="chat-notify-tag">ÇAT</span> <strong>${this.escapeChatText(msg.senderName)}:</strong> ${this.escapeChatText(preview)}`;
@@ -3792,7 +4065,7 @@ export class GameEngine {
       .map(
         (m) =>
           `<div class="chat-line ${m.kind === 'AUCTION' ? 'auction' : m.kind === 'SYSTEM' ? 'system' : ''}">
-            <span class="sender">${this.escapeChatText(m.senderName)}:</span> ${this.escapeChatText(m.text)}
+            <span class="sender">${this.escapeChatText(m.senderName)}:</span> ${this.escapeChatText(censorProfanity(m.text))}
           </div>`
       )
       .join('');

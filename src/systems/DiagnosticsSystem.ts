@@ -78,8 +78,27 @@ export function ensureDiagnosticState(item: HardwareItem): void {
   if (!item.unscrewedScrews || item.unscrewedScrews.length !== 4) {
     item.unscrewedScrews = [false, false, false, false];
   }
-  if (!item.readings || item.readings.length === 0) {
-    item.readings = createMultimeterReadings(item);
+  const probedByRail = new Map<string, boolean>();
+  if (item.readings && item.readings.length > 0) {
+    for (const r of item.readings) {
+      if (r.probed) probedByRail.set(r.railId, true);
+    }
+  }
+  const fresh = createMultimeterReadings(item);
+  for (const r of fresh) {
+    if (probedByRail.get(r.railId)) {
+      r.probed = true;
+    }
+  }
+  item.readings = fresh;
+}
+
+function syncAfterRepair(item: HardwareItem): void {
+  ensureDiagnosticState(item);
+  if (item.stressTested && item.fault === 'NONE') {
+    item.stressPostPassed = true;
+    item.stressArtifacts = 0;
+    item.stressTempPeak = Math.min(item.stressTempPeak ?? 65, 66);
   }
 }
 
@@ -250,7 +269,7 @@ export interface RepairResult {
 
 export function applyRepair(
   item: HardwareItem,
-  action: 'REPASTE' | 'SOLDER_CAP' | 'SOLDER_VRM' | 'FLASH_BIOS' | 'REVEAL_TRUE_BIOS',
+  action: 'REPASTE' | 'SOLDER_CAP' | 'SOLDER_VRM' | 'FLASH_BIOS' | 'REVEAL_TRUE_BIOS' | 'REPAIR_VRAM',
   supplies: WorkshopSupplies
 ): RepairResult {
   if (action === 'REPASTE') {
@@ -262,6 +281,7 @@ export function applyRepair(
       item.fault = 'NONE';
       item.condition = Math.min(98, item.condition + 24);
       item.stressTempPeak = 65;
+      syncAfterRepair(item);
       return { ok: true, message: 'Termopasta yeniləndi. İstilik 65°C səviyyəsinə düşdü.' };
     }
     item.condition = Math.min(100, item.condition + 5);
@@ -269,50 +289,79 @@ export function applyRepair(
   }
 
   if (action === 'SOLDER_CAP') {
+    if (item.fault !== 'BLOWN_CAPACITOR') {
+      return { ok: false, message: 'Bu detalda kondensator nasazlığı yoxdur.' };
+    }
     if (supplies.capacitors <= 0) {
       return { ok: false, message: 'Kondensator ehtiyatı bitib.' };
     }
     supplies.capacitors -= 1;
-    if (item.fault === 'BLOWN_CAPACITOR') {
-      item.fault = 'NONE';
-      item.condition = Math.min(96, item.condition + 32);
-      item.readings = createMultimeterReadings(item);
-      return { ok: true, message: 'Yeni kondensator lehimləndi. 12V xətti sağlamdır.' };
-    }
-    return { ok: false, message: 'Bu detalda kondensator nasazlığı yoxdur.' };
+    item.fault = 'NONE';
+    item.condition = Math.min(96, item.condition + 32);
+    syncAfterRepair(item);
+    return { ok: true, message: 'Yeni kondensator lehimləndi. 12V xətti sağlamdır.' };
   }
 
   if (action === 'SOLDER_VRM') {
+    if (item.fault !== 'BURNT_VRM') {
+      return { ok: false, message: 'VRM fazaları zatən sağlamdır.' };
+    }
     if (supplies.mosfets <= 0) {
       return { ok: false, message: 'VRM MOSFET ehtiyatı bitib.' };
     }
     supplies.mosfets -= 1;
-    if (item.fault === 'BURNT_VRM') {
-      item.fault = 'NONE';
-      item.condition = Math.min(95, item.condition + 38);
-      item.readings = createMultimeterReadings(item);
-      return { ok: true, message: 'Yanmış MOSFET dəyişdirildi. VRM xətti bərpa olundu.' };
+    item.fault = 'NONE';
+    item.condition = Math.min(95, item.condition + 38);
+    syncAfterRepair(item);
+    return { ok: true, message: 'Yanmış MOSFET dəyişdirildi. VRM xətti bərpa olundu.' };
+  }
+
+  if (action === 'REPAIR_VRAM') {
+    if (item.fault !== 'DEGRADED_VRAM') {
+      return { ok: false, message: 'Bu detalda VRAM nasazlığı yoxdur.' };
     }
-    return { ok: false, message: 'VRM fazaları zatən sağlamdır.' };
+    if (supplies.mosfets <= 0) {
+      return { ok: false, message: 'VRAM bərpası üçün MOSFET/lehim ehtiyatı bitib.' };
+    }
+    supplies.mosfets -= 1;
+    item.fault = 'NONE';
+    item.condition = Math.min(94, item.condition + 30);
+    syncAfterRepair(item);
+    return { ok: true, message: 'Yorğun VRAM çipləri bərpa olundu. Artefakt yoxdur.' };
   }
 
   if (action === 'FLASH_BIOS') {
     if (item.fault === 'CORRUPT_BIOS') {
       item.fault = 'NONE';
       item.condition = Math.min(95, item.condition + 28);
-      item.readings = createMultimeterReadings(item);
+      syncAfterRepair(item);
       return { ok: true, message: 'Orijinal zavod BIOS-u uğurla yazıldı.' };
     }
-    return { ok: false, message: 'BIOS faylı zədəli deyil.' };
-  }
-
-  if (action === 'REVEAL_TRUE_BIOS') {
-    if (item.fault === 'FAKE_SILICON_DIE' && item.disguisedAsSpecId) {
+    if (item.fault === 'FAKE_SILICON_DIE') {
       const trueSpec = getSpec(item.specId);
       item.disguisedAsSpecId = undefined;
       item.fault = 'NONE';
       item.condition = Math.min(90, Math.max(70, item.condition));
       item.isTested = true;
+      item.dieInspected = true;
+      syncAfterRepair(item);
+      return {
+        ok: true,
+        message: `Əsl BIOS yazıldı. Detal artıq "${trueSpec.name}" kimi hazırdır.`,
+      };
+    }
+    return { ok: false, message: 'BIOS faylı zədəli deyil.' };
+  }
+
+  if (action === 'REVEAL_TRUE_BIOS') {
+    if (item.fault === 'FAKE_SILICON_DIE') {
+      const trueSpec = getSpec(item.specId);
+      item.disguisedAsSpecId = undefined;
+      item.fault = 'NONE';
+      item.condition = Math.min(90, Math.max(70, item.condition));
+      item.isTested = true;
+      item.dieInspected = true;
+      syncAfterRepair(item);
       return {
         ok: true,
         message: `Düzgün BIOS yazıldı. Detal artıq dürüst olaraq "${trueSpec.name}" kimi satıla bilər.`,

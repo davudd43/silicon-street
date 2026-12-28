@@ -1,4 +1,5 @@
 import { DirectMessageEntry, FriendEntry, FriendListState } from '../types/models';
+import { censorProfanity } from '../systems/ProfanityFilter';
 import { renderSkinHeadAvatarHtml } from './AvatarPreview';
 
 export type FriendsTab = 'FRIENDS' | 'REQUESTS';
@@ -49,7 +50,7 @@ export function renderFriendsModal(
         const mine = m.senderId === opts.myAccountId;
         return `
           <div class="dm-msg ${mine ? 'mine' : ''}">
-            <div class="dm-msg-body">${escapeHtml(m.body)}</div>
+            <div class="dm-msg-body">${escapeHtml(censorProfanity(m.body))}</div>
             <div class="dm-msg-time mono">${formatTime(m.createdAt)}</div>
           </div>
         `;
@@ -106,7 +107,7 @@ export function renderFriendsModal(
       const dot = `<span title="${isOnline ? 'Online' : 'Offline'}" style="display:inline-block;width:7px;height:7px;background:${isOnline ? '#2ea043' : '#475569'};margin-left:5px;vertical-align:middle;"></span>`;
       const unread = f.unreadCount > 0 ? `<span class="chat-badge visible">${f.unreadCount}</span>` : '';
       const snippet = f.lastMessage
-        ? `<div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px;">${escapeHtml(f.lastMessage)}</div>`
+        ? `<div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px;">${escapeHtml(censorProfanity(f.lastMessage))}</div>`
         : `<div style="font-size:11px;color:var(--text-muted);">Söhbətə başla</div>`;
       return `
         <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;">

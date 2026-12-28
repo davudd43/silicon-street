@@ -522,7 +522,7 @@ export function suggestMissingParts(
   // 2) CPU
   if (!effCpu) {
     const cpus = byPriceAsc('CPU');
-    const minCpuScore = req ? Math.min(95, req.minBenchmark * 0.7) : 70;
+    const minCpuScore = req ? req.minBenchmark : 70;
     effCpu = pickByTier(
       cpus,
       (s) => !effMb || s.socket === effMb.socket,
@@ -546,7 +546,7 @@ export function suggestMissingParts(
   // 4) GPU
   if (!effGpu) {
     const gpus = byPriceAsc('GPU');
-    const minGpuScore = req ? Math.min(125, req.minBenchmark * 0.8) : 65;
+    const minGpuScore = req ? req.minBenchmark : 65;
     effGpu = pickByTier(
       gpus,
       (s) => !effCc || (s.gpuLengthMm ?? 0) <= (effCc.maxGpuLengthMm ?? 999),
@@ -628,12 +628,315 @@ export interface ResolvedBuildPlan {
   brokenUidByCat: Partial<Record<PartCategory, string>>;
 }
 
+export interface OrderBuildPlan {
+  fromInventory: PcPartsMap;
+  missingToBuy: MissingPartSuggestion[];
+  totalCost: number;
+  report: PcValidationReport;
+  meetsRequirement: boolean;
+}
+
+function makeVirtualItemForSpec(spec: HardwareSpec): HardwareItem {
+  return {
+    uid: `virtual-${spec.id}`,
+    specId: spec.id,
+    condition: 100,
+    isUsed: false,
+    isTested: true,
+    dieInspected: true,
+    railsProbed: true,
+    stressTested: true,
+    fault: 'NONE',
+    undocumented: false,
+    costBasis: spec.basePrice,
+  };
+}
+
+function calcBuyPrice(spec: HardwareSpec, multipliers: Record<PartCategory, number>): number {
+  return Math.round(spec.basePrice * Math.max(1.0, multipliers[spec.category] ?? 1));
+}
+
+function calcQuickBenchmark(
+  cpu: HardwareSpec,
+  gpu: HardwareSpec,
+  ram: HardwareSpec,
+  storage: HardwareSpec
+): number {
+  let bottleneckPct = 0;
+  const ratio = cpu.perfScore / Math.max(1, gpu.perfScore);
+  if (ratio < 0.72) {
+    bottleneckPct = Math.min(48, Math.round((0.72 - ratio) * 90));
+  } else if (ratio > 1.7) {
+    bottleneckPct = Math.min(45, Math.round((ratio - 1.7) * 28));
+  }
+  return Math.round(
+    (Math.min(cpu.perfScore, gpu.perfScore * 1.15) * 0.42 +
+      gpu.perfScore * 0.4 +
+      ram.perfScore * 0.12 +
+      storage.perfScore * 0.06) *
+      (1 - bottleneckPct * 0.004)
+  );
+}
+
+export function planOrderBuild(
+  inventory: HardwareItem[],
+  multipliers: Record<PartCategory, number>,
+  req: PcRequirement,
+  lockedParts?: PcPartsMap
+): OrderBuildPlan {
+  const cats: PartCategory[] = [
+    'CPU',
+    'MOTHERBOARD',
+    'RAM',
+    'GPU',
+    'STORAGE',
+    'PSU',
+    'CASE_COOLER',
+  ];
+
+  const healthyBySpec = new Map<string, HardwareItem[]>();
+  for (const item of inventory) {
+    if (item.shelfPrice) continue;
+    if (item.fault !== 'NONE') continue;
+    const arr = healthyBySpec.get(item.specId) ?? [];
+    arr.push(item);
+    healthyBySpec.set(item.specId, arr);
+  }
+  for (const arr of healthyBySpec.values()) {
+    arr.sort((a, b) => b.condition - a.condition);
+  }
+
+  const getOption = (spec: HardwareSpec): { item: HardwareItem | null; cost: number; market: number } => {
+    const owned = healthyBySpec.get(spec.id)?.[0] ?? null;
+    const market = calcBuyPrice(spec, multipliers);
+    return { item: owned, cost: owned ? 0 : market, market };
+  };
+
+  const cpuSpecs = lockedParts?.CPU
+    ? [getSpec(lockedParts.CPU.specId)]
+    : getSpecsByCategory('CPU');
+  const mbSpecs = lockedParts?.MOTHERBOARD
+    ? [getSpec(lockedParts.MOTHERBOARD.specId)]
+    : getSpecsByCategory('MOTHERBOARD');
+  const ramSpecs = lockedParts?.RAM
+    ? [getSpec(lockedParts.RAM.specId)]
+    : getSpecsByCategory('RAM').filter((s) => (s.ramGb ?? 0) >= req.minRamGb);
+  const gpuSpecs = lockedParts?.GPU
+    ? [getSpec(lockedParts.GPU.specId)]
+    : getSpecsByCategory('GPU');
+  const storageSpecs = lockedParts?.STORAGE
+    ? [getSpec(lockedParts.STORAGE.specId)]
+    : [...getSpecsByCategory('STORAGE')].sort((a, b) => calcBuyPrice(a, multipliers) - calcBuyPrice(b, multipliers));
+  const psuSpecs = lockedParts?.PSU
+    ? [getSpec(lockedParts.PSU.specId)]
+    : getSpecsByCategory('PSU').filter((s) => s.psuQuality !== 'NONAME');
+  const ccSpecs = lockedParts?.CASE_COOLER
+    ? [getSpec(lockedParts.CASE_COOLER.specId)]
+    : getSpecsByCategory('CASE_COOLER');
+
+  const bestStorageList = lockedParts?.STORAGE
+    ? storageSpecs
+    : Array.from(
+        new Set([
+          ...storageSpecs.filter((s) => healthyBySpec.has(s.id)).slice(0, 2),
+          storageSpecs[0],
+          storageSpecs.find((s) => s.storageKind === 'NVME_GEN4'),
+          storageSpecs[storageSpecs.length - 1],
+        ].filter((s): s is HardwareSpec => Boolean(s)))
+      );
+
+  let bestCost = Number.POSITIVE_INFINITY;
+  let bestMarket = Number.POSITIVE_INFINITY;
+  let bestScore = -1;
+  let bestSpecs: Record<PartCategory, HardwareSpec> | null = null;
+  let bestOwned: PcPartsMap | null = null;
+
+  for (const cpu of cpuSpecs) {
+    const cpuOpt = lockedParts?.CPU ? { item: lockedParts.CPU, cost: 0, market: calcBuyPrice(cpu, multipliers) } : getOption(cpu);
+    for (const mb of mbSpecs) {
+      if (mb.socket !== cpu.socket) continue;
+      if (cpu.tdpWatts >= 120 && (mb.vrmTier ?? 1) <= 1) continue;
+      const mbOpt = lockedParts?.MOTHERBOARD ? { item: lockedParts.MOTHERBOARD, cost: 0, market: calcBuyPrice(mb, multipliers) } : getOption(mb);
+
+      const compatRams = ramSpecs
+        .filter((r) => r.ramType === mb.ramType && (r.ramGb ?? 0) >= req.minRamGb)
+        .sort((a, b) => {
+          const ca = lockedParts?.RAM ? 0 : getOption(a).cost;
+          const cb = lockedParts?.RAM ? 0 : getOption(b).cost;
+          return ca !== cb ? ca - cb : b.perfScore - a.perfScore;
+        });
+      const pickedRams = lockedParts?.RAM
+        ? compatRams
+        : Array.from(new Set([compatRams[0], ...compatRams.slice(-1)].filter(Boolean)));
+      if (pickedRams.length === 0) continue;
+
+      for (const ram of pickedRams) {
+        const ramOpt = lockedParts?.RAM ? { item: lockedParts.RAM, cost: 0, market: calcBuyPrice(ram, multipliers) } : getOption(ram);
+        for (const storage of bestStorageList) {
+          const stOpt = lockedParts?.STORAGE ? { item: lockedParts.STORAGE, cost: 0, market: calcBuyPrice(storage, multipliers) } : getOption(storage);
+          for (const gpu of gpuSpecs) {
+            const quickBench = calcQuickBenchmark(cpu, gpu, ram, storage);
+            if (quickBench < req.minBenchmark) continue;
+            const gpuOpt = lockedParts?.GPU ? { item: lockedParts.GPU, cost: 0, market: calcBuyPrice(gpu, multipliers) } : getOption(gpu);
+
+            // Pick cheapest compatible case+cooler with adequate cooling & GPU clearance
+            let chosenCc: HardwareSpec | null = null;
+            let chosenCcOpt: { item: HardwareItem | null; cost: number; market: number } | null = null;
+            for (const cc of ccSpecs) {
+              if (mb.formFactor === 'ATX' && cc.formFactor === 'mATX') continue;
+              if ((gpu.gpuLengthMm ?? 0) > (cc.maxGpuLengthMm ?? 999)) continue;
+              if (cpu.tdpWatts > (cc.coolingTdp ?? 100)) continue;
+              const opt = lockedParts?.CASE_COOLER
+                ? { item: lockedParts.CASE_COOLER, cost: 0, market: calcBuyPrice(cc, multipliers) }
+                : getOption(cc);
+              if (
+                !chosenCcOpt ||
+                opt.cost < chosenCcOpt.cost ||
+                (opt.cost === chosenCcOpt.cost && opt.market < chosenCcOpt.market)
+              ) {
+                chosenCc = cc;
+                chosenCcOpt = opt;
+              }
+            }
+            if (!chosenCc || !chosenCcOpt) continue;
+
+            const totalWatts =
+              cpu.tdpWatts + mb.tdpWatts + ram.tdpWatts + gpu.tdpWatts + storage.tdpWatts + chosenCc.tdpWatts + 25;
+            const recWatts = Math.ceil((totalWatts * 1.32) / 50) * 50;
+
+            let chosenPsu: HardwareSpec | null = null;
+            let chosenPsuOpt: { item: HardwareItem | null; cost: number; market: number } | null = null;
+            for (const psu of psuSpecs) {
+              if ((psu.psuWatts ?? 0) < recWatts) continue;
+              if (psu.psuQuality === 'NONAME' && totalWatts > 260) continue;
+              const opt = lockedParts?.PSU
+                ? { item: lockedParts.PSU, cost: 0, market: calcBuyPrice(psu, multipliers) }
+                : getOption(psu);
+              if (
+                !chosenPsuOpt ||
+                opt.cost < chosenPsuOpt.cost ||
+                (opt.cost === chosenPsuOpt.cost && opt.market < chosenPsuOpt.market)
+              ) {
+                chosenPsu = psu;
+                chosenPsuOpt = opt;
+              }
+            }
+            if (!chosenPsu || !chosenPsuOpt) continue;
+
+            const cost =
+              cpuOpt.cost + mbOpt.cost + ramOpt.cost + gpuOpt.cost + stOpt.cost + chosenPsuOpt.cost + chosenCcOpt.cost;
+            if (cost > bestCost) continue;
+            const market =
+              cpuOpt.market + mbOpt.market + ramOpt.market + gpuOpt.market + stOpt.market + chosenPsuOpt.market + chosenCcOpt.market;
+            if (cost === bestCost && market > bestMarket) continue;
+            if (cost === bestCost && market === bestMarket && quickBench <= bestScore) continue;
+
+            bestCost = cost;
+            bestMarket = market;
+            bestScore = quickBench;
+            bestSpecs = {
+              CPU: cpu,
+              MOTHERBOARD: mb,
+              RAM: ram,
+              GPU: gpu,
+              STORAGE: storage,
+              PSU: chosenPsu,
+              CASE_COOLER: chosenCc,
+            };
+            bestOwned = {
+              CPU: cpuOpt.item,
+              MOTHERBOARD: mbOpt.item,
+              RAM: ramOpt.item,
+              GPU: gpuOpt.item,
+              STORAGE: stOpt.item,
+              PSU: chosenPsuOpt.item,
+              CASE_COOLER: chosenCcOpt.item,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  if (!bestSpecs || !bestOwned) {
+    const emptyMap: PcPartsMap = {
+      CPU: lockedParts?.CPU ?? null,
+      MOTHERBOARD: lockedParts?.MOTHERBOARD ?? null,
+      RAM: lockedParts?.RAM ?? null,
+      GPU: lockedParts?.GPU ?? null,
+      STORAGE: lockedParts?.STORAGE ?? null,
+      PSU: lockedParts?.PSU ?? null,
+      CASE_COOLER: lockedParts?.CASE_COOLER ?? null,
+    };
+    return {
+      fromInventory: emptyMap,
+      missingToBuy: [],
+      totalCost: 0,
+      report: validatePcBuild(emptyMap),
+      meetsRequirement: false,
+    };
+  }
+
+  const missingToBuy: MissingPartSuggestion[] = [];
+  const fullForValidation: PcPartsMap = {
+    CPU: null,
+    MOTHERBOARD: null,
+    RAM: null,
+    GPU: null,
+    STORAGE: null,
+    PSU: null,
+    CASE_COOLER: null,
+  };
+  for (const cat of cats) {
+    const owned = bestOwned[cat];
+    const spec = bestSpecs[cat];
+    if (owned) {
+      fullForValidation[cat] = owned;
+    } else {
+      fullForValidation[cat] = makeVirtualItemForSpec(spec);
+      missingToBuy.push({
+        category: cat,
+        spec,
+        price: calcBuyPrice(spec, multipliers),
+      });
+    }
+  }
+
+  const report = validatePcBuild(fullForValidation);
+  const ramGb = bestSpecs.RAM.ramGb ?? 0;
+  const meetsRequirement =
+    report.compatible &&
+    report.stabilityRisk === 0 &&
+    report.benchmarkScore >= req.minBenchmark &&
+    ramGb >= req.minRamGb;
+
+  return {
+    fromInventory: bestOwned,
+    missingToBuy,
+    totalCost: missingToBuy.reduce((sum, m) => sum + m.price, 0),
+    report,
+    meetsRequirement,
+  };
+}
+
 export function resolveBuildWithInventory(
   activeParts: PcPartsMap,
   inventory: HardwareItem[],
   multipliers: Record<PartCategory, number>,
   req?: PcRequirement
 ): ResolvedBuildPlan {
+  if (req) {
+    const plan = planOrderBuild(inventory, multipliers, req, activeParts);
+    if (plan.meetsRequirement) {
+      return {
+        fromInventory: plan.fromInventory,
+        missingToBuy: plan.missingToBuy,
+        skipReasons: {},
+        brokenUidByCat: {},
+      };
+    }
+  }
+
   const cats: PartCategory[] = [
     'CPU',
     'MOTHERBOARD',

@@ -12,13 +12,22 @@ import {
 import { PLAYER_SKINS, SHOP_THEMES, isWinterGiftActive } from '../data/cosmeticsCatalog';
 import {
   applyRepair,
+  ensureDiagnosticState,
   getDiscoveredFaults,
   inspectSiliconDie,
   probeRail,
   runStressTest,
 } from '../systems/DiagnosticsSystem';
-import { buildAssembledPC, validatePcBuild } from '../systems/PcBuilderSystem';
-import { defaultMarketMultipliers, generateDailyAuctionLot, generateNewWholesaleItem } from '../systems/EconomySystem';
+import { buildAssembledPC, planOrderBuild, validatePcBuild } from '../systems/PcBuilderSystem';
+import {
+  computeSharedWorldTime,
+  defaultMarketMultipliers,
+  generateDailyAuctionLot,
+  generateNewWholesaleItem,
+  rollDailyNews,
+} from '../systems/EconomySystem';
+import { ORDER_TEMPLATES_AZ } from '../data/dialogues';
+import { censorProfanity, censorProfanityHtml, containsProfanity } from '../systems/ProfanityFilter';
 import { getOfferAcceptanceChance, spawnCustomerForPlot } from '../systems/CustomerAISystem';
 import { HardwareItem, PcPartsMap } from '../types/models';
 
@@ -208,5 +217,137 @@ assert.ok((repairCust.repairReward ?? 0) >= 120);
 const freeBiosFix = applyRepair(repairCust.offeredItem!, 'FLASH_BIOS', { thermalPaste: 0, capacitors: 0, mosfets: 0 });
 assert.equal(freeBiosFix.ok, true, 'Sıfır ləvazimat və sıfır pulla BIOS təmiri işləməlidir');
 console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +${repairCust.repairReward} ₼) təsdiqləndi`);
+
+// 7. Bug #1: Workbench repair edge cases (fake BIOS flash, no supply waste, VRAM repair, stale readings sync)
+{
+  const fakeBiosFix: HardwareItem = {
+    uid: 'test-fake-bios-fix',
+    specId: 'gpu-rx-580',
+    disguisedAsSpecId: 'gpu-rtx-4070',
+    condition: 60,
+    isUsed: true,
+    isTested: true,
+    dieInspected: true,
+    railsProbed: false,
+    stressTested: false,
+    fault: 'FAKE_SILICON_DIE',
+    undocumented: false,
+    costBasis: 150,
+  };
+  const s1 = { thermalPaste: 2, capacitors: 2, mosfets: 2 };
+  const flashFake = applyRepair(fakeBiosFix, 'FLASH_BIOS', s1);
+  assert.equal(flashFake.ok, true, 'FLASH_BIOS saxta çipdə də əsl BIOS yazmalıdır');
+  assert.equal(fakeBiosFix.fault, 'NONE');
+  assert.equal(fakeBiosFix.disguisedAsSpecId, undefined);
+
+  const healthyItem = generateNewWholesaleItem('gpu-rx-6600', 300);
+  const badCap = applyRepair(healthyItem, 'SOLDER_CAP', s1);
+  assert.equal(badCap.ok, false, 'Sağlam detalda kondensator lehimlənməməlidir');
+  assert.equal(s1.capacitors, 2, 'Uğursuz SOLDER_CAP ehtiyatı azaltmamalıdır');
+  const badVrm = applyRepair(healthyItem, 'SOLDER_VRM', s1);
+  assert.equal(badVrm.ok, false, 'Sağlam detalda MOSFET dəyişdirilməməlidir');
+  assert.equal(s1.mosfets, 2, 'Uğursuz SOLDER_VRM ehtiyatı azaltmamalıdır');
+
+  const vramGpu: HardwareItem = {
+    uid: 'test-vram-1',
+    specId: 'gpu-rtx-3060ti',
+    condition: 52,
+    isUsed: true,
+    isTested: false,
+    dieInspected: false,
+    railsProbed: false,
+    stressTested: false,
+    fault: 'DEGRADED_VRAM',
+    undocumented: false,
+    costBasis: 200,
+  };
+  probeRail(vramGpu, 'vram');
+  runStressTest(vramGpu);
+  assert.equal(vramGpu.readings?.find((r) => r.railId === 'vram')?.healthy, false);
+  const vramRep = applyRepair(vramGpu, 'REPAIR_VRAM', s1);
+  assert.equal(vramRep.ok, true, 'VRAM təmiri işləməlidir');
+  assert.equal(vramGpu.fault, 'NONE');
+  assert.equal(vramGpu.stressArtifacts, 0);
+  ensureDiagnosticState(vramGpu);
+  assert.equal(vramGpu.readings?.find((r) => r.railId === 'vram')?.healthy, true, 'Multimetr göstəriciləri yenilənməlidir');
+  assert.equal(vramGpu.readings?.find((r) => r.railId === 'vram')?.probed, true, 'Ölçülmüş xətt statusu qorunmalıdır');
+  console.log('[OK] Stend təmir bug düzəlişləri (saxta BIOS, ehtiyat qoruma, VRAM, stale reading) təsdiqləndi');
+}
+
+// 8. Bug #3: Every ORDER_TEMPLATES_AZ order must be achievable with positive margin and exact requirements
+{
+  const mults = defaultMarketMultipliers();
+  for (const tpl of ORDER_TEMPLATES_AZ) {
+    const plan = planOrderBuild([], mults, tpl);
+    assert.equal(plan.meetsRequirement, true, `Sifariş yığıla bilmədi: ${tpl.purpose}`);
+    assert.equal(plan.report.compatible, true, `Sifariş uyğunsuz çıxdı: ${tpl.purpose}`);
+    assert.equal(plan.report.stabilityRisk, 0, `Sifariş riskli çıxdı: ${tpl.purpose}`);
+    assert.ok(
+      plan.report.benchmarkScore >= tpl.minBenchmark,
+      `Sifariş xalı azdır (${plan.report.benchmarkScore} < ${tpl.minBenchmark}): ${tpl.purpose}`
+    );
+    const ramItem = plan.fromInventory.RAM ?? plan.missingToBuy.find((m) => m.category === 'RAM');
+    const ramSpec = ramItem ? ('spec' in ramItem ? ramItem.spec : getSpec(ramItem.specId)) : null;
+    assert.ok(
+      (ramSpec?.ramGb ?? 0) >= tpl.minRamGb,
+      `Sifariş RAM-ı azdır (${ramSpec?.ramGb} < ${tpl.minRamGb}): ${tpl.purpose}`
+    );
+    assert.ok(
+      plan.totalCost < tpl.budget,
+      `Sifariş maya dəyəri büdcəni keçdi (${plan.totalCost} >= ${tpl.budget}): ${tpl.purpose}`
+    );
+  }
+
+  // With weak parts in inventory, high-tier order must still hit exact benchmark & RAM
+  const weakInv = [
+    generateNewWholesaleItem('gpu-rx-580', 165),
+    generateNewWholesaleItem('cpu-i3-10100f', 120),
+    generateNewWholesaleItem('ram-8-d4-2666', 36),
+  ];
+  const highTpl = ORDER_TEMPLATES_AZ.find((t) => t.minBenchmark === 118)!;
+  const highPlan = planOrderBuild(weakInv, mults, highTpl);
+  assert.equal(highPlan.meetsRequirement, true, 'Zəif anbarla da yüksək sifariş tam yığılmalıdır');
+  assert.ok(highPlan.report.benchmarkScore >= 118, `Yüksək sifariş xalı >= 118 olmalıdır: ${highPlan.report.benchmarkScore}`);
+  console.log(`[OK] Bütün ${ORDER_TEMPLATES_AZ.length} PC sifariş şablonu müsbət mənfəətlə və 0 risklə təsdiqləndi`);
+}
+
+// 9. Item #4: Shared world clock & deterministic market news
+{
+  const ts = Date.UTC(2026, 11, 28, 12, 30, 0);
+  const t1 = computeSharedWorldTime(ts);
+  const t2 = computeSharedWorldTime(ts);
+  assert.deepEqual(t1, t2, 'Eyni server vaxtı eyni gün və saat qaytarmalıdır');
+  assert.equal(rollDailyNews(t1.day).title, rollDailyNews(t2.day).title, 'Eyni gündə bazar xəbəri bütün oyunçularda eyni olmalıdır');
+  console.log(`[OK] Ortaq server saatı (Gün ${t1.day}) və deterministik bazar xəbəri təsdiqləndi`);
+}
+
+// 10. Profanity filter (AZ, TR, RU, EN, HTML & zero false positives)
+{
+  assert.equal(containsProfanity('dombalıb'), true, 'AZ vulqar söz tutulmalıdır');
+  assert.equal(censorProfanity('Basefə dombalıb yata bilək'), 'Basefə *** yata bilək');
+  assert.equal(censorProfanityHtml('<div>Basefə dombalıb yata bilək</div>'), '<div>Basefə *** yata bilək</div>');
+  assert.equal(censorProfanity('s1kd1r burdan'), '*** burdan');
+  assert.equal(censorProfanity('bu qehbe sozdur'), 'bu *** sozdur');
+  assert.equal(censorProfanity('what the fuck man'), 'what the *** man');
+  assert.equal(censorProfanity('сука блять'), '*** ***');
+  assert.equal(censorProfanity('orospu cocugu'), '*** cocugu');
+
+  const safeSamples = [
+    'Salam usta, kompüter götürdüm, kassa tamamdır',
+    'Hədiyyə Götür',
+    'fazil',
+    'fazilmemes',
+    'Səid',
+    'samir',
+    'Buşra',
+    'Ammmmmmilll',
+    'partlayan amil',
+    'VRAM və RAM analizi hazırdır',
+  ];
+  for (const s of safeSamples) {
+    assert.equal(censorProfanity(s), s, `Təmiz mətndə səhv sansür: "${s}" -> "${censorProfanity(s)}"`);
+  }
+  console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + yanlış pozitiv yoxlaması) təsdiqləndi');
+}
 
 console.log('--- BÜTÜN TESTLƏR UĞURLA KEÇDİ ---');

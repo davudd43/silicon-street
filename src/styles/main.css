@@ -220,6 +220,14 @@ kbd {
   background-color: var(--bg-panel);
   border: 1px solid var(--border-strong);
   white-space: nowrap;
+  text-decoration: none;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.hud-btn:hover:not(:disabled) {
+  background-color: #242d3a;
+  border-color: var(--accent-copper);
 }
 
 .hud-btn.icon-only {

@@ -578,12 +578,35 @@ export class WorldRenderer {
         if (pc) price = pc.shelfPrice ?? 0;
       }
     } else {
-      const listing = state.rivalListings.find(
-        (l) => l.plotId === plot.plotId && l.item.shelfSlotIndex === shelfIdx
+      const plotListings = state.rivalListings.filter((l) => l.plotId === plot.plotId);
+      let listing = plotListings.find(
+        (l) => (l.shelfSlotIndex ?? l.item?.shelfSlotIndex ?? l.assembledPc?.shelfSlotIndex) === shelfIdx
       );
+      if (!listing) {
+        const unmatched = plotListings.filter((l) => {
+          const idx = l.shelfSlotIndex ?? l.item?.shelfSlotIndex ?? l.assembledPc?.shelfSlotIndex;
+          return idx === undefined || idx < 0 || idx >= plot.maxShelves;
+        });
+        const occupied = new Set(
+          plotListings
+            .map((l) => l.shelfSlotIndex ?? l.item?.shelfSlotIndex ?? l.assembledPc?.shelfSlotIndex)
+            .filter((idx): idx is number => idx !== undefined && idx >= 0 && idx < plot.maxShelves)
+        );
+        const freeSlots: number[] = [];
+        for (let s = 0; s < plot.maxShelves; s++) {
+          if (!occupied.has(s)) freeSlots.push(s);
+        }
+        const pos = freeSlots.indexOf(shelfIdx);
+        if (pos >= 0 && pos < unmatched.length) listing = unmatched[pos];
+      }
       if (listing) {
-        item = listing.item;
-        price = listing.price;
+        if (listing.assembledPc) {
+          pc = listing.assembledPc;
+          price = listing.price;
+        } else if (listing.item) {
+          item = listing.item;
+          price = listing.price;
+        }
       }
     }
 

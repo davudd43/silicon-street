@@ -77,7 +77,7 @@ export function renderErpModal(
         return `
           <tr>
             <td>
-              <strong>${p.branchName}</strong>
+              <strong>${escapeHtml(p.branchName)}</strong>
               <div style="font-size:10px;color:#9aa7b6;">${DISTRICT_LABELS_AZ[p.district]}</div>
             </td>
             <td class="mono">${used}/${p.maxShelves}</td>
@@ -167,7 +167,7 @@ export function renderErpModal(
                   const full = used >= p.maxShelves;
                   const active = p.plotId === targetPlotId;
                   return `<button class="${active ? 'btn-primary' : ''}" data-shelf-plot="${p.plotId}" style="padding:4px 9px;font-size:11.5px;${!active && full ? 'opacity:0.65;' : ''}">
-                    ${p.branchName} <span class="mono">(${used}/${p.maxShelves})</span>
+                    ${escapeHtml(p.branchName)} <span class="mono">(${used}/${p.maxShelves})</span>
                   </button>`;
                 })
                 .join('')}
@@ -621,11 +621,22 @@ export function renderRivalShopModal(
 ): void {
   const rows = listings
     .map((l) => {
+      if (l.assembledPc) {
+        const pc = l.assembledPc;
+        return `
+          <tr>
+            <td><strong>${escapeHtml(pc.name)}</strong> <span class="tag ok" style="margin-left:4px;">Hazır PC</span> <span class="mono" style="font-size:11px;color:#9aa7b6;">${pc.estFps1080p} FPS · ${pc.benchmarkScore} Xal</span></td>
+            <td class="mono" style="color:var(--accent-green);">${l.price.toLocaleString('en-US')} ₼</td>
+            <td><button class="btn-success" data-buy="${l.id}" ${player.cash < l.price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
+          </tr>
+        `;
+      }
+      if (!l.item) return '';
       const sp = getSpec(l.item.disguisedAsSpecId ?? l.item.specId);
       return `
         <tr>
-          <td><strong>${sp.name}</strong> <span class="mono" style="font-size:11px;color:#9aa7b6;">${l.item.condition}%</span></td>
-          <td class="mono" style="color:var(--accent-green);">${l.price} ₼</td>
+          <td><strong>${escapeHtml(sp.name)}</strong> <span class="mono" style="font-size:11px;color:#9aa7b6;">${l.item.condition}%</span></td>
+          <td class="mono" style="color:var(--accent-green);">${l.price.toLocaleString('en-US')} ₼</td>
           <td><button class="btn-success" data-buy="${l.id}" ${player.cash < l.price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
         </tr>
       `;
@@ -634,9 +645,9 @@ export function renderRivalShopModal(
 
   container.innerHTML = `
     <div class="box">
-      <div class="box-title">${plot.branchName}</div>
+      <div class="box-title">${escapeHtml(plot.branchName)}</div>
       <table class="data-table">
-        <thead><tr><th>Detal</th><th>Qiymət</th><th></th></tr></thead>
+        <thead><tr><th>Məhsul</th><th>Qiymət</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="3">Boşdur</td></tr>'}</tbody>
       </table>
     </div>
@@ -661,7 +672,7 @@ export function renderNavigationModal(
         <div style="font-size:11px;font-weight:400;opacity:0.9;">Termopasta, kondensator, MOSFET və təzə detallar</div>
       </button>
       <button data-nav="OWN_SHOP" style="text-align:left;padding:10px 12px;">
-        <strong>${ownPlot ? ownPlot.branchName : 'Öz Dükanın'}</strong>
+        <strong>${ownPlot ? escapeHtml(ownPlot.branchName) : 'Öz Dükanın'}</strong>
         <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">Kassa, Test Stendi, PC Yığımı və vitrin</div>
       </button>
       <button data-nav="PARK" style="text-align:left;padding:10px 12px;border-color:var(--accent-green);">
@@ -699,7 +710,7 @@ export function renderNetworkModal(
     <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
       <div>
         <div style="font-size:11px;color:#9aa7b6;">Aktiv hesab</div>
-        <strong class="mono">@${username}</strong>
+        <strong class="mono">@${escapeHtml(username)}</strong>
       </div>
       <button class="btn-danger" id="btn-account-logout">Hesabdan Çıx</button>
     </div>

@@ -1,5 +1,6 @@
 import { GameIdeaEntry } from '../types/models';
 import { getPlayerSkin } from '../data/cosmeticsCatalog';
+import { censorProfanity, censorProfanityHtml } from '../systems/ProfanityFilter';
 import { LIGHTBULB_SVG, renderSkinHeadAvatarHtml, renderSkinMiniPreviewHtml } from './AvatarPreview';
 
 export type IdeasTab = 'SUBMIT' | 'FOUNDER_INBOX';
@@ -108,8 +109,8 @@ export function renderIdeasModal(
     const cards = opts.founderIdeas
       .map((idea) => {
         const safeName = escapeHtml(idea.username);
-        const safeTitle = escapeHtml(idea.title);
-        const safeBody = sanitizeRichHtml(idea.bodyHtml);
+        const safeTitle = escapeHtml(censorProfanity(idea.title));
+        const safeBody = censorProfanityHtml(sanitizeRichHtml(idea.bodyHtml));
         return `
           <div class="box" style="display:flex;flex-direction:column;gap:8px;border-color:${idea.status === 'approved' ? 'var(--accent-green)' : idea.status === 'rejected' ? 'var(--accent-danger)' : '#fbbf24'};">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -157,13 +158,13 @@ export function renderIdeasModal(
         (m) => `
         <div class="box" style="display:flex;flex-direction:column;gap:6px;padding:8px 10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong style="font-size:12.5px;">${escapeHtml(m.title)}</strong>
+            <strong style="font-size:12.5px;">${escapeHtml(censorProfanity(m.title))}</strong>
             <div style="display:flex;align-items:center;gap:6px;">
               <span class="mono" style="font-size:10px;color:var(--text-muted);">${formatDateTime(m.createdAt)}</span>
               ${statusTag(m.status)}
             </div>
           </div>
-          <div class="idea-rich-body">${sanitizeRichHtml(m.bodyHtml)}</div>
+          <div class="idea-rich-body">${censorProfanityHtml(sanitizeRichHtml(m.bodyHtml))}</div>
         </div>
       `
       )
@@ -253,8 +254,8 @@ export function renderIdeasModal(
   container.querySelector('#ideas-submit-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const titleEl = container.querySelector<HTMLInputElement>('#idea-title-input');
-    const title = titleEl?.value.trim() ?? '';
-    const cleaned = sanitizeRichHtml(editor?.innerHTML ?? '');
+    const title = censorProfanity(titleEl?.value.trim() ?? '');
+    const cleaned = censorProfanityHtml(sanitizeRichHtml(editor?.innerHTML ?? ''));
     const plain = (editor?.textContent ?? '').trim();
     if (title.length < 2) {
       titleEl?.focus();

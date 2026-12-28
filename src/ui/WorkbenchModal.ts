@@ -171,10 +171,11 @@ export function renderWorkbenchModal(
                 </div>
               </div>`
             : `<div style="display:flex;flex-wrap:wrap;gap:6px;">
-                <button id="btn-rep-paste">Pasta (${player.supplies.thermalPaste})</button>
-                <button id="btn-rep-cap">Kondensator (${player.supplies.capacitors})</button>
-                <button id="btn-rep-vrm">MOSFET (${player.supplies.mosfets})</button>
-                <button id="btn-rep-bios">BIOS Yaz (Pulsuz)</button>
+                <button id="btn-rep-paste" class="${discovered.includes('DRY_PASTE') ? 'btn-primary' : ''}">Pasta (${player.supplies.thermalPaste})</button>
+                <button id="btn-rep-cap" class="${discovered.includes('BLOWN_CAPACITOR') ? 'btn-primary' : ''}">Kondensator (${player.supplies.capacitors})</button>
+                <button id="btn-rep-vrm" class="${discovered.includes('BURNT_VRM') ? 'btn-primary' : ''}">MOSFET (${player.supplies.mosfets})</button>
+                <button id="btn-rep-vram" class="${discovered.includes('DEGRADED_VRAM') ? 'btn-primary' : ''}">VRAM (${player.supplies.mosfets})</button>
+                <button id="btn-rep-bios" class="${discovered.includes('CORRUPT_BIOS') || discovered.includes('FAKE_SILICON_DIE') ? 'btn-primary' : ''}">BIOS Yaz (Pulsuz)</button>
                 ${
                   item.fault === 'FAKE_SILICON_DIE' && item.dieInspected
                     ? `<button class="btn-danger" id="btn-rep-truebios">Əsl BIOS (${actualSpec.name})</button>`
@@ -279,6 +280,7 @@ export function renderWorkbenchModal(
   bindRepair('#btn-rep-paste', 'REPASTE');
   bindRepair('#btn-rep-cap', 'SOLDER_CAP');
   bindRepair('#btn-rep-vrm', 'SOLDER_VRM');
+  bindRepair('#btn-rep-vram', 'REPAIR_VRAM');
   bindRepair('#btn-rep-bios', 'FLASH_BIOS');
   bindRepair('#btn-rep-truebios', 'REVEAL_TRUE_BIOS');
 
