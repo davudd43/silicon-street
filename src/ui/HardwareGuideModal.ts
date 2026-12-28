@@ -158,6 +158,9 @@ export function renderHardwareGuideModal(
           </table>
         </div>
       </div>
+      <div style="font-size:10.5px;color:var(--text-muted);line-height:1.4;padding:4px 2px 0;">
+        Hüquqi qeyd: Kataloqdakı bütün brend və model adları müvafiq sahiblərinin əmtəə nişanlarıdır, yalnız qeyri-kommersiya tədris/simulyasiya istinadı kimi göstərilir. Oyundakı nasazlıq və saxtakarlıq mexanikaları tamamilə bədii simulyasiyadır, real məhsulların keyfiyyətini əks etdirmir.
+      </div>
     `;
   } else {
     const list = [...getSpecsByCategory(activeTab)].sort((a, b) => a.perfScore - b.perfScore);
@@ -213,6 +216,9 @@ export function renderHardwareGuideModal(
           </thead>
           <tbody>${rows}</tbody>
         </table>
+      </div>
+      <div style="font-size:10.5px;color:var(--text-muted);line-height:1.4;padding:4px 2px 0;">
+        Hüquqi qeyd: Kataloqdakı bütün brend və model adları müvafiq sahiblərinin əmtəə nişanlarıdır, yalnız qeyri-kommersiya tədris/simulyasiya istinadı kimi göstərilir. Oyundakı nasazlıq və saxtakarlıq mexanikaları tamamilə bədii simulyasiyadır, real məhsulların keyfiyyətini əks etdirmir.
       </div>
     `;
   }

@@ -119,3 +119,8 @@ npm run build
 2. **Settings > Pages > Source** bölməsində **GitHub Actions** seç.
 3. Repo Secrets bölməsinə `VITE_SUPABASE_URL` və `VITE_SUPABASE_ANON_KEY` əlavə et.
 4. `.github/workflows/deploy.yml` avtomatik olaraq `dist/` qovluğunu yayımlayacaq (`vite.config.ts` içində `base: './'` təyin olunub).
+
+## Hüquqi Qeyd / Legal & Trademark Disclaimer
+
+* **AZ:** **Silikon Məhəlləsi (`silicon-street`)** tamamilə ödənişsiz, reklamsız və qeyri-kommersiya məqsədli açıq-mənbə tədris/biznes simulyasiya layihəsidir. Oyunda adı çəkilən bütün şirkət, brend və məhsul adları müvafiq hüquq sahiblərinin əmtəə nişanlarıdır. Bu adların istifadəsi heç bir rəsmi tərəfdaşlıq, sponsorluq və ya təsdiq ifadə etmir. Oyundakı texniki nasazlıq, təmir, ikinci əl bazarı və saxta çip aşkarlama mexanikaları tamamilə bədii simulyasiya ssenariləridir və real məhsulların keyfiyyəti barədə iddia daşımır.
+* **EN:** **Silicon Street (`silicon-street`)** is a free, ad-free, non-commercial, open-source educational and business simulation game. All company, product, and brand names mentioned in the game are trademarks or registered trademarks of their respective owners. Their inclusion is strictly for nominative/educational simulation purposes and does not imply any affiliation with, sponsorship, or endorsement by the trademark holders. All hardware fault, repair, secondhand market, and counterfeit-detection mechanics are purely fictional gameplay scenarios and do not reflect the reliability or quality of real-world products. Rights holders with any concerns may open an issue on GitHub for prompt good-faith removal or renaming.
