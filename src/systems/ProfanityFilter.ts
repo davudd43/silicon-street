@@ -211,7 +211,7 @@ function isCleanWord(lowerRaw: string, folded: string): boolean {
   return false;
 }
 
-const FORBIDDEN_SUBSTRING_RE = /(partdayan|partlayan|memes|meme)/giu;
+const FORBIDDEN_SUBSTRING_RE = /(partday[a-z]*|partlay[a-z]*|partay(?:an|im|ir|ib|iram|acaq|acam|ar)|partla[a-z]*|partda[a-z]*|partamaq|partadi[a-z]*|gi[cjxbzsg]+d+[iaeu]+l+[a-z]*|memes|meme)/giu;
 
 function isTokenProfane(rawToken: string): boolean {
   const lowerRaw = rawToken.toLowerCase();

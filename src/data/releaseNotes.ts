@@ -1,4 +1,4 @@
-export const GAME_VERSION = '2.8.0';
+export const GAME_VERSION = '3.0.0';
 
 export interface ReleaseNoteConfig {
   version: string;
@@ -16,8 +16,9 @@ export const LATEST_RELEASE: ReleaseNoteConfig = {
   giftQty: 0,
   giftLabel: '',
   highlights: [
-    'Hesab / Canlı menyusundan oyunçu adını istədiyin vaxt dəyişə bilərsən',
-    'Ad dəyişdikdə filiallar, liderlər, vitrinlər və çat avtomatik yenilənir',
-    'Qadağan olunmuş sözlər olan oyunçu adları *** ilə gizlədilir',
+    'Xüsusi çatda (DM) yeni mesaj gələndə yazılan mətn və fokus artıq silinmir',
+    'Bütün pəncərələrdə qaranlıq (dark) scrollbar stili qorunur',
+    'Giriş ekranı və Kataloqa qeyri-kommersiya və əmtəə nişanı qeydi əlavə olundu',
+    'Söyüş və uyğunsuz söz filtri genişləndirildi, ad və mesajlarda avtomatik sansürlənir',
   ],
 };

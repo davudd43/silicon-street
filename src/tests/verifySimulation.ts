@@ -338,6 +338,21 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
   assert.equal(containsProfanity('partlayan amil'), true, 'partlayan sözü tutulmalıdır');
   assert.equal(censorProfanity('partlayan amil'), '*** amil');
   assert.equal(censorProfanity('partdayan'), '***');
+  assert.equal(containsProfanity('partlamaq'), true, 'partlamaq sözü tutulmalıdır');
+  assert.equal(censorProfanity('partlayim her yerde'), '*** her yerde');
+  assert.equal(censorProfanity('partayan filankes'), '*** filankes');
+  assert.equal(censorProfanity('partdayıram'), '***');
+  assert.equal(censorProfanity('fazilpartlayım'), 'fazil***');
+  assert.equal(censorProfanity('p4rtl4y1m'), '***');
+  assert.equal(censorProfanity('partlaaaamaq'), '***');
+  assert.equal(containsProfanity('gixdalax'), true, 'gixdalax tutulmalıdır');
+  assert.equal(containsProfanity('gijdalax'), true, 'gijdalax tutulmalıdır');
+  assert.equal(censorProfanity('Gibdalax samir'), '*** samir');
+  assert.equal(censorProfanity('Gicdalax samir'), '*** samir');
+  assert.equal(censorProfanity('yazmada gijdilla'), 'yazmada ***');
+  assert.equal(censorProfanity('Gijdallax'), '***');
+  assert.equal(censorProfanity('g1xd4l4x'), '***');
+  assert.equal(censorProfanity('samirgijdalax'), 'samir***');
 
   const safeSamples = [
     'Salam usta, kompüter götürdüm, kassa tamamdır',
@@ -349,6 +364,9 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
     'Buşra',
     'Ammmmmmilll',
     'VRAM və RAM analizi hazırdır',
+    'partaya qoy',
+    'partada otur',
+    'partiya gəldi',
   ];
   for (const s of safeSamples) {
     assert.equal(censorProfanity(s), s, `Təmiz mətndə səhv sansür: "${s}" -> "${censorProfanity(s)}"`);
@@ -356,9 +374,9 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
   console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + ad sansürü + yanlış pozitiv yoxlaması) təsdiqləndi');
 }
 
-// 11. Release version & v2.8.0 notice-only metadata (no gift unless Fazil asks)
+// 11. Release version & v3.0.0 notice-only metadata (no gift unless Fazil asks)
 {
-  assert.equal(GAME_VERSION, '2.8.0', 'Versiya 2.8.0 olmalıdır');
+  assert.equal(GAME_VERSION, '3.0.0', 'Versiya 3.0.0 olmalıdır');
   assert.equal(GAME_VERSION.startsWith('1.'), false, 'Versiya 1.x olmamalıdır');
   assert.equal(LATEST_RELEASE.giftQty, 0);
   assert.ok(LATEST_RELEASE.highlights.length >= 3);
