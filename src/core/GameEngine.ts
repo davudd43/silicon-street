@@ -116,7 +116,9 @@ type ModalKind =
   | 'FRIENDS'
   | 'IDEAS'
   | 'GIFT'
-  | 'UPDATE_NOTICE';
+  | 'UPDATE_NOTICE'
+  | 'RELEASE_NOTES'
+  | 'SETTINGS';
 
 export class GameEngine {
   private canvas: HTMLCanvasElement;
@@ -514,18 +516,18 @@ export class GameEngine {
     setIcon('icon-mob-compass', Icons.compass);
     setIcon('icon-mob-menu', Icons.menu);
     setIcon('icon-shop', Icons.shop);
-    setIcon('icon-cpu', Icons.cpu);
     setIcon('icon-catalog', Icons.catalog);
     setIcon('icon-store', Icons.store);
     setIcon('icon-trophy', Icons.trophy);
     setIcon('icon-friends', Icons.users);
     setIcon('icon-bulb', Icons.bulb);
+    setIcon('icon-notes', Icons.notes);
     setIcon('icon-code', Icons.code);
     setIcon('icon-globe', Icons.globe);
+    setIcon('icon-settings', Icons.settings);
     setIcon('icon-target', Icons.target);
     setIcon('icon-alert', Icons.alert);
     setIcon('icon-chat', Icons.chat);
-    setIcon('btn-toggle-sound', Icons.soundOn);
   }
 
   private createStarterPlayer(id: string, name: string, starterPlotId: number): PlayerState {
@@ -1147,10 +1149,6 @@ export class GameEngine {
         const act = btn.dataset.mob;
         this.setMobileDrawer(false);
         if (act === 'ERP') this.openModal('ERP');
-        else if (act === 'PC') {
-          this.activeCustomerId = null;
-          this.openModal('PC_BUILDER');
-        }
         else if (act === 'CATALOG') this.openModal('CATALOG');
         else if (act === 'STORE') this.openModal('STORE');
         else if (act === 'GIFT') {
@@ -1159,6 +1157,7 @@ export class GameEngine {
         else if (act === 'LEADERBOARD') this.openLeaderboard();
         else if (act === 'FRIENDS') this.openFriends();
         else if (act === 'IDEAS') this.openIdeas();
+        else if (act === 'NOTES') this.openModal('RELEASE_NOTES');
         else if (act === 'CODE') {
           window.open('https://github.com/fazilmemmedzade/silicon-street', '_blank', 'noopener,noreferrer');
         }
@@ -1170,20 +1169,14 @@ export class GameEngine {
           if (chatEl?.classList.contains('open')) this.closeChatDrawer();
           else this.openChatDrawer();
         }
-        else if (act === 'SOUND') {
-          const next = !soundEngine.isMuted();
-          soundEngine.setMuted(next);
-          this.toast(next ? 'Səs söndürüldü' : 'Səs açıldı', 'info');
+        else if (act === 'SETTINGS') {
+          this.openModal('SETTINGS');
         } else if (act === 'LOGOUT') {
           void this.performLogout();
         }
       });
     });
     document.getElementById('btn-open-erp')?.addEventListener('click', () => this.openModal('ERP'));
-    document.getElementById('btn-open-pc')?.addEventListener('click', () => {
-      this.activeCustomerId = null;
-      this.openModal('PC_BUILDER');
-    });
     document.getElementById('btn-open-catalog')?.addEventListener('click', () => this.openModal('CATALOG'));
     document.getElementById('btn-open-store')?.addEventListener('click', () => this.openModal('STORE'));
     document.getElementById('btn-open-gift')?.addEventListener('click', () => {
@@ -1196,6 +1189,7 @@ export class GameEngine {
     document.getElementById('btn-open-leaderboard')?.addEventListener('click', () => this.openLeaderboard());
     document.getElementById('btn-open-friends')?.addEventListener('click', () => this.openFriends());
     document.getElementById('btn-open-ideas')?.addEventListener('click', () => this.openIdeas());
+    document.getElementById('btn-open-notes')?.addEventListener('click', () => this.openModal('RELEASE_NOTES'));
     document.getElementById('btn-open-network')?.addEventListener('click', () => this.openModal('NETWORK'));
     document.getElementById('btn-open-guide')?.addEventListener('click', () => {
       this.closeModal();
@@ -1206,12 +1200,7 @@ export class GameEngine {
     document.getElementById('btn-guide-skip')?.addEventListener('click', () => this.closeGuide());
     document.getElementById('btn-chat-toggle')?.addEventListener('click', () => this.openChatDrawer());
     document.getElementById('btn-chat-close')?.addEventListener('click', () => this.closeChatDrawer());
-    document.getElementById('btn-toggle-sound')?.addEventListener('click', () => {
-      const next = !soundEngine.isMuted();
-      soundEngine.setMuted(next);
-      const btn = document.getElementById('btn-toggle-sound');
-      if (btn) btn.innerHTML = next ? Icons.soundOff : Icons.soundOn;
-    });
+    document.getElementById('btn-open-settings')?.addEventListener('click', () => this.openModal('SETTINGS'));
 
     document.getElementById('chat-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -2392,6 +2381,14 @@ export class GameEngine {
       winEl.classList.add('narrow');
       titleEl.textContent = `${LATEST_RELEASE.title} · v${LATEST_RELEASE.version}`;
       this.renderUpdateNoticeModal(bodyEl);
+    } else if (this.activeModal === 'RELEASE_NOTES') {
+      winEl.classList.add('narrow');
+      titleEl.textContent = 'Güncəlləmə Notları';
+      this.renderReleaseNotesModal(bodyEl);
+    } else if (this.activeModal === 'SETTINGS') {
+      winEl.classList.add('narrow');
+      titleEl.textContent = 'Ayarlar';
+      this.renderSettingsModal(bodyEl);
     } else if (this.activeModal === 'GIFT') {
       winEl.classList.add('narrow');
       titleEl.textContent = 'Gözləyən Hədiyyələr';
@@ -2740,6 +2737,62 @@ export class GameEngine {
     const mobBtn = document.getElementById('btn-mob-gift');
     if (desktopBtn) desktopBtn.style.display = hasAny ? '' : 'none';
     if (mobBtn) mobBtn.style.display = hasAny ? '' : 'none';
+  }
+
+  private renderReleaseNotesModal(bodyEl: HTMLElement): void {
+    const highlightsHtml = LATEST_RELEASE.highlights
+      .map(
+        (line) =>
+          `<div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:#e6edf3;line-height:1.4;">
+            <span style="color:var(--accent-copper);font-weight:700;">•</span>
+            <span>${line}</span>
+          </div>`
+      )
+      .join('');
+
+    bodyEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div class="box" style="border-color:var(--accent-copper);background:linear-gradient(135deg,#181d26 0%,#12161d 100%);display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:14px;color:#f8fafc;">Silikon Məhəlləsi</strong>
+            <span class="tag ok mono" style="border-color:var(--accent-copper);color:#ffd04d;">v${LATEST_RELEASE.version} · Canlı</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:2px;">
+            ${highlightsHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderSettingsModal(bodyEl: HTMLElement): void {
+    const soundEnabled = !soundEngine.isMuted();
+    bodyEl.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;">
+          <div style="display:flex;flex-direction:column;gap:2px;">
+            <strong style="font-size:13px;color:#f8fafc;">Oyun Səsləri</strong>
+            <span id="settings-sound-label" class="mono" style="font-size:11px;color:${soundEnabled ? 'var(--accent-green)' : 'var(--text-muted)'};">${soundEnabled ? 'Açıq' : 'Bağlı'}</span>
+          </div>
+          <label class="toggle-switch" title="Səsi aç / bağla">
+            <input type="checkbox" id="toggle-sound-setting" ${soundEnabled ? 'checked' : ''} />
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+      </div>
+    `;
+
+    const chk = bodyEl.querySelector<HTMLInputElement>('#toggle-sound-setting');
+    const lbl = bodyEl.querySelector<HTMLElement>('#settings-sound-label');
+    chk?.addEventListener('change', () => {
+      const enabled = chk.checked;
+      soundEngine.setMuted(!enabled);
+      if (enabled) soundEngine.click();
+      if (lbl) {
+        lbl.textContent = enabled ? 'Açıq' : 'Bağlı';
+        lbl.style.color = enabled ? 'var(--accent-green)' : 'var(--text-muted)';
+      }
+    });
   }
 
   private renderUpdateNoticeModal(bodyEl: HTMLElement): void {
