@@ -101,7 +101,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'carbon_titanium',
     name: 'Karbon Firuzə',
-    price: 200000,
+    price: 25000,
     rarity: 'NADIR',
     wallColor: '#132026',
     awningColor: '#12b8c4',
@@ -111,7 +111,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'imperial_bronze',
     name: 'İmperial Yaqut',
-    price: 500000,
+    price: 45000,
     rarity: 'EFSANEVI',
     wallColor: '#3b131b',
     awningColor: '#e5913e',
@@ -121,7 +121,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'sovereign_gold',
     name: 'Suveren Qızıl',
-    price: 1000000,
+    price: 75000,
     rarity: 'MIFIK',
     wallColor: '#141923',
     awningColor: '#ffd04d',
@@ -131,7 +131,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'platinum_monolith',
     name: 'Buz Platin',
-    price: 2500000,
+    price: 120000,
     rarity: 'MIFIK',
     wallColor: '#0e1729',
     awningColor: '#7de2ff',
@@ -141,7 +141,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'volcanic_forge',
     name: 'Vulkan Ocağı',
-    price: 4500000,
+    price: 180000,
     rarity: 'MIFIK',
     wallColor: '#1b1412',
     awningColor: '#e8521c',
@@ -151,7 +151,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'dune_oasis',
     name: 'Səhra Qalası',
-    price: 7000000,
+    price: 260000,
     rarity: 'IMPERATOR',
     wallColor: '#c79f6e',
     awningColor: '#0e7470',
@@ -161,22 +161,22 @@ export const SHOP_THEMES: ShopThemeItem[] = [
   {
     id: 'solar_marble',
     name: 'Ağ Mərmər Saray',
-    price: 10000000,
+    price: 380000,
     rarity: 'IMPERATOR',
     wallColor: '#edf1f6',
     awningColor: '#e5a91a',
     floorTone: '#262b33',
-    note: '10M mərmər və 24K qızıl',
+    note: '380K mərmər və 24K qızıl',
   },
   {
     id: 'carbon_apex',
     name: 'Karbon F1 Fləqman',
-    price: 15000000,
+    price: 550000,
     rarity: 'IMPERATOR',
     wallColor: '#111419',
     awningColor: '#d91e2a',
     floorTone: '#1b2028',
-    note: '15M karbon və yarış qırmızısı',
+    note: '550K karbon və yarış qırmızısı',
   },
   {
     id: 'winter_frost_hq',
@@ -349,7 +349,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'obsidian_baron',
     name: 'Firuzə Baron',
-    price: 200000,
+    price: 25000,
     rarity: 'NADIR',
     note: 'Nadir seriya',
     palette: {
@@ -364,7 +364,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'emerald_magnate',
     name: 'Zümrüd Maqnat',
-    price: 500000,
+    price: 45000,
     rarity: 'EFSANEVI',
     note: 'Əfsanəvi kostyum',
     palette: {
@@ -379,7 +379,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'sovereign_founder',
     name: 'Suveren Qurucu',
-    price: 1000000,
+    price: 75000,
     rarity: 'MIFIK',
     note: 'Milyonçu geyimi',
     palette: {
@@ -394,7 +394,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'platinum_architect',
     name: 'Buz Memar',
-    price: 2500000,
+    price: 120000,
     rarity: 'MIFIK',
     note: 'Ən nadir görünüş',
     palette: {
@@ -409,7 +409,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'magma_forger',
     name: 'Vulkan Ustası',
-    price: 4500000,
+    price: 180000,
     rarity: 'MIFIK',
     note: 'Lava zireh və mis vizor',
     palette: {
@@ -424,7 +424,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'desert_sheikh',
     name: 'Səhra Hakimi',
-    price: 7000000,
+    price: 260000,
     rarity: 'IMPERATOR',
     note: 'Qumdaşı libas və vahə şərfi',
     palette: {
@@ -439,9 +439,9 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'gilded_emperor',
     name: 'Mərmər İmperator',
-    price: 10000000,
+    price: 380000,
     rarity: 'IMPERATOR',
-    note: '10M ağ kostyum və qızıl epolet',
+    note: '380K ağ kostyum və qızıl epolet',
     palette: {
       skin: '#eac09e',
       hair: '#f1f5f9',
@@ -454,9 +454,9 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   {
     id: 'apex_racer',
     name: 'Karbon Pilot',
-    price: 15000000,
+    price: 550000,
     rarity: 'IMPERATOR',
-    note: '15M karbon gödəkçə və dəbilqə',
+    note: '550K karbon gödəkçə və dəbilqə',
     palette: {
       skin: '#eac09e',
       hair: '#101318',
