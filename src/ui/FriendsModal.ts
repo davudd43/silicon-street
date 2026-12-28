@@ -56,6 +56,28 @@ export function renderFriendsModal(
         `;
       })
       .join('');
+    const nextLogHtml =
+      opts.chatLoading && opts.messages.length === 0
+        ? `<div style="text-align:center;color:var(--text-muted);font-size:12px;margin:auto;">Yüklənir...</div>`
+        : msgRows || `<div style="text-align:center;color:var(--text-muted);font-size:12px;margin:auto;">Hələ mesaj yoxdur. İlk mesajı yaz!</div>`;
+
+    // Preserve #dm-input value and focus when this same friend's chat is already open
+    const existingLog = container.querySelector<HTMLElement>('#dm-chat-log');
+    if (existingLog && existingLog.dataset.friendId === f.accountId) {
+      const wasNearBottom = existingLog.scrollHeight - existingLog.scrollTop - existingLog.clientHeight < 64;
+      const prevCount = Number(existingLog.dataset.msgCount ?? '0');
+      existingLog.innerHTML = nextLogHtml;
+      existingLog.dataset.msgCount = String(opts.messages.length);
+      if (wasNearBottom || opts.messages.length > prevCount) {
+        existingLog.scrollTop = existingLog.scrollHeight;
+      }
+      const statusEl = container.querySelector<HTMLElement>('#dm-online-status');
+      if (statusEl) {
+        statusEl.textContent = isOnline ? 'Online' : 'Offline';
+        statusEl.style.color = isOnline ? 'var(--accent-green)' : 'var(--text-muted)';
+      }
+      return;
+    }
 
     container.innerHTML = `
       <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;">
@@ -64,17 +86,13 @@ export function renderFriendsModal(
           ${renderSkinHeadAvatarHtml(f.skinId, 30)}
           <div style="display:flex;flex-direction:column;min-width:0;">
             <strong style="font-size:13px;">${escapeHtml(censorProfanity(f.username))}</strong>
-            <span class="mono" style="font-size:10.5px;color:${isOnline ? 'var(--accent-green)' : 'var(--text-muted)'};">${isOnline ? 'Online' : 'Offline'}</span>
+            <span id="dm-online-status" class="mono" style="font-size:10.5px;color:${isOnline ? 'var(--accent-green)' : 'var(--text-muted)'};">${isOnline ? 'Online' : 'Offline'}</span>
           </div>
         </div>
         <button id="btn-dm-refresh" style="padding:4px 9px;font-size:11px;">Yenilə</button>
       </div>
-      <div id="dm-chat-log" class="dm-log">
-        ${
-          opts.chatLoading && opts.messages.length === 0
-            ? `<div style="text-align:center;color:var(--text-muted);font-size:12px;margin:auto;">Yüklənir...</div>`
-            : msgRows || `<div style="text-align:center;color:var(--text-muted);font-size:12px;margin:auto;">Hələ mesaj yoxdur. İlk mesajı yaz!</div>`
-        }
+      <div id="dm-chat-log" class="dm-log" data-friend-id="${f.accountId}" data-msg-count="${opts.messages.length}">
+        ${nextLogHtml}
       </div>
       <form id="dm-form" class="dm-form">
         <input id="dm-input" type="text" maxlength="400" placeholder="Xüsusi mesaj yaz..." autocomplete="off" />
