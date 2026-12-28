@@ -205,6 +205,7 @@ assert.ok(PLAYER_SKINS.some((s) => s.id === 'apex_racer' && s.price === 1800000)
 assert.ok(PLAYER_SKINS.some((s) => s.id === 'winter_frost_skin' && s.price === 0 && s.exclusive === 'WINTER'), 'Pulsuz Qış skini olmalıdır');
 assert.ok(SHOP_THEMES.some((t) => t.id === 'idea_studio_hq' && t.price === 0 && t.exclusive === 'IDEA'), 'Founder-özəl İşıq filial görünüşü olmalıdır');
 assert.ok(PLAYER_SKINS.some((s) => s.id === 'idea_innovator' && s.price === 0 && s.exclusive === 'IDEA'), 'Founder-özəl İşıq skini olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'vizier_skin' && s.price === 0 && s.exclusive === 'VIZIER'), 'Özəl gümüşü Baş Vəzir skini olmalıdır');
 assert.equal(isWinterGiftActive(Date.parse('2027-02-28T23:59:59+04:00')), true, '28.02.2027 son saniyədə qış hədiyyəsi aktiv olmalıdır');
 assert.equal(isWinterGiftActive(Date.parse('2027-03-01T00:00:00+04:00')), false, '01.03.2027-də qış hədiyyəsi bitməlidir');
 const auc = generateDailyAuctionLot(1, 840);

@@ -867,10 +867,12 @@ export class WorldRenderer {
           const isFounderRemote =
             !rp.isBot &&
             (rp.skinId === 'founder_skin' || rp.name.trim().toLowerCase() === 'fazil');
+          const isVizierRemote = !rp.isBot && rp.skinId === 'vizier_skin';
           const isGithubRemote = !rp.isBot && rp.skinId === 'github_contrib';
           const isIdeaRemote = !rp.isBot && rp.skinId === 'idea_innovator';
           const remoteHatOffset =
             skinObj?.badgeKind === 'FOUNDER' ||
+            skinObj?.badgeKind === 'VIZIER' ||
             skinObj?.badgeKind === 'WINTER' ||
             skinObj?.badgeKind === 'IDEA'
               ? 54
@@ -881,27 +883,33 @@ export class WorldRenderer {
             wy: rp.y - remoteHatOffset,
             text: isFounderRemote
               ? `★ FOUNDER · ${safeRemoteName}`
-              : isGithubRemote
-                ? `GH · ${safeRemoteName}`
-                : isIdeaRemote
-                  ? `✦ İDEYA · ${safeRemoteName}`
-                  : `${rp.isBot ? '' : 'ONL · '}${safeRemoteName}`,
+              : isVizierRemote
+                ? `★ VƏZİR · ${safeRemoteName}`
+                : isGithubRemote
+                  ? `GH · ${safeRemoteName}`
+                  : isIdeaRemote
+                    ? `✦ İDEYA · ${safeRemoteName}`
+                    : `${rp.isBot ? '' : 'ONL · '}${safeRemoteName}`,
             accent: isFounderRemote
               ? '#ffbe2e'
-              : isGithubRemote
-                ? '#f0f6fc'
-                : isIdeaRemote
-                  ? '#fbbf24'
-                  : rp.isBot
-                    ? '#6c8299'
-                    : '#2ea043',
+              : isVizierRemote
+                ? '#cbd5e1'
+                : isGithubRemote
+                  ? '#f0f6fc'
+                  : isIdeaRemote
+                    ? '#fbbf24'
+                    : rp.isBot
+                      ? '#6c8299'
+                      : '#2ea043',
             textColor: isFounderRemote
               ? '#ffe082'
-              : isGithubRemote
-                ? '#ffffff'
-                : isIdeaRemote
-                  ? '#fef08a'
-                  : undefined,
+              : isVizierRemote
+                ? '#e2e8f0'
+                : isGithubRemote
+                  ? '#ffffff'
+                  : isIdeaRemote
+                    ? '#fef08a'
+                    : undefined,
             size: 'sm',
           });
         },
@@ -936,10 +944,12 @@ export class WorldRenderer {
         const isFounderSelf =
           playerSkin.id === 'founder_skin' ||
           state.player.name.trim().toLowerCase() === 'fazil';
+        const isVizierSelf = playerSkin.id === 'vizier_skin';
         const isGithubSelf = playerSkin.id === 'github_contrib';
         const isIdeaSelf = playerSkin.id === 'idea_innovator';
         const selfHatOffset =
           playerSkin.badgeKind === 'FOUNDER' ||
+          playerSkin.badgeKind === 'VIZIER' ||
           playerSkin.badgeKind === 'WINTER' ||
           playerSkin.badgeKind === 'IDEA'
             ? 57
@@ -950,25 +960,31 @@ export class WorldRenderer {
           wy: state.player.y - selfHatOffset,
           text: isFounderSelf
             ? `★ FOUNDER · ${safeSelfName}`
-            : isGithubSelf
-              ? `GH · ${safeSelfName}`
-              : isIdeaSelf
-                ? `✦ İDEYA · ${safeSelfName}`
-                : safeSelfName,
+            : isVizierSelf
+              ? `★ VƏZİR · ${safeSelfName}`
+              : isGithubSelf
+                ? `GH · ${safeSelfName}`
+                : isIdeaSelf
+                  ? `✦ İDEYA · ${safeSelfName}`
+                  : safeSelfName,
           accent: isFounderSelf
             ? '#ffbe2e'
-            : isGithubSelf
-              ? '#f0f6fc'
-              : isIdeaSelf
-                ? '#fbbf24'
-                : '#d9822b',
+            : isVizierSelf
+              ? '#cbd5e1'
+              : isGithubSelf
+                ? '#f0f6fc'
+                : isIdeaSelf
+                  ? '#fbbf24'
+                  : '#d9822b',
           textColor: isFounderSelf
             ? '#ffe082'
-            : isGithubSelf
-              ? '#ffffff'
-              : isIdeaSelf
-                ? '#fef08a'
-                : '#ffd48a',
+            : isVizierSelf
+              ? '#e2e8f0'
+              : isGithubSelf
+                ? '#ffffff'
+                : isIdeaSelf
+                  ? '#fef08a'
+                  : '#ffd48a',
           size: 'sm',
         });
       },

@@ -515,7 +515,7 @@ export class SpriteAtlas {
     walkFrame: number,
     palette: CharacterPalette,
     scale = 1,
-    badgeKind?: 'FOUNDER' | 'GITHUB' | 'OG' | 'WINTER' | 'IDEA',
+    badgeKind?: 'FOUNDER' | 'VIZIER' | 'GITHUB' | 'OG' | 'WINTER' | 'IDEA',
     styleVariant?: 'FORGE' | 'OASIS' | 'MARBLE' | 'APEX'
   ): void {
     const bob = Math.abs(Math.sin(walkFrame)) * 1.6;
@@ -556,6 +556,12 @@ export class SpriteAtlas {
     if (badgeKind === 'FOUNDER') {
       // Gold founder trim stripes along jacket edges
       ctx.fillStyle = '#ffbe2e';
+      ctx.fillRect(-7.5, -20.5 - bob, 1.5, 12.5);
+      ctx.fillRect(6, -20.5 - bob, 1.5, 12.5);
+      ctx.fillRect(-7.5, -9.2 - bob, 15, 1.2);
+    } else if (badgeKind === 'VIZIER') {
+      // Brushed silver/gray vizier trim stripes along jacket edges
+      ctx.fillStyle = '#cbd5e1';
       ctx.fillRect(-7.5, -20.5 - bob, 1.5, 12.5);
       ctx.fillRect(6, -20.5 - bob, 1.5, 12.5);
       ctx.fillRect(-7.5, -9.2 - bob, 15, 1.2);
@@ -673,22 +679,24 @@ export class SpriteAtlas {
     ctx.strokeStyle =
       badgeKind === 'FOUNDER'
         ? '#ffbe2e'
-        : badgeKind === 'GITHUB'
-          ? '#f0f6fc'
-          : badgeKind === 'WINTER'
-            ? '#7dd3fc'
-            : badgeKind === 'IDEA'
-              ? '#fbbf24'
-              : styleVariant === 'FORGE'
-                ? '#e8521c'
-                : styleVariant === 'OASIS'
-                  ? '#0e7470'
-                  : styleVariant === 'MARBLE'
-                    ? '#e5a91a'
-                    : styleVariant === 'APEX'
-                      ? '#d91e2a'
-                      : 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = badgeKind === 'FOUNDER' || badgeKind === 'GITHUB' || badgeKind === 'WINTER' || badgeKind === 'IDEA' || styleVariant ? 0.9 : 0.8;
+        : badgeKind === 'VIZIER'
+          ? '#cbd5e1'
+          : badgeKind === 'GITHUB'
+            ? '#f0f6fc'
+            : badgeKind === 'WINTER'
+              ? '#7dd3fc'
+              : badgeKind === 'IDEA'
+                ? '#fbbf24'
+                : styleVariant === 'FORGE'
+                  ? '#e8521c'
+                  : styleVariant === 'OASIS'
+                    ? '#0e7470'
+                    : styleVariant === 'MARBLE'
+                      ? '#e5a91a'
+                      : styleVariant === 'APEX'
+                        ? '#d91e2a'
+                        : 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = badgeKind === 'FOUNDER' || badgeKind === 'VIZIER' || badgeKind === 'GITHUB' || badgeKind === 'WINTER' || badgeKind === 'IDEA' || styleVariant ? 0.9 : 0.8;
     ctx.strokeRect(-7.5, -20.5 - bob, 15, 12.5);
 
     // Arms & hands
@@ -732,6 +740,23 @@ export class SpriteAtlas {
       const cy = -32.6 - bob;
       ctx.fillStyle = '#ffbe2e';
       ctx.strokeStyle = '#92610c';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(-5.2, cy);
+      ctx.lineTo(-5.2, cy - 5.2);
+      ctx.lineTo(-2.1, cy - 2.6);
+      ctx.lineTo(0, cy - 6.6);
+      ctx.lineTo(2.1, cy - 2.6);
+      ctx.lineTo(5.2, cy - 5.2);
+      ctx.lineTo(5.2, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (badgeKind === 'VIZIER') {
+      // Sharp 3-point silver/gray crown above head (Vizier counterpart of Founder)
+      const cy = -32.6 - bob;
+      ctx.fillStyle = '#d8e1ec';
+      ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 0.85;
       ctx.beginPath();
       ctx.moveTo(-5.2, cy);

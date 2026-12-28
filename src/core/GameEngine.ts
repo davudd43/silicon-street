@@ -97,7 +97,7 @@ import { CatalogTab, renderHardwareGuideModal } from '../ui/HardwareGuideModal';
 import { StoreTab, renderStyleStoreModal } from '../ui/StyleStoreModal';
 import { FriendsTab, renderFriendsModal } from '../ui/FriendsModal';
 import { IdeasTab, renderIdeasModal } from '../ui/IdeasModal';
-import { LIGHTBULB_SVG, renderSkinMiniPreviewHtml, renderThemeMiniPreviewHtml, SNOWFLAKE_SVG } from '../ui/AvatarPreview';
+import { LIGHTBULB_SVG, renderSkinMiniPreviewHtml, renderThemeMiniPreviewHtml, SNOWFLAKE_SVG, VIZIER_CROWN_SVG } from '../ui/AvatarPreview';
 import {
   PLAYER_SKINS,
   SHOP_THEMES,
@@ -206,6 +206,7 @@ export class GameEngine {
   private pendingStarterGift = false;
   private pendingGithubNotice = false;
   private pendingIdeaNotice = false;
+  private pendingVizierNotice = false;
   private pendingUpdateNotice = false;
   private activeFriendsTab: FriendsTab = 'FRIENDS';
   private activeIdeasTab: IdeasTab = 'SUBMIT';
@@ -875,7 +876,12 @@ export class GameEngine {
     }
     if (this.pendingUpdateNotice || this.player.economyNotice) {
       this.openModal('UPDATE_NOTICE');
-    } else if (this.pendingWinterGift || this.pendingOgGift || this.pendingStarterGift) {
+    } else if (
+      this.pendingWinterGift ||
+      this.pendingOgGift ||
+      this.pendingStarterGift ||
+      this.pendingVizierNotice
+    ) {
       this.openModal('GIFT');
     }
     void this.refreshFriendsState();
@@ -2826,7 +2832,8 @@ export class GameEngine {
       this.pendingOgGift ||
       this.pendingStarterGift ||
       this.pendingGithubNotice ||
-      this.pendingIdeaNotice;
+      this.pendingIdeaNotice ||
+      this.pendingVizierNotice;
     const desktopBtn = document.getElementById('btn-open-gift');
     const mobBtn = document.getElementById('btn-mob-gift');
     if (desktopBtn) desktopBtn.style.display = hasAny ? '' : 'none';
@@ -3035,7 +3042,8 @@ export class GameEngine {
           this.pendingOgGift ||
           this.pendingStarterGift ||
           this.pendingGithubNotice ||
-          this.pendingIdeaNotice
+          this.pendingIdeaNotice ||
+          this.pendingVizierNotice
         ) {
           this.openModal('GIFT');
         } else {
@@ -3147,6 +3155,29 @@ export class GameEngine {
           <div style="display:flex;gap:8px;">
             <button class="btn-primary" id="btn-equip-idea-gift" style="flex:1;padding:8px 12px;">Dərhal Geyin</button>
             <button id="btn-close-idea-gift" style="padding:8px 14px;">Bağla</button>
+          </div>
+        </div>
+      `);
+    }
+
+    if (this.pendingVizierNotice) {
+      const vizierSkin = getPlayerSkin('vizier_skin');
+      sections.push(`
+        <div class="box" style="border-color:#cbd5e1;background:linear-gradient(135deg, #1a2029, #262f3d);display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:14px;color:#f1f5f9;display:flex;align-items:center;gap:6px;">${VIZIER_CROWN_SVG} Baş Vəzir Skini Sizə Verildi!</strong>
+            <span class="tag" style="border-color:#cbd5e1;color:#e2e8f0;">Gümüşü · Özəl</span>
+          </div>
+          <div style="padding:8px;background:rgba(11,15,20,0.62);border:1px solid #475569;display:flex;align-items:center;gap:10px;">
+            ${renderSkinMiniPreviewHtml(vizierSkin)}
+            <div style="font-size:12px;color:#cbd5e1;line-height:1.4;">
+              <strong style="color:#f8fafc;display:block;">Baş Vəzir</strong>
+              <span>Oyun Qurucusu tərəfindən sizə özəl gümüşü Vəzir xarakter skini verildi.</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-primary" id="btn-equip-vizier-gift" style="flex:1;padding:8px 12px;">Dərhal Geyin</button>
+            <button id="btn-close-vizier-gift" style="padding:8px 14px;">Bağla</button>
           </div>
         </div>
       `);
@@ -3320,6 +3351,41 @@ export class GameEngine {
       this.updateGiftButtonVisibility();
       this.closeModal();
     });
+
+    bodyEl.querySelector<HTMLButtonElement>('#btn-equip-vizier-gift')?.addEventListener('click', () => {
+      const cos = this.ensureCosmetics();
+      if (!cos.ownedSkins.includes('vizier_skin')) cos.ownedSkins.push('vizier_skin');
+      cos.equippedSkin = 'vizier_skin';
+      cos.vizierNoticeSeen = true;
+      this.supabase.broadcastPlayer(
+        this.player,
+        this.plots.filter((p) => p.isPlayerOwned).length,
+        true
+      );
+      this.pendingVizierNotice = false;
+      this.updateGiftButtonVisibility();
+      soundEngine.cashChime();
+      this.toast('Baş Vəzir skini aktiv edildi!', 'ok');
+      this.save(true);
+      if (this.pendingWinterGift || this.pendingOgGift || this.pendingStarterGift || this.pendingGithubNotice || this.pendingIdeaNotice) {
+        this.renderActiveModal();
+      } else {
+        this.closeModal();
+      }
+    });
+
+    bodyEl.querySelector<HTMLButtonElement>('#btn-close-vizier-gift')?.addEventListener('click', () => {
+      const cos = this.ensureCosmetics();
+      cos.vizierNoticeSeen = true;
+      this.pendingVizierNotice = false;
+      this.updateGiftButtonVisibility();
+      this.save(true);
+      if (this.pendingWinterGift || this.pendingOgGift || this.pendingStarterGift || this.pendingGithubNotice || this.pendingIdeaNotice) {
+        this.renderActiveModal();
+      } else {
+        this.closeModal();
+      }
+    });
   }
 
   private isFounderUser(): boolean {
@@ -3338,9 +3404,15 @@ export class GameEngine {
       allowedSkins.add('founder_skin');
       allowedThemes.add('founder_hq');
     }
+    if (this.player.id === '33cdc120-a5a2-4ce7-8bdb-03ff8bc80bd3') {
+      allowedSkins.add('vizier_skin');
+    }
 
     for (const id of allowedSkins) {
       if (!cos.ownedSkins.includes(id)) cos.ownedSkins.push(id);
+    }
+    if (cos.ownedSkins.includes('vizier_skin') && !cos.vizierNoticeSeen) {
+      this.pendingVizierNotice = true;
     }
     for (const id of allowedThemes) {
       if (!cos.ownedShopThemes.includes(id)) cos.ownedShopThemes.push(id);

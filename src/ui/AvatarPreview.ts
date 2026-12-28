@@ -4,10 +4,13 @@ export const SNOWFLAKE_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" fi
 
 export const LIGHTBULB_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v1.6M2.8 3.2l1.1 1.1M13.2 3.2l-1.1 1.1M1.5 7.5h1.5M13 7.5h1.5" stroke="#fde68a" stroke-width="1.2"/><path d="M8 3.8a3.6 3.6 0 0 0-2.1 6.5c.4.3.6.7.6 1.2V12h3v-.5c0-.5.2-.9.6-1.2A3.6 3.6 0 0 0 8 3.8z" fill="#fbbf24" stroke="#92400e" stroke-width="0.9"/><rect x="6.4" y="12.2" width="3.2" height="1.3" fill="#cbd5e1"/><rect x="6.9" y="13.7" width="2.2" height="1.1" fill="#94a3b8"/></svg>`;
 
+export const VIZIER_CROWN_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" fill="#d8e1ec" stroke="#64748b" stroke-width="0.9" aria-hidden="true"><path d="M2 13V5l3.5 3L8 3l2.5 5L14 5v8H2z"/></svg>`;
+
 export function renderSkinHeadAvatarHtml(skinId?: string, size = 28): string {
   const skin = getPlayerSkin(skinId);
   const p = skin.palette;
   const isFounder = skin.badgeKind === 'FOUNDER';
+  const isVizier = skin.badgeKind === 'VIZIER';
   const isGithub = skin.badgeKind === 'GITHUB';
   const isOg = skin.badgeKind === 'OG';
   const isWinter = skin.badgeKind === 'WINTER';
@@ -16,39 +19,43 @@ export function renderSkinHeadAvatarHtml(skinId?: string, size = 28): string {
 
   const borderColor = isFounder
     ? '#ffbe2e'
-    : isGithub
-      ? '#f0f6fc'
-      : isOg
-        ? '#4fd1c5'
-        : isWinter
-          ? '#7dd3fc'
-          : isIdea
-            ? '#fbbf24'
-            : id === 'magma_forger'
-              ? '#e8521c'
-              : id === 'desert_sheikh'
-                ? '#0e7470'
-                : id === 'gilded_emperor'
-                  ? '#e5a91a'
-                  : id === 'apex_racer'
-                    ? '#d91e2a'
-                    : '#3d4c5e';
+    : isVizier
+      ? '#cbd5e1'
+      : isGithub
+        ? '#f0f6fc'
+        : isOg
+          ? '#4fd1c5'
+          : isWinter
+            ? '#7dd3fc'
+            : isIdea
+              ? '#fbbf24'
+              : id === 'magma_forger'
+                ? '#e8521c'
+                : id === 'desert_sheikh'
+                  ? '#0e7470'
+                  : id === 'gilded_emperor'
+                    ? '#e5a91a'
+                    : id === 'apex_racer'
+                      ? '#d91e2a'
+                      : '#3d4c5e';
 
-  const bg = isGithub
-    ? '#0d1117'
-    : isWinter
-      ? '#132436'
-      : isIdea
-        ? '#161f2e'
-        : id === 'magma_forger'
-          ? '#261410'
-          : id === 'desert_sheikh'
-            ? '#2e2418'
-            : id === 'gilded_emperor'
-              ? '#1d222b'
-              : id === 'apex_racer'
-                ? '#111419'
-                : '#141b24';
+  const bg = isVizier
+    ? '#1a2029'
+    : isGithub
+      ? '#0d1117'
+      : isWinter
+        ? '#132436'
+        : isIdea
+          ? '#161f2e'
+          : id === 'magma_forger'
+            ? '#261410'
+            : id === 'desert_sheikh'
+              ? '#2e2418'
+              : id === 'gilded_emperor'
+                ? '#1d222b'
+                : id === 'apex_racer'
+                  ? '#111419'
+                  : '#141b24';
 
   let headgear = `<rect x="4" y="4" width="16" height="5" fill="${p.hair}"/>`;
   let visorOverlay = '';
@@ -59,6 +66,11 @@ export function renderSkinHeadAvatarHtml(skinId?: string, size = 28): string {
   if (isFounder) {
     headgear = `
       <path d="M5 6V2l3 2.5L12 1l4 3.5L19 2v4H5z" fill="#ffbe2e" stroke="#92610c" stroke-width="0.7"/>
+      <rect x="4.5" y="6" width="15" height="3.5" fill="${p.hair}"/>
+    `;
+  } else if (isVizier) {
+    headgear = `
+      <path d="M5 6V2l3 2.5L12 1l4 3.5L19 2v4H5z" fill="#d8e1ec" stroke="#64748b" stroke-width="0.7"/>
       <rect x="4.5" y="6" width="15" height="3.5" fill="${p.hair}"/>
     `;
   } else if (isWinter) {
@@ -138,6 +150,7 @@ export function renderSkinHeadAvatarHtml(skinId?: string, size = 28): string {
 export function renderSkinMiniPreviewHtml(skin: PlayerSkinItem): string {
   const p = skin.palette;
   const isFounder = skin.badgeKind === 'FOUNDER';
+  const isVizier = skin.badgeKind === 'VIZIER';
   const isWinter = skin.badgeKind === 'WINTER';
   const isIdea = skin.badgeKind === 'IDEA';
   const isForge = skin.id === 'magma_forger';
@@ -148,6 +161,7 @@ export function renderSkinMiniPreviewHtml(skin: PlayerSkinItem): string {
   return `
     <div style="display:flex;flex-direction:column;align-items:center;width:28px;flex-shrink:0;position:relative;">
       ${isFounder ? `<div style="width:12px;height:4px;background:#ffbe2e;margin-bottom:1px;"></div>` : ''}
+      ${isVizier ? `<div style="width:12px;height:4px;background:#d8e1ec;border-bottom:1px solid #64748b;margin-bottom:1px;"></div>` : ''}
       ${isIdea ? `<div style="width:7px;height:5px;background:#fbbf24;border-bottom:1px solid #94a3b8;margin-bottom:1px;"></div>` : ''}
       ${isWinter ? `<div style="width:6px;height:3px;background:#f8fafc;"></div><div style="width:14px;height:3px;background:#dc2626;"></div><div style="width:15px;height:2px;background:#f8fafc;"></div>` : ''}
       ${isOasis ? `<div style="width:15px;height:4px;background:#e8d5b7;border-bottom:2px solid #0e7470;"></div>` : ''}

@@ -168,6 +168,7 @@ export interface PlayerCosmetics {
   equippedShopTheme: string;
   ownedSkins: string[];
   equippedSkin: string;
+  vizierNoticeSeen?: boolean;
 }
 
 export interface BranchLedger {

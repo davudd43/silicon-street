@@ -1,7 +1,7 @@
 import { CharacterPalette } from '../graphics/SpriteGenerator';
 
 export type CosmeticRarity = 'ADI' | 'NADIR' | 'EFSANEVI' | 'MIFIK' | 'IMPERATOR' | 'OZEL';
-export type CosmeticBadge = 'FOUNDER' | 'GITHUB' | 'OG' | 'WINTER' | 'IDEA';
+export type CosmeticBadge = 'FOUNDER' | 'VIZIER' | 'GITHUB' | 'OG' | 'WINTER' | 'IDEA';
 
 export interface ShopThemeItem {
   id: string;
@@ -515,6 +515,23 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
       shirt: '#ffbe2e',
       pants: '#0d1016',
       shoes: '#d99b1e',
+    },
+  },
+  {
+    id: 'vizier_skin',
+    name: 'Baş Vəzir',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'VIZIER',
+    badgeKind: 'VIZIER',
+    note: 'Gümüşü Vəzir · vegax özəl',
+    palette: {
+      skin: '#eac09e',
+      hair: '#1a1e26',
+      jacket: '#252a33',
+      shirt: '#cbd5e1',
+      pants: '#161a21',
+      shoes: '#94a3b8',
     },
   },
   {
