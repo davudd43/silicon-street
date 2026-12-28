@@ -1,24 +1,24 @@
-# Silikon Məhəlləsi (`v3.0.0`)
+# Silikon Məhəlləsi (`v4.0.0`)
 
 2D quş baxışı (top-down) online kompüter mağazası, diaqnostika emalatxanası və məhəllə biznes simulyatoru.
 
 **Canlı oyun:** [fazilmemmedzade.github.io/silicon-street](https://fazilmemmedzade.github.io/silicon-street/)
 
-![Silikon Məhəlləsi v3.0 əsas dünya](docs/screenshots/01-main-world.png)
+![Silikon Məhəlləsi v4.0 əsas dünya](docs/screenshots/01-main-world.png)
 
-## v3.0.0 İnterfeys, Notlar və Ayarlar
+## v4.0.0 İnterfeys, Notlar və Ayarlar
 
-| Güncəlləmə Notları (`v3.0.0`) | Ayarlar (Oyun Səsləri Toggle) |
+| Güncəlləmə Notları (`v4.0.0`) | Ayarlar (Oyun Səsləri Toggle) |
 | --- | --- |
 | ![Güncəlləmə Notları](docs/screenshots/15-release-notes.png) | ![Ayarlar](docs/screenshots/16-settings-modal.png) |
 
-| Giriş Ekranı və Hüquqi Qeyd (`v3.0.0`) |
+| Giriş Ekranı və Hüquqi Qeyd (`v4.0.0`) |
 | --- |
 | ![Giriş Ekranı](docs/screenshots/17-login-screen.png) |
 
 ## Oyun Dünyası, Stoksy ERP və Mexanikalar
 
-| Stoksy ERP (Filiallar və Obyektlər) | Stoksy ERP (5 İşçi Rolu) |
+| Stoksy ERP (Filiallar və `1F / 2F / 3F`) | Stoksy ERP (8 İşçi Rolu) |
 | --- | --- |
 | ![Stoksy ERP Filiallar](docs/screenshots/02-stoksy-erp.png) | ![Stoksy ERP İşçilər](docs/screenshots/03-erp-staff.png) |
 
@@ -44,7 +44,7 @@
 
 ## Dəyərli və Eksklüziv Skinlər
 
-### Dəyərli Dəstlər (200K ₼ → 15M ₼)
+### Dəyərli Dəstlər (45K ₼ → 1.8M ₼)
 
 | Dəyərli Xarakter Skinləri | Dəyərli Dükan Dizaynları |
 | --- | --- |
@@ -58,27 +58,29 @@
 
 | Dəst / Skin | Nadirlik | Qiymət / Əldə Etmə |
 | --- | --- | --- |
-| `Vulkan Ustası` / `Vulkan Ocağı` | Mifik | `4,500,000 ₼` |
-| `Səhra Hakimi` / `Səhra Qalası` | İmperator | `7,000,000 ₼` |
-| `Mərmər İmperator` / `Ağ Mərmər Saray` | İmperator | `10,000,000 ₼` |
-| `Karbon Pilot` / `Karbon F1 Fləqman` | İmperator | `15,000,000 ₼` |
+| `Vulkan Ustası` / `Vulkan Ocağı` | Mifik | `550,000 ₼` |
+| `Səhra Hakimi` / `Səhra Qalası` | İmperator | `850,000 ₼` |
+| `Mərmər İmperator` / `Ağ Mərmər Saray` | İmperator | `1,200,000 ₼` |
+| `Karbon Pilot` / `Karbon F1 Fləqman` | İmperator | `1,800,000 ₼` |
 | `Qış Ustası` / `Qış Emalatxanası` | Özəl (Qış) | Hamıya pulsuz (`01.03.2027` tarixinədək) + `20× RTX 5090 32GB` |
 | `Oyun Qurucusu` / `Founder Qərargahı` | Özəl (Founder) | Yalnız oyun qurucusu |
+| `Baş Vəzir` | Özəl (Vəzir) | Gümüşü Vəzir skini (`vegax` özəl) |
 | `GitHub Töhfəçisi` / `GitHub Emalatxanası` | Özəl (GitHub) | Repo töhfəçilərinə verilir |
 | `İdeya İşığı` / `İşıq Studiyası` | Özəl (İdeya) | Bəyənilən fikir müəlliflərinə verilir |
 | `İlk Üçlük OG` / `İlk Üçlük Salonu` | Özəl (OG) | İlk 3 oyunçu hədiyyəsi |
 
 ## Əsas Mexanikalar
 
-* **Stoksy ERP (`I`)**: Filiallar, vitrin rəfləri, stok və işçilər tək sənaye panelində idarə olunur. Bir hesabla maksimum `7` filial açmaq mümkündür. İstənilən filialı **Burax** və ya işçini **İşdən çıxar** (vitrindəki mallar anbara qayıdır). Pul `100 ₼` altına düşəndə **Təcili Qazanc** bölməsi açılır.
-* **5 İşçi Rolu**: `Kassir` (avto satış və səbir qoruma), `Usta` (avto diaqnostika, saxta çip aşkarlama, `BURNT_VRM` / `DEGRADED_VRAM` daxil tam təmir), `Müdir` (`+45%` axın, `+15%` satış bonusu, `15%` xərc endirimi), `Vitrinçi` (`350 ₼` / `95 ₼/g` hazır PC və sağlam detalları avtomatik boş vitrinə düzür) və `Yığımçı` (`850 ₼` / `180 ₼/g` çatışmayan fləqman detalları alıb PC yığır).
+* **Stoksy ERP (`I`) və 3 Mərtəbəli Dükanlar (`1F / 2F / 3F`)**: Filiallar, vitrin rəfləri, mərtəbə yüksəltmələri, stok və işçilər tək sənaye panelində idarə olunur. Bir hesabla maksimum `7` filial açmaq mümkündür (yeni filial açmaq üçün əvvəlki filial `3F` səviyyəsinə yüksəldilməlidir). Gəzilə bilən pilləkən və çöldən `2F / 3F` bina görünüşü var. Pul `100 ₼` altına düşəndə **Təcili Qazanc** bölməsi açılır.
+* **8 İşçi Rolu**: `Kassir`, `Usta`, `Müdir`, `Vitrinçi`, `Yığımçı`, `Marketoloq`, `Mühafizəçi` və `VIP Konsultant` (çoxlu `2× / 3×` heyət və mərtəbəyə bağlı açılış).
+* **Bakı AZN İqtisadiyyatı**: Realistik detal qiymətləri (`RTX 5090 32GB: 8,500 ₼`), `1.20×`–`1.38×` PC satış balansı və `45K ₼`–`1.8M ₼` lüks skin seriyası.
 * **4 Mərhələli Test və Təmir Stendi**: Soyuducunun 4 vintini açıb lazer çip kodu ilə saxta BIOS yazılmış GPU-nu aşkarla, multimetrlə `12V / 5V / Vcore / VRAM / BIOS` xətlərini ölç, stress testi işə sal, termopasta yenilə, kondensator/MOSFET/VRAM lehimlə və pulsuz `BIOS Yaz`.
 * **PC Yığım Masası (`B` və dükan stendi)**: `60` detal (`RTX 5090 32GB`, `Core Ultra 9 285K`, `Ryzen 9 9950X3D`, `Z890 Meg Godlike DDR5`, `128GB DDR5`, `1600W 80+ Titanium`, `Custom Water Loop` və s.). Soket, `DDR4/DDR5`, korpus ölçüsü, PSU gücü və soyutma yoxlanılır. Müştəri PC sifarişləri üçün avtomatik mənfəətli yığım planı işləyir.
 * **77×58 Məhəllə, 32 Obyekt və Ortaq Server Saatı**: `Ustalar Döngəsi`, `Mərkəzi Prospekt`, `Gömrük Meydanı`, `Topdan Anbar`, `Məhəllə Parkı` və `Arxa Küçə`. Bütün oyunçular `get_server_time` əsasında eyni dünya günü, saatı və bazar xəbəri ilə oynayır. Saat `20:00` sonrası Arxa Küçədə 4 gecə bazarı satıcısı açılır və dinamik polis reydi riski var.
 * **Məhəllə Parkı**: `Bəxt Çarxı` (`150 ₼`), `Retro Arkada` (`80 ₼`), `Kafe & Çay` (`60/120/200 ₼`, etibar və sürət bonusu) və `Hədəf Tir` (`100 ₼`, 5 atışlı mini oyun).
 * **Qlobal Çat, Dostlar (`F`) və Liderlər (`L`)**: Yalnız real oyunçular, hər oyunçunun öz skin baş avatarı, online yaşıl nöqtə və yalnız artan xal sistemi. Xüsusi çatda (DM) yeni mesaj gələndə yazılan mətn və fokus qorunur.
 * **Adı Dəyiş və 18+ Söz Filtri**: Hesab menyusundan oyunçu adını istənilən vaxt dəyişmək mümkündür (`change_username_auth`); filiallar, liderlər, vitrinlər və çat avtomatik yenilənir. Genişləndirilmiş AZ/TR/RU/EN söyüş və uyğunsuz ifadə filtri qeydiyyatda/ad dəyişmədə bloklayır, çat/DM/ad/fikirlərdə avtomatik `***` ilə sansürləyir.
-* **Güncəlləmə Notları, Ayarlar və Qaranlıq UI**: Üst və mobil menyuda ayrıca **Notlar** (`v3.0.0` yenilikləri) və **Ayarlar** (`Oyun Səsləri` toggle) bölmələri, eləcə də Windows Chromium daxil bütün pəncərələrdə sabit qaranlıq scrollbar stili var.
+* **Güncəlləmə Notları, Ayarlar və Qaranlıq UI**: Üst və mobil menyuda ayrıca **Notlar** (`v4.0.0` və `v3.0.0` buraxılış tarixçəsi + `@fazilmemmedzade` / `@xv3gasx` kreditləri) və **Ayarlar** (`Oyun Səsləri` toggle) bölmələri, eləcə də Windows Chromium daxil bütün pəncərələrdə sabit qaranlıq scrollbar stili var.
 * **Fikir Göndər və Founder Panel**: Rich text redaktorla oyun daxilində yeni fikir göndər; bəyənilən fikir sahiblərinə `İdeya İşığı` skini və `İşıq Studiyası` filialı verilir.
 * **Mobil Dəstək**: Telefon ekranında `44px` üst panel, 2 sütunlu `Menyu` çekmecesi, tam ekran modallar, dairəvi joystick və böyük `E` düyməsi.
 
