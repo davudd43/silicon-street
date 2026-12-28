@@ -365,15 +365,15 @@ export function estimateAssembledPcSalePrice(
   }
   const mult =
     benchmarkScore >= 240
-      ? 1.85
+      ? 1.28
       : benchmarkScore >= 180
-        ? 1.65
+        ? 1.24
         : benchmarkScore >= 120
-          ? 1.52
-          : 1.45;
+          ? 1.2
+          : 1.16;
   const salePrice = Math.max(
     Math.round(partsMarketValue * mult),
-    Math.round(costBasis * 1.4)
+    Math.round(costBasis * 1.15)
   );
   return { partsMarketValue, salePrice };
 }
