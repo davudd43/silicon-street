@@ -11,6 +11,7 @@ import {
 } from '../data/neighborhoodMap';
 import { getSpec } from '../data/hardwareCatalog';
 import { getPlayerSkin } from '../data/cosmeticsCatalog';
+import { censorProfanity } from '../systems/ProfanityFilter';
 import {
   AssembledPC,
   CustomerNPC,
@@ -823,16 +824,17 @@ export class WorldRenderer {
             skinObj?.badgeKind === 'IDEA'
               ? 54
               : 46;
+          const safeRemoteName = censorProfanity(rp.name);
           tags.push({
             wx: rp.x,
             wy: rp.y - remoteHatOffset,
             text: isFounderRemote
-              ? `★ FOUNDER · ${rp.name}`
+              ? `★ FOUNDER · ${safeRemoteName}`
               : isGithubRemote
-                ? `GH · ${rp.name}`
+                ? `GH · ${safeRemoteName}`
                 : isIdeaRemote
-                  ? `✦ İDEYA · ${rp.name}`
-                  : `${rp.isBot ? '' : 'ONL · '}${rp.name}`,
+                  ? `✦ İDEYA · ${safeRemoteName}`
+                  : `${rp.isBot ? '' : 'ONL · '}${safeRemoteName}`,
             accent: isFounderRemote
               ? '#ffbe2e'
               : isGithubRemote
@@ -891,16 +893,17 @@ export class WorldRenderer {
           playerSkin.badgeKind === 'IDEA'
             ? 57
             : 49;
+        const safeSelfName = censorProfanity(state.player.name);
         tags.push({
           wx: state.player.x,
           wy: state.player.y - selfHatOffset,
           text: isFounderSelf
-            ? `★ FOUNDER · ${state.player.name}`
+            ? `★ FOUNDER · ${safeSelfName}`
             : isGithubSelf
-              ? `GH · ${state.player.name}`
+              ? `GH · ${safeSelfName}`
               : isIdeaSelf
-                ? `✦ İDEYA · ${state.player.name}`
-                : state.player.name,
+                ? `✦ İDEYA · ${safeSelfName}`
+                : safeSelfName,
           accent: isFounderSelf
             ? '#ffbe2e'
             : isGithubSelf
@@ -1247,7 +1250,7 @@ export class WorldRenderer {
       // Crisp Signboard queued in native screen space
       const signY = doorAtBottom ? py + ph + 7 : py - 9;
       const label = plot.ownerId
-        ? plot.branchName.replace(/^Mərkəz\s+/i, '')
+        ? censorProfanity(plot.branchName.replace(/^Mərkəz\s+/i, ''))
         : `İcarə · ${plot.rentPerDay} ₼`;
 
       tags.push({

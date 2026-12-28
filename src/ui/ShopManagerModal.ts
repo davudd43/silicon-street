@@ -12,6 +12,7 @@ import {
 } from '../types/models';
 import { estimateItemMarketValue } from '../systems/DiagnosticsSystem';
 import { estimateAssembledPcSalePrice } from '../systems/PcBuilderSystem';
+import { censorProfanity } from '../systems/ProfanityFilter';
 import { SupabaseService } from '../net/SupabaseService';
 import { renderSkinHeadAvatarHtml } from './AvatarPreview';
 
@@ -77,7 +78,7 @@ export function renderErpModal(
         return `
           <tr>
             <td>
-              <strong>${escapeHtml(p.branchName)}</strong>
+              <strong>${escapeHtml(censorProfanity(p.branchName))}</strong>
               <div style="font-size:10px;color:#9aa7b6;">${DISTRICT_LABELS_AZ[p.district]}</div>
             </td>
             <td class="mono">${used}/${p.maxShelves}</td>
@@ -167,7 +168,7 @@ export function renderErpModal(
                   const full = used >= p.maxShelves;
                   const active = p.plotId === targetPlotId;
                   return `<button class="${active ? 'btn-primary' : ''}" data-shelf-plot="${p.plotId}" style="padding:4px 9px;font-size:11.5px;${!active && full ? 'opacity:0.65;' : ''}">
-                    ${escapeHtml(p.branchName)} <span class="mono">(${used}/${p.maxShelves})</span>
+                    ${escapeHtml(censorProfanity(p.branchName))} <span class="mono">(${used}/${p.maxShelves})</span>
                   </button>`;
                 })
                 .join('')}
@@ -307,7 +308,7 @@ export function renderErpModal(
           (p) => `
           <div class="box">
             <div class="box-title" style="display:flex;justify-content:space-between;align-items:center;">
-              <span>${p.branchName}</span>
+              <span>${escapeHtml(censorProfanity(p.branchName))}</span>
               <span class="mono" style="font-size:11px;color:#9aa7b6;">İcarə: ${p.rentPerDay} ₼/g</span>
             </div>
             <div class="grid-3">
@@ -645,7 +646,7 @@ export function renderRivalShopModal(
 
   container.innerHTML = `
     <div class="box">
-      <div class="box-title">${escapeHtml(plot.branchName)}</div>
+      <div class="box-title">${escapeHtml(censorProfanity(plot.branchName))}</div>
       <table class="data-table">
         <thead><tr><th>Məhsul</th><th>Qiymət</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="3">Boşdur</td></tr>'}</tbody>
@@ -672,7 +673,7 @@ export function renderNavigationModal(
         <div style="font-size:11px;font-weight:400;opacity:0.9;">Termopasta, kondensator, MOSFET və təzə detallar</div>
       </button>
       <button data-nav="OWN_SHOP" style="text-align:left;padding:10px 12px;">
-        <strong>${ownPlot ? escapeHtml(ownPlot.branchName) : 'Öz Dükanın'}</strong>
+        <strong>${ownPlot ? escapeHtml(censorProfanity(ownPlot.branchName)) : 'Öz Dükanın'}</strong>
         <div style="font-size:11px;font-weight:400;color:var(--text-secondary);">Kassa, Test Stendi, PC Yığımı və vitrin</div>
       </button>
       <button data-nav="PARK" style="text-align:left;padding:10px 12px;border-color:var(--accent-green);">
@@ -703,16 +704,23 @@ export function renderNetworkModal(
   status: NetworkStatus,
   username: string,
   onConnect: (url: string, key: string) => Promise<void>,
-  onLogout: () => Promise<void>
+  onLogout: () => Promise<void>,
+  onRenameUsername: (newName: string) => Promise<void>
 ): void {
   const saved = supabase.getSavedConfig();
   container.innerHTML = `
-    <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-      <div>
-        <div style="font-size:11px;color:#9aa7b6;">Aktiv hesab</div>
-        <strong class="mono">@${escapeHtml(username)}</strong>
+    <div class="box" style="display:flex;flex-direction:column;gap:8px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div>
+          <div style="font-size:11px;color:#9aa7b6;">Aktiv hesab</div>
+          <strong class="mono">@${escapeHtml(censorProfanity(username))}</strong>
+        </div>
+        <button class="btn-danger" id="btn-account-logout">Hesabdan Çıx</button>
       </div>
-      <button class="btn-danger" id="btn-account-logout">Hesabdan Çıx</button>
+      <form id="account-rename-form" style="display:flex;gap:6px;">
+        <input id="inp-new-username" type="text" maxlength="18" value="${escapeHtml(username)}" placeholder="Yeni oyunçu adı (3-18)" style="flex:1;min-width:0;padding:6px 8px;" />
+        <button type="submit" class="btn-primary" id="btn-save-username" style="padding:6px 11px;white-space:nowrap;">Adı Dəyiş</button>
+      </form>
     </div>
     <div class="box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -733,6 +741,22 @@ export function renderNetworkModal(
 
   container.querySelector('#btn-account-logout')?.addEventListener('click', () => {
     void onLogout();
+  });
+  container.querySelector('#account-rename-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const inp = container.querySelector<HTMLInputElement>('#inp-new-username');
+    const btn = container.querySelector<HTMLButtonElement>('#btn-save-username');
+    const val = inp?.value.trim() ?? '';
+    if (!val) return;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Dəyişilir...';
+    }
+    await onRenameUsername(val);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Adı Dəyiş';
+    }
   });
   container.querySelector('#btn-sb-connect')?.addEventListener('click', () => {
     const url = (container.querySelector('#inp-sb-url') as HTMLInputElement).value;
@@ -784,7 +808,7 @@ export function renderLeaderboardModal(
           <td>
             <div class="lb-player-cell">
               ${renderSkinHeadAvatarHtml(e.skinId, 26)}
-              <strong>${escapeHtml(e.username)}</strong>${dotHtml}
+              <strong>${escapeHtml(censorProfanity(e.username))}</strong>${dotHtml}
             </div>
           </td>
           <td class="mono" style="color:var(--accent-copper);font-weight:700;">${e.score.toLocaleString('az-AZ')}</td>

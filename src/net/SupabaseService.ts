@@ -76,6 +76,7 @@ export interface SupabaseCallbacks {
   onListingAdded: (listing: PublicListing) => void;
   onListingRemoved: (listingId: string, ownerId?: string, buyerId?: string) => void;
   onListingsSynced?: (listings: PublicListing[]) => void;
+  onPlayerRenamed?: (ev: { accountId: string; oldUsername: string; newUsername: string }) => void;
   onStatusChange: (status: NetworkStatus) => void;
 }
 
@@ -736,6 +737,65 @@ export class SupabaseService {
     return { ok: true, claimed: false };
   }
 
+  public async changeUsernameAuthenticated(
+    newUsername: string,
+    accountId: string
+  ): Promise<{ ok: boolean; username?: string; oldUsername?: string; error?: string }> {
+    const clean = newUsername.trim();
+    if (clean.length < 3 || clean.length > 18) {
+      return { ok: false, error: 'İstifadəçi adı 3 ilə 18 simvol arası olmalıdır.' };
+    }
+    if (containsProfanity(clean)) {
+      return { ok: false, error: 'İstifadəçi adında qadağan olunmuş söz ola bilməz.' };
+    }
+
+    const token = this.sessionToken;
+    const client = this.ensureClient();
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('change_username_auth', {
+        p_token: token,
+        p_new_username: clean,
+      });
+      if (error) return { ok: false, error: error.message };
+      const res = data as { ok?: boolean; username?: string; old_username?: string; error?: string } | null;
+      if (!res?.ok || !res.username) {
+        return { ok: false, error: res?.error ?? 'Ad dəyişdirilə bilmədi.' };
+      }
+      if (this.channel && this.status.connected) {
+        void this.channel.track({ id: accountId, name: res.username, onlineAt: Date.now() });
+        void this.channel.send({
+          type: 'broadcast',
+          event: 'player_rename',
+          payload: {
+            accountId,
+            oldUsername: res.old_username ?? '',
+            newUsername: res.username,
+          },
+        });
+      }
+      return { ok: true, username: res.username, oldUsername: res.old_username };
+    }
+
+    if (token?.startsWith('local:')) {
+      const id = token.slice(6);
+      const list = readLocalAccounts();
+      if (list.some((a) => a.id !== id && a.username.toLowerCase() === clean.toLowerCase())) {
+        return { ok: false, error: 'Bu istifadəçi adı artıq tutulub.' };
+      }
+      const mine = list.find((a) => a.id === id);
+      if (!mine) return { ok: false, error: 'Hesab tapılmadı.' };
+      const oldUsername = mine.username;
+      if (oldUsername === clean) {
+        return { ok: false, error: 'Yeni ad köhnə adla eynidir.' };
+      }
+      mine.username = clean;
+      writeLocalAccounts(list);
+      return { ok: true, username: clean, oldUsername };
+    }
+
+    return { ok: false, error: 'Giriş tələb olunur.' };
+  }
+
   // --- Friends & Private Direct Messages ---
 
   public async fetchFriendsState(): Promise<{ ok: boolean; state: FriendListState; error?: string }> {
@@ -1266,6 +1326,10 @@ export class SupabaseService {
         .on('broadcast', { event: 'listing_add' }, ({ payload }) => {
           const l = payload as PublicListing;
           if (l) this.callbacks.onListingAdded(l);
+        })
+        .on('broadcast', { event: 'player_rename' }, ({ payload }) => {
+          const p = payload as { accountId: string; oldUsername: string; newUsername: string };
+          if (p?.accountId && p?.newUsername) this.callbacks.onPlayerRenamed?.(p);
         })
         .on('broadcast', { event: 'listing_buy' }, ({ payload }) => {
           const p = payload as { listingId: string; ownerId?: string; buyerId?: string };

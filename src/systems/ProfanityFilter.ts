@@ -34,9 +34,6 @@ const ALLOWLIST = new Set<string>([
   'musteri',
   'sistem',
   'hesab',
-  'fazilmemes',
-  'ammmmmmilll',
-  'partlayan',
   'amil',
   'samir',
   'busra',
@@ -78,8 +75,6 @@ const ALLOWLIST = new Set<string>([
   'geforce',
   'rtx',
   'gtx',
-  'meme',
-  'memes',
   'qoz',
   'hediyye',
   ...PROFANITY_ALLOW_EXTRA.map((w) => foldText(w)),
@@ -213,9 +208,10 @@ const PHRASE_REGEXES: RegExp[] = Array.from(new Set(PHRASES))
 function isCleanWord(lowerRaw: string, folded: string): boolean {
   if (ALLOWLIST.has(lowerRaw) || ALLOWLIST.has(folded)) return true;
   if (folded.startsWith('gotur') || lowerRaw.startsWith('götür')) return true;
-  if (folded.includes('meme') && lowerRaw === 'fazilmemes') return true;
   return false;
 }
+
+const FORBIDDEN_SUBSTRING_RE = /(partdayan|partlayan|memes|meme)/giu;
 
 function isTokenProfane(rawToken: string): boolean {
   const lowerRaw = rawToken.toLowerCase();
@@ -274,7 +270,28 @@ const TOKEN_REGEX = /[\p{L}\p{N}@$]+/gu;
 
 export function censorProfanity(text: string): string {
   if (!text) return text;
-  let result = text.replace(TOKEN_REGEX, (tok) => (isTokenProfane(tok) ? '***' : tok));
+  let result = text.replace(TOKEN_REGEX, (tok) => {
+    if (isTokenProfane(tok)) return '***';
+    const folded = foldText(tok);
+    FORBIDDEN_SUBSTRING_RE.lastIndex = 0;
+    if (FORBIDDEN_SUBSTRING_RE.test(folded)) {
+      if (folded.length === tok.length) {
+        let out = tok;
+        FORBIDDEN_SUBSTRING_RE.lastIndex = 0;
+        const hits: Array<[number, number]> = [];
+        let hm: RegExpExecArray | null;
+        while ((hm = FORBIDDEN_SUBSTRING_RE.exec(folded)) !== null) {
+          hits.push([hm.index, hm.index + hm[0].length]);
+        }
+        for (let i = hits.length - 1; i >= 0; i--) {
+          out = out.slice(0, hits[i][0]) + '***' + out.slice(hits[i][1]);
+        }
+        return out;
+      }
+      return '***';
+    }
+    return tok;
+  });
 
   // Phrase pass on folded shadow copy, mapping spans back safely if lengths match
   const foldedShadow = foldText(result);

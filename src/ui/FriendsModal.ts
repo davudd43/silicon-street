@@ -63,7 +63,7 @@ export function renderFriendsModal(
           <button id="btn-dm-back" style="padding:4px 8px;font-size:12px;">←</button>
           ${renderSkinHeadAvatarHtml(f.skinId, 30)}
           <div style="display:flex;flex-direction:column;min-width:0;">
-            <strong style="font-size:13px;">${escapeHtml(f.username)}</strong>
+            <strong style="font-size:13px;">${escapeHtml(censorProfanity(f.username))}</strong>
             <span class="mono" style="font-size:10.5px;color:${isOnline ? 'var(--accent-green)' : 'var(--text-muted)'};">${isOnline ? 'Online' : 'Offline'}</span>
           </div>
         </div>
@@ -115,7 +115,7 @@ export function renderFriendsModal(
             ${renderSkinHeadAvatarHtml(f.skinId, 32)}
             <div style="min-width:0;flex:1;">
               <div style="display:flex;align-items:center;gap:4px;">
-                <strong style="font-size:13px;">${escapeHtml(f.username)}</strong>${dot} ${unread}
+                <strong style="font-size:13px;">${escapeHtml(censorProfanity(f.username))}</strong>${dot} ${unread}
               </div>
               ${snippet}
             </div>
@@ -135,7 +135,7 @@ export function renderFriendsModal(
       <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-color:var(--accent-copper);">
         <div style="display:flex;align-items:center;gap:9px;">
           ${renderSkinHeadAvatarHtml(r.skinId, 28)}
-          <strong>${escapeHtml(r.username)}</strong>
+          <strong>${escapeHtml(censorProfanity(r.username))}</strong>
         </div>
         <div style="display:flex;gap:5px;">
           <button class="btn-success" data-req-accept="${r.requestId}" style="padding:4px 9px;font-size:11px;">Qəbul Et</button>
@@ -152,7 +152,7 @@ export function renderFriendsModal(
       <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;">
         <div style="display:flex;align-items:center;gap:9px;">
           ${renderSkinHeadAvatarHtml(r.skinId, 28)}
-          <strong>${escapeHtml(r.username)}</strong>
+          <strong>${escapeHtml(censorProfanity(r.username))}</strong>
           <span class="tag warn">Gözlənilir</span>
         </div>
         <button data-req-decline="${r.requestId}" style="padding:4px 9px;font-size:11px;">Ləğv Et</button>

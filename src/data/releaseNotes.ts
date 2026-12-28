@@ -1,17 +1,23 @@
-export const GAME_VERSION = '2.7.0';
+export const GAME_VERSION = '2.8.0';
 
-export const LATEST_RELEASE = {
+export interface ReleaseNoteConfig {
+  version: string;
+  title: string;
+  giftSpecId: string | null;
+  giftQty: number;
+  giftLabel: string;
+  highlights: readonly string[];
+}
+
+export const LATEST_RELEASE: ReleaseNoteConfig = {
   version: GAME_VERSION,
   title: 'Yeni Güncəlləmə',
-  giftSpecId: 'gpu-rtx-5090',
-  giftQty: 1,
-  giftLabel: 'RTX 5090 32GB · Təzə (100%)',
+  giftSpecId: null,
+  giftQty: 0,
+  giftLabel: '',
   highlights: [
-    'Test stendində saxta BIOS, VRAM bərpası və ehtiyat bugları düzəldi',
-    'Vitrindəki detallar və hazır PC-lər bütün oyunçulara canlı görünür',
-    'PC sifariş yığımı tələb olunan xal və RAM üçün ən sərfəli sistemi seçir',
-    'Gün, saat və bazar qiymətləri bütün oyunçularda eynidir',
-    'Qlobal çat, DM, fikirlər və adlarda 18+ söz filtri (***) aktivdir',
-    'Üst menyuda GitHub açıq mənbə Kodları bölməsi əlavə olundu',
+    'Hesab / Canlı menyusundan oyunçu adını istədiyin vaxt dəyişə bilərsən',
+    'Ad dəyişdikdə filiallar, liderlər, vitrinlər və çat avtomatik yenilənir',
+    'Qadağan olunmuş sözlər olan oyunçu adları *** ilə gizlədilir',
   ],
-} as const;
+};

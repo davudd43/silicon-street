@@ -333,32 +333,36 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
   assert.equal(censorProfanity('сука блять'), '*** ***');
   assert.equal(censorProfanity('orospu cocugu'), '*** cocugu');
 
+  assert.equal(containsProfanity('fazilmemes'), true, 'memes hissəsi olan ad tutulmalıdır');
+  assert.equal(censorProfanity('fazilmemes'), 'fazil***');
+  assert.equal(containsProfanity('partlayan amil'), true, 'partlayan sözü tutulmalıdır');
+  assert.equal(censorProfanity('partlayan amil'), '*** amil');
+  assert.equal(censorProfanity('partdayan'), '***');
+
   const safeSamples = [
     'Salam usta, kompüter götürdüm, kassa tamamdır',
     'Hədiyyə Götür',
     'fazil',
-    'fazilmemes',
+    'fazilurey',
     'Səid',
     'samir',
     'Buşra',
     'Ammmmmmilll',
-    'partlayan amil',
     'VRAM və RAM analizi hazırdır',
   ];
   for (const s of safeSamples) {
     assert.equal(censorProfanity(s), s, `Təmiz mətndə səhv sansür: "${s}" -> "${censorProfanity(s)}"`);
   }
-  console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + yanlış pozitiv yoxlaması) təsdiqləndi');
+  console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + ad sansürü + yanlış pozitiv yoxlaması) təsdiqləndi');
 }
 
-// 11. Release version & v2.7.0 gift metadata
+// 11. Release version & v2.8.0 notice-only metadata (no gift unless Fazil asks)
 {
-  assert.equal(GAME_VERSION, '2.7.0', 'Versiya 2.7.0 olmalıdır');
+  assert.equal(GAME_VERSION, '2.8.0', 'Versiya 2.8.0 olmalıdır');
   assert.equal(GAME_VERSION.startsWith('1.'), false, 'Versiya 1.x olmamalıdır');
-  assert.equal(LATEST_RELEASE.giftSpecId, 'gpu-rtx-5090');
-  assert.equal(LATEST_RELEASE.giftQty, 1);
-  assert.ok(LATEST_RELEASE.highlights.length >= 5);
-  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} və 1× RTX 5090 hədiyyə metadata-sı təsdiqləndi`);
+  assert.equal(LATEST_RELEASE.giftQty, 0);
+  assert.ok(LATEST_RELEASE.highlights.length >= 3);
+  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (yalnız güncəlləmə notları, hədiyyəsiz) təsdiqləndi`);
 }
 
 console.log('--- BÜTÜN TESTLƏR UĞURLA KEÇDİ ---');

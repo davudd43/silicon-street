@@ -454,6 +454,26 @@ export class GameEngine {
           void this.processPendingPlayerSales();
         }
       },
+      onPlayerRenamed: ({ accountId, oldUsername, newUsername }) => {
+        for (const p of this.plots) {
+          if (p.ownerId === accountId) {
+            p.ownerName = newUsername;
+            if (p.branchName === oldUsername) {
+              p.branchName = newUsername;
+            } else if (oldUsername && p.branchName.startsWith(`${oldUsername} #`)) {
+              p.branchName = `${newUsername}${p.branchName.slice(oldUsername.length)}`;
+            }
+          }
+        }
+        for (const rp of this.remoteOnlinePlayers) {
+          if (rp.id === accountId) rp.name = newUsername;
+        }
+        for (const l of this.rivalListings) {
+          if (l.ownerId === accountId) l.ownerName = newUsername;
+        }
+        if (this.activeModal === 'RIVAL_SHOP') this.renderActiveModal();
+        if (this.activeModal === 'LEADERBOARD') void this.refreshLeaderboard();
+      },
       onStatusChange: (status) => {
         this.networkStatus = status;
         this.updateHud();
@@ -808,7 +828,7 @@ export class GameEngine {
     }
 
     const mobTag = document.getElementById('mob-account-tag');
-    if (mobTag) mobTag.textContent = `@${this.player.name} · ${myPlot.title}`;
+    if (mobTag) mobTag.textContent = `@${censorProfanity(this.player.name)} · ${myPlot.title}`;
 
     document.getElementById('title-overlay')?.classList.add('hidden');
     this.syncBusyUiClass();
@@ -1872,7 +1892,7 @@ export class GameEngine {
 
   private showDmNotification(msg: DirectMessageEntry): void {
     const friend = this.friendsState.friends.find((f) => f.accountId === msg.senderId);
-    const senderName = msg.senderName ?? friend?.username ?? 'Dost';
+    const senderName = censorProfanity(msg.senderName ?? friend?.username ?? 'Dost');
     const safeBody = censorProfanity(msg.body);
     const preview = safeBody.length > 64 ? `${safeBody.slice(0, 64)}...` : safeBody;
     const div = document.createElement('div');
@@ -2395,6 +2415,9 @@ export class GameEngine {
         },
         async () => {
           await this.performLogout();
+        },
+        async (newName) => {
+          await this.renamePlayerAccount(newName);
         }
       );
     }
@@ -2666,9 +2689,48 @@ export class GameEngine {
     return this.player.cosmetics;
   }
 
+  private async renamePlayerAccount(newName: string): Promise<void> {
+    const res = await this.supabase.changeUsernameAuthenticated(newName, this.player.id);
+    if (!res.ok || !res.username) {
+      soundEngine.errorBuzz();
+      this.toast(res.error ?? 'Oyunçu adı dəyişdirilə bilmədi.', 'danger');
+      if (this.activeModal === 'NETWORK') this.renderActiveModal();
+      return;
+    }
+    const oldName = res.oldUsername || this.player.name;
+    this.player.name = res.username;
+    for (const p of this.plots) {
+      if (p.isPlayerOwned) {
+        p.ownerName = this.player.name;
+        if (p.branchName === oldName) {
+          p.branchName = this.player.name;
+        } else if (oldName && p.branchName.startsWith(`${oldName} #`)) {
+          p.branchName = `${this.player.name}${p.branchName.slice(oldName.length)}`;
+        }
+      }
+    }
+    const myPlot =
+      this.plots.find((p) => p.plotId === this.starterPlotId) ??
+      this.plots.find((p) => p.isPlayerOwned);
+    const mobTag = document.getElementById('mob-account-tag');
+    if (mobTag && myPlot) {
+      mobTag.textContent = `@${censorProfanity(this.player.name)} · ${myPlot.title}`;
+    }
+    this.supabase.broadcastPlayer(
+      this.player,
+      this.plots.filter((p) => p.isPlayerOwned).length,
+      true
+    );
+    soundEngine.cashChime();
+    this.toast(`Oyunçu adın dəyişdirildi: @${this.player.name}`, 'ok');
+    this.updateHud();
+    if (this.activeModal === 'NETWORK') this.renderActiveModal();
+    this.save(true);
+  }
+
   private updateGiftButtonVisibility(): void {
     const hasAny =
-      this.pendingUpdateNotice ||
+      (this.pendingUpdateNotice && LATEST_RELEASE.giftQty > 0) ||
       this.pendingWinterGift ||
       this.pendingOgGift ||
       this.pendingStarterGift ||
@@ -2681,6 +2743,7 @@ export class GameEngine {
   }
 
   private renderUpdateNoticeModal(bodyEl: HTMLElement): void {
+    const hasGift = LATEST_RELEASE.giftQty > 0 && Boolean(LATEST_RELEASE.giftSpecId);
     const highlightsHtml = LATEST_RELEASE.highlights
       .map(
         (line) =>
@@ -2690,6 +2753,17 @@ export class GameEngine {
           </div>`
       )
       .join('');
+
+    const giftBoxHtml = hasGift
+      ? `<div class="box" style="padding:10px 12px;background:rgba(11,15,20,0.75);border-color:#d9822b;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span style="font-size:12.5px;"><strong>${LATEST_RELEASE.giftLabel}</strong></span>
+          <strong class="mono" style="color:#ffd04d;font-size:14px;">${LATEST_RELEASE.giftQty}× HƏDİYYƏ</strong>
+        </div>`
+      : '';
+
+    const btnLabel = hasGift
+      ? `Hədiyyəni Götür (+${LATEST_RELEASE.giftQty}× RTX 5090)`
+      : 'Davam Et';
 
     bodyEl.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:10px;">
@@ -2702,14 +2776,9 @@ export class GameEngine {
             ${highlightsHtml}
           </div>
         </div>
-
-        <div class="box" style="padding:10px 12px;background:rgba(11,15,20,0.75);border-color:#d9822b;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span style="font-size:12.5px;"><strong>${LATEST_RELEASE.giftLabel}</strong></span>
-          <strong class="mono" style="color:#ffd04d;font-size:14px;">${LATEST_RELEASE.giftQty}× HƏDİYYƏ</strong>
-        </div>
-
+        ${giftBoxHtml}
         <button class="btn-primary" id="btn-claim-update-gift" style="width:100%;padding:10px 14px;font-size:13px;">
-          Hədiyyəni Götür (+${LATEST_RELEASE.giftQty}× RTX 5090)
+          ${btnLabel}
         </button>
       </div>
     `;
@@ -2719,27 +2788,29 @@ export class GameEngine {
       ?.addEventListener('click', async (ev) => {
         const btn = ev.currentTarget as HTMLButtonElement;
         btn.disabled = true;
-        btn.textContent = 'Götürülür...';
+        btn.textContent = hasGift ? 'Götürülür...' : 'Yadda saxlanılır...';
         const res = await this.supabase.claimUpdateGiftAuthenticated(GAME_VERSION);
-        if (res.ok && res.claimed) {
-          for (let i = 0; i < LATEST_RELEASE.giftQty; i++) {
-            const g = generateNewWholesaleItem(LATEST_RELEASE.giftSpecId, 0);
-            g.originNote = `v${GAME_VERSION} güncəlləmə hədiyyəsi`;
-            this.player.inventory.push(g);
+        this.pendingUpdateNotice = false;
+        this.updateGiftButtonVisibility();
+        if (hasGift && LATEST_RELEASE.giftSpecId) {
+          if (res.ok && res.claimed) {
+            for (let i = 0; i < LATEST_RELEASE.giftQty; i++) {
+              const g = generateNewWholesaleItem(LATEST_RELEASE.giftSpecId, 0);
+              g.originNote = `v${GAME_VERSION} güncəlləmə hədiyyəsi`;
+              this.player.inventory.push(g);
+            }
+            soundEngine.cashChime();
+            this.toast(
+              `v${GAME_VERSION} hədiyyəsi alındı: ${LATEST_RELEASE.giftQty}× ${LATEST_RELEASE.giftLabel}!`,
+              'ok'
+            );
+            this.updateHud();
+            this.save(true);
+          } else {
+            this.toast('Bu güncəlləmə hədiyyəsi artıq götürülüb.', 'info');
           }
-          this.pendingUpdateNotice = false;
-          this.updateGiftButtonVisibility();
-          soundEngine.cashChime();
-          this.toast(
-            `v${GAME_VERSION} hədiyyəsi alındı: ${LATEST_RELEASE.giftQty}× RTX 5090 32GB!`,
-            'ok'
-          );
-          this.updateHud();
-          this.save(true);
         } else {
-          this.pendingUpdateNotice = false;
-          this.updateGiftButtonVisibility();
-          this.toast('Bu güncəlləmə hədiyyəsi artıq götürülüb.', 'info');
+          soundEngine.click();
         }
         if (
           this.pendingWinterGift ||
@@ -3034,7 +3105,10 @@ export class GameEngine {
   }
 
   private isFounderUser(): boolean {
-    return this.player.name.trim().toLowerCase() === 'fazil';
+    return (
+      this.player.id === '86cc36c7-0da7-47d1-98a1-2be662d8450d' ||
+      this.player.name.trim().toLowerCase() === 'fazil'
+    );
   }
 
   private syncServerExclusiveCosmetics(grantedSkins: string[], grantedThemes: string[]): void {
@@ -4115,7 +4189,7 @@ export class GameEngine {
     const preview = cleanText.length > 68 ? `${cleanText.slice(0, 68)}...` : cleanText;
     const div = document.createElement('div');
     div.className = 'toast chat-notify';
-    div.innerHTML = `<span class="chat-notify-tag">ÇAT</span> <strong>${this.escapeChatText(msg.senderName)}:</strong> ${this.escapeChatText(preview)}`;
+    div.innerHTML = `<span class="chat-notify-tag">ÇAT</span> <strong>${this.escapeChatText(censorProfanity(msg.senderName))}:</strong> ${this.escapeChatText(preview)}`;
     div.title = 'Çatı açmaq üçün kliklə';
     div.addEventListener('click', () => {
       this.openChatDrawer();
@@ -4155,7 +4229,7 @@ export class GameEngine {
       .map(
         (m) =>
           `<div class="chat-line ${m.kind === 'AUCTION' ? 'auction' : m.kind === 'SYSTEM' ? 'system' : ''}">
-            <span class="sender">${this.escapeChatText(m.senderName)}:</span> ${this.escapeChatText(censorProfanity(m.text))}
+            <span class="sender">${this.escapeChatText(censorProfanity(m.senderName))}:</span> ${this.escapeChatText(censorProfanity(m.text))}
           </div>`
       )
       .join('');

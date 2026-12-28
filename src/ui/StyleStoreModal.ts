@@ -5,6 +5,7 @@ import {
   SHOP_THEMES,
 } from '../data/cosmeticsCatalog';
 import { FounderAccountRow } from '../net/SupabaseService';
+import { censorProfanity } from '../systems/ProfanityFilter';
 import { PlayerState } from '../types/models';
 import {
   LIGHTBULB_SVG,
@@ -175,9 +176,10 @@ export function renderStyleStoreModal(
         const hasGh = acc.grantedSkins.includes('github_contrib') || acc.grantedShopThemes.includes('github_hq');
         const hasIdea = acc.grantedSkins.includes('idea_innovator') || acc.grantedShopThemes.includes('idea_studio_hq');
         const safeName = escapeHtml(acc.username);
+        const safeDisplayName = escapeHtml(censorProfanity(acc.username));
         return `
           <tr>
-            <td><strong>${safeName}</strong></td>
+            <td><strong>${safeDisplayName}</strong></td>
             <td>
               ${
                 hasGh

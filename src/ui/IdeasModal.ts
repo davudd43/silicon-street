@@ -109,6 +109,7 @@ export function renderIdeasModal(
     const cards = opts.founderIdeas
       .map((idea) => {
         const safeName = escapeHtml(idea.username);
+        const safeDisplayName = escapeHtml(censorProfanity(idea.username));
         const safeTitle = escapeHtml(censorProfanity(idea.title));
         const safeBody = censorProfanityHtml(sanitizeRichHtml(idea.bodyHtml));
         return `
@@ -117,7 +118,7 @@ export function renderIdeasModal(
               <div style="display:flex;align-items:center;gap:8px;">
                 ${renderSkinHeadAvatarHtml(idea.skinId, 28)}
                 <div>
-                  <strong style="font-size:12.5px;">@${safeName}</strong>
+                  <strong style="font-size:12.5px;">@${safeDisplayName}</strong>
                   <span class="mono" style="font-size:10.5px;color:var(--text-muted);margin-left:6px;">${formatDateTime(idea.createdAt)}</span>
                 </div>
               </div>
