@@ -1562,3 +1562,31 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Global persistent dark scrollbars (prevents light default fallback on Windows Chromium) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) var(--bg-input);
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--bg-input);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 1px solid var(--bg-input);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-copper);
+}
+
+*::-webkit-scrollbar-corner {
+  background: var(--bg-input);
+}
