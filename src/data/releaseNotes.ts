@@ -20,5 +20,6 @@ export const LATEST_RELEASE: ReleaseNoteConfig = {
     'Bütün pəncərələrdə qaranlıq (dark) scrollbar stili qorunur',
     'Giriş ekranı və Kataloqa qeyri-kommersiya və əmtəə nişanı qeydi əlavə olundu',
     'Söyüş və uyğunsuz söz filtri genişləndirildi, ad və mesajlarda avtomatik sansürlənir',
+    'Bu güncəlləmədəki töhfələrinə görə vegax-a təşəkkürlər!',
   ],
 };
