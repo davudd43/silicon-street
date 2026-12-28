@@ -105,7 +105,7 @@ import {
   getShopTheme,
   isWinterGiftActive,
 } from '../data/cosmeticsCatalog';
-import { GAME_VERSION, LATEST_RELEASE } from '../data/releaseNotes';
+import { GAME_VERSION, LATEST_RELEASE, RELEASE_HISTORY } from '../data/releaseNotes';
 import { renderWorkbenchModal } from '../ui/WorkbenchModal';
 import { Icons } from '../ui/Icons';
 import {
@@ -873,7 +873,7 @@ export class GameEngine {
     if (!hasSeenOnboardingGuide()) {
       this.openGuide(0);
     }
-    if (this.pendingUpdateNotice) {
+    if (this.pendingUpdateNotice || this.player.economyNotice) {
       this.openModal('UPDATE_NOTICE');
     } else if (this.pendingWinterGift || this.pendingOgGift || this.pendingStarterGift) {
       this.openModal('GIFT');
@@ -2819,8 +2819,9 @@ export class GameEngine {
   }
 
   private updateGiftButtonVisibility(): void {
+    const hasUpdateGift = (LATEST_RELEASE.gifts?.length ?? 0) > 0 || LATEST_RELEASE.giftQty > 0;
     const hasAny =
-      (this.pendingUpdateNotice && LATEST_RELEASE.giftQty > 0) ||
+      (this.pendingUpdateNotice && hasUpdateGift) ||
       this.pendingWinterGift ||
       this.pendingOgGift ||
       this.pendingStarterGift ||
@@ -2833,29 +2834,38 @@ export class GameEngine {
   }
 
   private renderReleaseNotesModal(bodyEl: HTMLElement): void {
-    const highlightsHtml = LATEST_RELEASE.highlights
-      .map(
-        (line) =>
-          `<div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:#e6edf3;line-height:1.4;">
-            <span style="color:var(--accent-copper);font-weight:700;">•</span>
-            <span>${line}</span>
-          </div>`
-      )
-      .join('');
+    const cardsHtml = RELEASE_HISTORY.map((rel, idx) => {
+      const isLatest = idx === 0;
+      const highlightsHtml = rel.highlights
+        .map(
+          (line) =>
+            `<div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:#e6edf3;line-height:1.4;">
+              <span style="color:var(--accent-copper);font-weight:700;">•</span>
+              <span>${line}</span>
+            </div>`
+        )
+        .join('');
+      const borderStyle = isLatest
+        ? 'border-color:var(--accent-copper);background:linear-gradient(135deg,#181d26 0%,#12161d 100%);'
+        : 'border-color:var(--border-subtle);background:var(--bg-panel);';
+      const badgeHtml = isLatest
+        ? `<span class="tag ok mono" style="border-color:var(--accent-copper);color:#ffd04d;">v${rel.version} · Canlı</span>`
+        : `<span class="tag mono" style="color:var(--text-muted);">v${rel.version}</span>`;
 
-    bodyEl.innerHTML = `
-      <div style="display:flex;flex-direction:column;gap:10px;">
-        <div class="box" style="border-color:var(--accent-copper);background:linear-gradient(135deg,#181d26 0%,#12161d 100%);display:flex;flex-direction:column;gap:8px;">
+      return `
+        <div class="box" style="${borderStyle}display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong style="font-size:14px;color:#f8fafc;">Silikon Məhəlləsi</strong>
-            <span class="tag ok mono" style="border-color:var(--accent-copper);color:#ffd04d;">v${LATEST_RELEASE.version} · Canlı</span>
+            <strong style="font-size:14px;color:#f8fafc;">Silikon Məhəlləsi · ${rel.title}</strong>
+            ${badgeHtml}
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;margin-top:2px;">
             ${highlightsHtml}
           </div>
         </div>
-      </div>
-    `;
+      `;
+    }).join('');
+
+    bodyEl.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;">${cardsHtml}</div>`;
   }
 
   private renderSettingsModal(bodyEl: HTMLElement): void {
@@ -2889,7 +2899,25 @@ export class GameEngine {
   }
 
   private renderUpdateNoticeModal(bodyEl: HTMLElement): void {
-    const hasGift = LATEST_RELEASE.giftQty > 0 && Boolean(LATEST_RELEASE.giftSpecId);
+    const gifts =
+      LATEST_RELEASE.gifts && LATEST_RELEASE.gifts.length > 0
+        ? LATEST_RELEASE.gifts
+        : LATEST_RELEASE.giftQty > 0 && LATEST_RELEASE.giftSpecId
+          ? [{ specId: LATEST_RELEASE.giftSpecId, qty: LATEST_RELEASE.giftQty, label: LATEST_RELEASE.giftLabel }]
+          : [];
+    const hasGift = this.pendingUpdateNotice && gifts.length > 0;
+    const notice = this.player.economyNotice;
+
+    const economyBoxHtml = notice
+      ? `<div class="box" style="padding:10px 12px;background:rgba(217,130,43,0.1);border-color:var(--accent-copper);display:flex;flex-direction:column;gap:6px;">
+          <strong style="font-size:13px;color:#ffd04d;">İqtisadi Tarazlama · Şəxsi Bildiriş</strong>
+          <div class="mono" style="font-size:13px;color:#f8fafc;">
+            Köhnə balansın: <strong>${notice.oldCash.toLocaleString('en-US')} ₼</strong> → Yeni balansın: <strong style="color:var(--accent-green);">${notice.newCash.toLocaleString('en-US')} ₼</strong>
+          </div>
+          <div style="font-size:12px;color:#cbd5e1;line-height:1.45;">${notice.reason}</div>
+        </div>`
+      : '';
+
     const highlightsHtml = LATEST_RELEASE.highlights
       .map(
         (line) =>
@@ -2901,18 +2929,30 @@ export class GameEngine {
       .join('');
 
     const giftBoxHtml = hasGift
-      ? `<div class="box" style="padding:10px 12px;background:rgba(11,15,20,0.75);border-color:#d9822b;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span style="font-size:12.5px;"><strong>${LATEST_RELEASE.giftLabel}</strong></span>
-          <strong class="mono" style="color:#ffd04d;font-size:14px;">${LATEST_RELEASE.giftQty}× HƏDİYYƏ</strong>
+      ? `<div class="box" style="padding:10px 12px;background:rgba(11,15,20,0.75);border-color:#d9822b;display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:12.5px;color:#f8fafc;">Pulsuz Fləqman Hədiyyə Dəsti</strong>
+            <strong class="mono" style="color:#ffd04d;font-size:12px;">${gifts.length}× HƏDİYYƏ</strong>
+          </div>
+          ${gifts
+            .map(
+              (g) =>
+                `<div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:#e6edf3;">
+                  <span>${g.label}</span>
+                  <span class="mono" style="color:var(--accent-green);font-weight:700;">+${g.qty}×</span>
+                </div>`
+            )
+            .join('')}
         </div>`
       : '';
 
     const btnLabel = hasGift
-      ? `Hədiyyəni Götür (+${LATEST_RELEASE.giftQty}× RTX 5090)`
+      ? 'Hədiyyə Dəstini Götür (3 Fləqman Detal)'
       : 'Davam Et';
 
     bodyEl.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:10px;">
+        ${economyBoxHtml}
         <div class="box" style="display:flex;flex-direction:column;gap:8px;border-color:var(--accent-copper);background:linear-gradient(135deg, #131a24, #1e1913);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <strong style="font-size:14px;color:#f8fafc;">Silikon Məhəlləsi</strong>
@@ -2935,29 +2975,36 @@ export class GameEngine {
         const btn = ev.currentTarget as HTMLButtonElement;
         btn.disabled = true;
         btn.textContent = hasGift ? 'Götürülür...' : 'Yadda saxlanılır...';
-        const res = await this.supabase.claimUpdateGiftAuthenticated(GAME_VERSION);
-        this.pendingUpdateNotice = false;
-        this.updateGiftButtonVisibility();
-        if (hasGift && LATEST_RELEASE.giftSpecId) {
-          if (res.ok && res.claimed) {
-            for (let i = 0; i < LATEST_RELEASE.giftQty; i++) {
-              const g = generateNewWholesaleItem(LATEST_RELEASE.giftSpecId, 0);
-              g.originNote = `v${GAME_VERSION} güncəlləmə hədiyyəsi`;
-              this.player.inventory.push(g);
+        if (this.pendingUpdateNotice) {
+          const res = await this.supabase.claimUpdateGiftAuthenticated(GAME_VERSION);
+          if (hasGift) {
+            if (res.ok && res.claimed) {
+              for (const item of gifts) {
+                for (let i = 0; i < item.qty; i++) {
+                  const g = generateNewWholesaleItem(item.specId, 0);
+                  g.originNote = `v${GAME_VERSION} güncəlləmə hədiyyəsi`;
+                  this.player.inventory.push(g);
+                }
+              }
+              soundEngine.cashChime();
+              this.toast(
+                `v${GAME_VERSION} hədiyyə dəsti alındı: 1× Ryzen 9 9950X3D, 1× RTX 5080, 1× X870E!`,
+                'ok'
+              );
+            } else {
+              this.toast('Bu güncəlləmə hədiyyəsi artıq götürülüb.', 'info');
             }
-            soundEngine.cashChime();
-            this.toast(
-              `v${GAME_VERSION} hədiyyəsi alındı: ${LATEST_RELEASE.giftQty}× ${LATEST_RELEASE.giftLabel}!`,
-              'ok'
-            );
-            this.updateHud();
-            this.save(true);
           } else {
-            this.toast('Bu güncəlləmə hədiyyəsi artıq götürülüb.', 'info');
+            soundEngine.click();
           }
         } else {
           soundEngine.click();
         }
+        this.player.economyNotice = null;
+        this.pendingUpdateNotice = false;
+        this.updateGiftButtonVisibility();
+        this.updateHud();
+        this.save(true);
         if (
           this.pendingWinterGift ||
           this.pendingOgGift ||

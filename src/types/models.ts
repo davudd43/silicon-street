@@ -358,6 +358,12 @@ export interface PlayerState {
   loanDaysRemaining?: number;
   dailyCalloutsDone?: number;
   cosmetics?: PlayerCosmetics;
+  economyNotice?: {
+    version: string;
+    oldCash: number;
+    newCash: number;
+    reason: string;
+  } | null;
   stats: {
     inspectedCount: number;
     fakesCaught: number;

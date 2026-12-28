@@ -81,7 +81,7 @@ export const ORDER_TEMPLATES_AZ = [
     purpose: '3D render və ağır yayım sistemi',
     minBenchmark: 138,
     minRamGb: 32,
-    budget: 4800,
+    budget: 5600,
     preferredCategory: 'WORKSTATION' as const,
   },
 ];

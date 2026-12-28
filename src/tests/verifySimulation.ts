@@ -27,7 +27,7 @@ import {
   rollDailyNews,
 } from '../systems/EconomySystem';
 import { ORDER_TEMPLATES_AZ } from '../data/dialogues';
-import { GAME_VERSION, LATEST_RELEASE } from '../data/releaseNotes';
+import { GAME_VERSION, LATEST_RELEASE, RELEASE_HISTORY } from '../data/releaseNotes';
 import { censorProfanity, censorProfanityHtml, containsProfanity } from '../systems/ProfanityFilter';
 import { getOfferAcceptanceChance, spawnCustomerForPlot } from '../systems/CustomerAISystem';
 import {
@@ -193,15 +193,15 @@ for (const p of plots) {
   assert.equal(mapData.solid[entryY][p.doorTileX], false, `Obyekt #${p.plotId} giriş önü bağlıdır`);
 }
 
-assert.ok(SHOP_THEMES.some((t) => t.id === 'volcanic_forge' && t.price === 4500000), '4.5M Vulkan Ocağı olmalıdır');
-assert.ok(SHOP_THEMES.some((t) => t.id === 'dune_oasis' && t.price === 7000000), '7M Səhra Qalası olmalıdır');
-assert.ok(SHOP_THEMES.some((t) => t.id === 'solar_marble' && t.price === 10000000), '10M Ağ Mərmər Saray olmalıdır');
-assert.ok(SHOP_THEMES.some((t) => t.id === 'carbon_apex' && t.price === 15000000), '15M Karbon F1 Fləqman olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'volcanic_forge' && t.price === 550000), '550K Vulkan Ocağı olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'dune_oasis' && t.price === 850000), '850K Səhra Qalası olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'solar_marble' && t.price === 1200000), '1.2M Ağ Mərmər Saray olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'carbon_apex' && t.price === 1800000), '1.8M Karbon F1 Fləqman olmalıdır');
 assert.ok(SHOP_THEMES.some((t) => t.id === 'winter_frost_hq' && t.price === 0 && t.exclusive === 'WINTER'), 'Pulsuz Qış filial görünüşü olmalıdır');
-assert.ok(PLAYER_SKINS.some((s) => s.id === 'magma_forger' && s.price === 4500000), '4.5M Vulkan Ustası olmalıdır');
-assert.ok(PLAYER_SKINS.some((s) => s.id === 'desert_sheikh' && s.price === 7000000), '7M Səhra Hakimi olmalıdır');
-assert.ok(PLAYER_SKINS.some((s) => s.id === 'gilded_emperor' && s.price === 10000000), '10M Mərmər İmperator olmalıdır');
-assert.ok(PLAYER_SKINS.some((s) => s.id === 'apex_racer' && s.price === 15000000), '15M Karbon Pilot olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'magma_forger' && s.price === 550000), '550K Vulkan Ustası olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'desert_sheikh' && s.price === 850000), '850K Səhra Hakimi olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'gilded_emperor' && s.price === 1200000), '1.2M Mərmər İmperator olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'apex_racer' && s.price === 1800000), '1.8M Karbon Pilot olmalıdır');
 assert.ok(PLAYER_SKINS.some((s) => s.id === 'winter_frost_skin' && s.price === 0 && s.exclusive === 'WINTER'), 'Pulsuz Qış skini olmalıdır');
 assert.ok(SHOP_THEMES.some((t) => t.id === 'idea_studio_hq' && t.price === 0 && t.exclusive === 'IDEA'), 'Founder-özəl İşıq filial görünüşü olmalıdır');
 assert.ok(PLAYER_SKINS.some((s) => s.id === 'idea_innovator' && s.price === 0 && s.exclusive === 'IDEA'), 'Founder-özəl İşıq skini olmalıdır');
@@ -381,13 +381,18 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
   console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + ad sansürü + yanlış pozitiv yoxlaması) təsdiqləndi');
 }
 
-// 11. Release version & v3.0.0 notice-only metadata (no gift unless Fazil asks)
+// 11. Release version & v4.0.0 metadata (3-part gift + v3.0.0 preserved in history)
 {
-  assert.equal(GAME_VERSION, '3.0.0', 'Versiya 3.0.0 olmalıdır');
+  assert.equal(GAME_VERSION, '4.0.0', 'Versiya 4.0.0 olmalıdır');
   assert.equal(GAME_VERSION.startsWith('1.'), false, 'Versiya 1.x olmamalıdır');
-  assert.equal(LATEST_RELEASE.giftQty, 0);
+  assert.equal(LATEST_RELEASE.gifts?.length, 3, 'v4.0.0 3-lü fləqman hədiyyə dəstinə sahib olmalıdır');
+  assert.equal(
+    RELEASE_HISTORY.some((r) => r.version === '3.0.0'),
+    true,
+    'RELEASE_HISTORY içində köhnə v3.0.0 notları qorunmalıdır'
+  );
   assert.ok(LATEST_RELEASE.highlights.length >= 3);
-  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (yalnız güncəlləmə notları, hədiyyəsiz) təsdiqləndi`);
+  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (3-lü hədiyyə + v3.0.0 tarixçəsi) təsdiqləndi`);
 }
 
 // 12. 3-floor shop progression, strict branch gate & floor-gated staff scaling
