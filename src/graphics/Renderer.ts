@@ -12,6 +12,7 @@ import {
 import { getSpec } from '../data/hardwareCatalog';
 import { getPlayerSkin } from '../data/cosmeticsCatalog';
 import { censorProfanity } from '../systems/ProfanityFilter';
+import { getShopFloors, getStaffCount } from '../systems/ShopProgressionSystem';
 import {
   AssembledPC,
   CustomerNPC,
@@ -38,6 +39,7 @@ export interface RenderContextState {
   zoom: number;
   timeSec: number;
   shadyActive: boolean;
+  activeShopFloor: number;
   guideSpotlight?: { x: number; y: number; w: number; h: number } | null;
   activeWaypoint?: { label: string; x: number; y: number; color: string } | null;
 }
@@ -425,31 +427,45 @@ export class WorldRenderer {
       const pw = plot.w * TILE_SIZE;
 
       if (isVisibleInterior) {
+        const floors = getShopFloors(plot);
+        const viewFloor =
+          plot.isPlayerOwned && state.player.activePlotId === plot.plotId
+            ? Math.max(1, Math.min(floors, Math.floor(state.activeShopFloor || 1)))
+            : 1;
+        const tileA = viewFloor === 3 ? '#1f1c18' : viewFloor === 2 ? '#1e2733' : plot.floorTone;
+        const tileB = viewFloor === 3 ? '#29231b' : viewFloor === 2 ? '#243040' : '#23272f';
+        const trimColor = viewFloor === 3 ? '#f5b82e' : viewFloor === 2 ? '#38bdf8' : plot.awningColor;
+
         // Hardwood / architectural tile floor inside shop
         for (let ry = plot.y + 1; ry < plot.y + plot.h - 1; ry++) {
           for (let rx = plot.x + 1; rx < plot.x + plot.w - 1; rx++) {
             const fx = rx * TILE_SIZE;
             const fy = ry * TILE_SIZE;
-            ctx.fillStyle = (rx + ry) % 2 === 0 ? plot.floorTone : '#23272f';
+            ctx.fillStyle = (rx + ry) % 2 === 0 ? tileA : tileB;
             ctx.fillRect(fx, fy, TILE_SIZE, TILE_SIZE);
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+            ctx.strokeStyle =
+              viewFloor === 3
+                ? 'rgba(245, 184, 46, 0.08)'
+                : viewFloor === 2
+                  ? 'rgba(56, 189, 248, 0.07)'
+                  : 'rgba(255, 255, 255, 0.045)';
             ctx.lineWidth = 0.75;
             ctx.strokeRect(fx + 0.4, fy + 0.4, TILE_SIZE - 0.8, TILE_SIZE - 0.8);
           }
         }
 
-        // Interior back wall header + copper accent trim (never cover a north-facing door!)
+        // Interior back wall header + floor accent trim (never cover a north-facing door!)
         const doorAtBottom = plot.doorTileY === plot.y + plot.h - 1;
         if (doorAtBottom) {
           ctx.fillStyle = plot.wallColor;
           ctx.fillRect(px, py, pw, TILE_SIZE);
-          ctx.fillStyle = plot.awningColor;
+          ctx.fillStyle = trimColor;
           ctx.fillRect(px, py + TILE_SIZE - 3.5, pw, 3.5);
         } else {
           const bottomY = py + (plot.h - 1) * TILE_SIZE;
           ctx.fillStyle = plot.wallColor;
           ctx.fillRect(px, bottomY, pw, TILE_SIZE);
-          ctx.fillStyle = plot.awningColor;
+          ctx.fillStyle = trimColor;
           ctx.fillRect(px, bottomY, pw, 3.5);
         }
 
@@ -458,14 +474,38 @@ export class WorldRenderer {
         const dy = plot.doorTileY * TILE_SIZE;
         ctx.fillStyle = 'rgba(217, 130, 43, 0.16)';
         ctx.fillRect(dx + 2, dy + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-        ctx.strokeStyle = plot.awningColor;
+        ctx.strokeStyle = trimColor;
         ctx.lineWidth = 1.5;
         ctx.strokeRect(dx + 2, dy + 2, TILE_SIZE - 4, TILE_SIZE - 4);
 
-        const furniture = getShopFurniture(plot);
+        const furniture = getShopFurniture(plot, viewFloor);
         for (const f of furniture) {
           const fx = f.tx * TILE_SIZE;
           const fy = f.ty * TILE_SIZE;
+          if (f.kind === 'STAIRS') {
+            ctx.fillStyle = '#141a23';
+            ctx.fillRect(fx + 2, fy + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+            ctx.strokeStyle = trimColor;
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(fx + 2, fy + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+            for (let step = 0; step < 5; step++) {
+              ctx.fillStyle = step % 2 === 0 ? '#3b4a5e' : '#51657e';
+              ctx.fillRect(fx + 5, fy + 5 + step * 4.5, TILE_SIZE - 10, 3);
+            }
+            ctx.fillStyle = trimColor;
+            ctx.fillRect(fx + 14, fy + 4, 4, 2);
+            if (showInteriorTags) {
+              const nextFloor = viewFloor >= floors ? 1 : viewFloor + 1;
+              tags.push({
+                wx: fx + 16,
+                wy: fy - 3,
+                text: `${nextFloor}F ↑`,
+                accent: trimColor,
+                size: 'sm',
+              });
+            }
+            continue;
+          }
           const spr = this.atlas.furniture[f.kind];
           if (spr) {
             this.drawHiSprite(ctx, spr, fx, fy);
@@ -489,63 +529,74 @@ export class WorldRenderer {
           }
         }
 
-        // Hired active staff inside shop
+        // Hired active staff inside shop (distributed cleanly across floors)
         if (plot.isPlayerOwned || plot.isRivalBot) {
           const shopOff = Boolean(plot.isDisabled);
-          if (!shopOff && plot.staff.cashier && !plot.disabledStaff?.cashier) {
-            this.atlas.drawCharacter(
-              ctx,
-              (plot.x + 1.5) * TILE_SIZE,
-              (plot.doorTileY === plot.y + plot.h - 1 ? plot.y + 3.1 : plot.y + 2.1) * TILE_SIZE,
-              'down',
-              state.timeSec * 0.6,
-              CHARACTER_PALETTES[1],
-              0.92
-            );
-          }
-          if (!shopOff && plot.staff.technician && !plot.disabledStaff?.technician) {
-            this.atlas.drawCharacter(
-              ctx,
-              (plot.x + 2.5) * TILE_SIZE,
-              (plot.doorTileY === plot.y + plot.h - 1 ? plot.y + 2.1 : plot.y + plot.h - 2.1) * TILE_SIZE,
-              'up',
-              state.timeSec * 1.1,
-              CHARACTER_PALETTES[2],
-              0.92
-            );
-          }
-          if (!shopOff && plot.staff.manager && !plot.disabledStaff?.manager) {
-            this.atlas.drawCharacter(
-              ctx,
-              (plot.x + plot.w - 1.8) * TILE_SIZE,
-              (plot.doorTileY === plot.y + plot.h - 1 ? plot.y + 2.1 : plot.y + plot.h - 2.1) * TILE_SIZE,
-              'down',
-              state.timeSec * 0.4,
-              CHARACTER_PALETTES[4],
-              0.92
-            );
-          }
-          if (!shopOff && plot.staff.stocker && !plot.disabledStaff?.stocker) {
-            this.atlas.drawCharacter(
-              ctx,
-              (plot.x + plot.w - 2.5) * TILE_SIZE,
-              (plot.doorTileY === plot.y + plot.h - 1 ? plot.y + 3.2 : plot.y + 2.2) * TILE_SIZE,
-              'left',
-              state.timeSec * 0.85,
-              CHARACTER_PALETTES[3],
-              0.92
-            );
-          }
-          if (!shopOff && plot.staff.assembler && !plot.disabledStaff?.assembler) {
-            this.atlas.drawCharacter(
-              ctx,
-              (plot.x + 4.5) * TILE_SIZE,
-              (plot.doorTileY === plot.y + plot.h - 1 ? plot.y + 2.1 : plot.y + plot.h - 2.1) * TILE_SIZE,
-              'up',
-              state.timeSec * 1.25,
-              CHARACTER_PALETTES[5],
-              0.92
-            );
+          if (!shopOff) {
+            const cashierCount = !plot.disabledStaff?.cashier ? getStaffCount(plot, 'cashier') : 0;
+            const techCount = !plot.disabledStaff?.technician ? getStaffCount(plot, 'technician') : 0;
+            const mgrCount = !plot.disabledStaff?.manager ? getStaffCount(plot, 'manager') : 0;
+            const stockerCount = !plot.disabledStaff?.stocker ? getStaffCount(plot, 'stocker') : 0;
+            const asmCount = !plot.disabledStaff?.assembler ? getStaffCount(plot, 'assembler') : 0;
+            const mktCount = !plot.disabledStaff?.marketer ? getStaffCount(plot, 'marketer') : 0;
+            const secCount = !plot.disabledStaff?.security ? getStaffCount(plot, 'security') : 0;
+            const vipCount = !plot.disabledStaff?.vip_consultant ? getStaffCount(plot, 'vip_consultant') : 0;
+
+            const backY = (doorAtBottom ? plot.y + 2.1 : plot.y + plot.h - 2.1) * TILE_SIZE;
+            const midStaffY = (doorAtBottom ? plot.y + 3.1 : plot.y + 2.1) * TILE_SIZE;
+
+            if (viewFloor === 1) {
+              if (cashierCount >= 1) {
+                this.atlas.drawCharacter(ctx, (plot.x + 1.5) * TILE_SIZE, midStaffY, 'down', state.timeSec * 0.6, CHARACTER_PALETTES[1], 0.92);
+              }
+              if (techCount >= 1) {
+                this.atlas.drawCharacter(ctx, (plot.x + 2.5) * TILE_SIZE, backY, 'up', state.timeSec * 1.1, CHARACTER_PALETTES[2], 0.92);
+              }
+              if (mgrCount >= 1) {
+                this.atlas.drawCharacter(ctx, (plot.x + plot.w - 1.8) * TILE_SIZE, backY, 'down', state.timeSec * 0.4, CHARACTER_PALETTES[4], 0.92);
+              }
+              if (stockerCount >= 1) {
+                this.atlas.drawCharacter(ctx, (plot.x + plot.w - 2.5) * TILE_SIZE, (doorAtBottom ? plot.y + 3.2 : plot.y + 2.2) * TILE_SIZE, 'left', state.timeSec * 0.85, CHARACTER_PALETTES[3], 0.92);
+              }
+              if (asmCount >= 1) {
+                this.atlas.drawCharacter(ctx, (plot.x + 4.5) * TILE_SIZE, backY, 'up', state.timeSec * 1.25, CHARACTER_PALETTES[5], 0.92);
+              }
+            } else if (viewFloor === 2) {
+              if (cashierCount >= 2) {
+                this.atlas.drawCharacter(ctx, (plot.x + 1.5) * TILE_SIZE, midStaffY, 'right', state.timeSec * 0.7, CHARACTER_PALETTES[1], 0.92);
+              }
+              if (techCount >= 2) {
+                this.atlas.drawCharacter(ctx, (plot.x + 2.5) * TILE_SIZE, backY, 'up', state.timeSec * 1.15, CHARACTER_PALETTES[2], 0.92);
+              }
+              if (stockerCount >= 2) {
+                this.atlas.drawCharacter(ctx, (plot.x + plot.w - 2.5) * TILE_SIZE, midStaffY, 'left', state.timeSec * 0.9, CHARACTER_PALETTES[3], 0.92);
+              }
+              if (mktCount >= 1) {
+                this.atlas.drawCharacter(ctx, (plot.x + 4.5) * TILE_SIZE, backY, 'down', state.timeSec * 0.65, CHARACTER_PALETTES[4], 0.92);
+                if (showInteriorTags) tags.push({ wx: (plot.x + 4.5) * TILE_SIZE, wy: backY - 26, text: 'MKT', accent: '#38bdf8', size: 'sm' });
+              }
+            } else if (viewFloor === 3) {
+              if (cashierCount >= 3) {
+                this.atlas.drawCharacter(ctx, (plot.x + 1.5) * TILE_SIZE, midStaffY, 'right', state.timeSec * 0.75, CHARACTER_PALETTES[1], 0.92);
+              }
+              if (techCount >= 3) {
+                this.atlas.drawCharacter(ctx, (plot.x + 2.4) * TILE_SIZE, backY, 'up', state.timeSec * 1.2, CHARACTER_PALETTES[2], 0.92);
+              }
+              if (asmCount >= 2) {
+                this.atlas.drawCharacter(ctx, (plot.x + 3.5) * TILE_SIZE, backY, 'up', state.timeSec * 1.3, CHARACTER_PALETTES[5], 0.92);
+              }
+              if (mktCount >= 2) {
+                this.atlas.drawCharacter(ctx, (plot.x + 4.6) * TILE_SIZE, backY, 'down', state.timeSec * 0.6, CHARACTER_PALETTES[4], 0.92);
+              }
+              if (secCount >= 1) {
+                this.atlas.drawCharacter(ctx, (plot.x + 1.5) * TILE_SIZE, (doorAtBottom ? plot.y + plot.h - 1.9 : plot.y + 1.9) * TILE_SIZE, 'down', state.timeSec * 0.3, CHARACTER_PALETTES[0], 0.94);
+                if (showInteriorTags) tags.push({ wx: (plot.x + 1.5) * TILE_SIZE, wy: (doorAtBottom ? plot.y + plot.h - 1.9 : plot.y + 1.9) * TILE_SIZE - 26, text: 'MÜH', accent: '#94a3b8', size: 'sm' });
+              }
+              if (vipCount >= 1) {
+                this.atlas.drawCharacter(ctx, (plot.x + plot.w - 2.1) * TILE_SIZE, backY, 'down', state.timeSec * 0.5, CHARACTER_PALETTES[3], 0.94);
+                if (showInteriorTags) tags.push({ wx: (plot.x + plot.w - 2.1) * TILE_SIZE, wy: backY - 26, text: 'VIP', accent: '#f5b82e', size: 'sm' });
+              }
+            }
           }
         }
       }
@@ -941,10 +992,12 @@ export class WorldRenderer {
       const roofY = doorAtBottom ? py : py + TILE_SIZE;
       const roofH = ph - TILE_SIZE;
 
-      // Exterior building drop shadow onto sidewalk
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
-      ctx.fillRect(px + pw, py + 6, 7, ph - 2);
-      ctx.fillRect(px + 6, py + ph, pw + 1, 5);
+      const floors = getShopFloors(plot);
+      // Exterior building drop shadow scaled by floor height
+      const shadowDepth = floors * 5;
+      ctx.fillStyle = floors >= 3 ? 'rgba(0, 0, 0, 0.46)' : 'rgba(0, 0, 0, 0.34)';
+      ctx.fillRect(px + pw, py + shadowDepth, 5 + floors * 2, ph - 1);
+      ctx.fillRect(px + shadowDepth, py + ph, pw + 1, 3 + floors * 2);
 
       // Solid opaque architectural roof when player is outside (ZERO ghost bleed-through!)
       if (plot.roofAlpha > 0.03) {
@@ -1243,15 +1296,44 @@ export class WorldRenderer {
           plot.themeId === 'carbon_apex'
             ? 2
             : 1.2;
+        // Upper-story architectural facade bands for 2F/3F buildings
+        if (floors >= 2) {
+          const bandColor = floors >= 3 ? '#f5b82e' : '#38bdf8';
+          const bandY = doorAtBottom ? roofY + roofH - 18 : roofY + 8;
+          ctx.fillStyle = 'rgba(11, 15, 20, 0.55)';
+          ctx.fillRect(px + 6, bandY, pw - 12, 9);
+          for (let wx = px + 14; wx < px + pw - 22; wx += 22) {
+            ctx.fillStyle = floors >= 3 ? 'rgba(245, 200, 90, 0.72)' : 'rgba(56, 189, 248, 0.62)';
+            ctx.fillRect(wx, bandY + 2, 12, 5);
+          }
+          if (floors >= 3) {
+            ctx.strokeStyle = 'rgba(245, 184, 46, 0.85)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(px + 4, roofY + 4, pw - 8, roofH - 8);
+          }
+          // Crisp rooftop floor badge (2F / 3F)
+          ctx.fillStyle = '#0b0e12';
+          ctx.fillRect(px + pw - 34, roofY + roofH - 26, 26, 15);
+          ctx.strokeStyle = bandColor;
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(px + pw - 34, roofY + roofH - 26, 26, 15);
+          ctx.fillStyle = bandColor;
+          ctx.font = 'bold 10px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${floors}F`, px + pw - 21, roofY + roofH - 18.5);
+        }
+
         ctx.strokeRect(px + 0.6, roofY + 0.6, pw - 1.2, roofH - 1.2);
         ctx.restore();
       }
 
       // Crisp Signboard queued in native screen space
       const signY = doorAtBottom ? py + ph + 7 : py - 9;
-      const label = plot.ownerId
+      const baseLabel = plot.ownerId
         ? censorProfanity(plot.branchName.replace(/^Mərkəz\s+/i, ''))
         : `İcarə · ${plot.rentPerDay} ₼`;
+      const label = plot.ownerId && floors > 1 ? `${baseLabel} · ${floors}F` : baseLabel;
 
       tags.push({
         wx: px + pw / 2,

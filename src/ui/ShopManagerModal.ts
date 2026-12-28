@@ -13,6 +13,21 @@ import {
 import { estimateItemMarketValue } from '../systems/DiagnosticsSystem';
 import { estimateAssembledPcSalePrice } from '../systems/PcBuilderSystem';
 import { censorProfanity } from '../systems/ProfanityFilter';
+import {
+  FLOOR_NAMES_AZ,
+  MAX_SHOP_FLOORS,
+  STAFF_DEFINITIONS,
+  STAFF_ROLE_ORDER,
+  getEffectiveDailyRent,
+  getFloorTrafficMultiplier,
+  getFloorUpgradeStatus,
+  getNewBranchUnlockStatus,
+  getShopFloors,
+  getStaffCount,
+  getStaffHireCost,
+  getStaffMaxForPlot,
+  getTotalStaffCount,
+} from '../systems/ShopProgressionSystem';
 import { SupabaseService } from '../net/SupabaseService';
 import { renderSkinHeadAvatarHtml } from './AvatarPreview';
 
@@ -41,6 +56,7 @@ export function renderErpModal(
   actions: {
     onTab: (t: ErpTab) => void;
     onRentPlot: (plotId: number, branchName: string) => void;
+    onUpgradeFloor: (plotId: number) => void;
     onReleaseBranch: (plotId: number) => void;
     onHireStaff: (plotId: number, role: StaffRole) => void;
     onFireStaff: (plotId: number, role: StaffRole) => void;
@@ -75,17 +91,31 @@ export function renderErpModal(
       .map((p) => {
         const profit = p.ledger.todayRevenue - p.ledger.todayExpense;
         const used = countUsedShelves(player, p.plotId);
+        const floors = getShopFloors(p);
+        const effRent = getEffectiveDailyRent(p);
+        const effTraffic = p.trafficMultiplier * getFloorTrafficMultiplier(floors);
+        const upg = getFloorUpgradeStatus(p, player);
+        const upgCell = upg.nextFloor
+          ? `<button class="btn-success" data-upgrade-floor="${p.plotId}" ${upg.canUpgrade ? '' : 'disabled'} title="${upg.canUpgrade ? FLOOR_NAMES_AZ[upg.nextFloor] : upg.reasons.join(' · ')}" style="padding:3px 7px;font-size:11px;white-space:nowrap;">${upg.nextFloor}F Aç · ${upg.cost.toLocaleString('en-US')} ₼</button>`
+          : `<span class="tag ok">MAX 3F</span>`;
+        const upgHint =
+          upg.nextFloor && !upg.canUpgrade
+            ? `<div style="font-size:10px;color:#f59e0b;margin-top:2px;">${upg.nextFloor}F üçün: ${upg.reasons.join(' · ')}</div>`
+            : '';
         return `
           <tr>
             <td>
               <strong>${escapeHtml(censorProfanity(p.branchName))}</strong>
+              <span class="tag ${floors >= 3 ? 'ok' : floors === 2 ? 'warn' : ''}" style="margin-left:4px;">${floors}F/${MAX_SHOP_FLOORS}F</span>
               <div style="font-size:10px;color:#9aa7b6;">${DISTRICT_LABELS_AZ[p.district]}</div>
+              ${upgHint}
             </td>
             <td class="mono">${used}/${p.maxShelves}</td>
-            <td class="mono">${p.trafficMultiplier.toFixed(1)}x</td>
-            <td class="mono">${p.rentPerDay} ₼</td>
+            <td class="mono">${effTraffic.toFixed(2)}x</td>
+            <td class="mono">${effRent} ₼</td>
             <td class="mono" style="color:${profit >= 0 ? 'var(--accent-green)' : 'var(--accent-danger)'};">${profit} ₼</td>
-            <td style="display:flex;gap:4px;">
+            <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+              ${upgCell}
               <button data-release-branch="${p.plotId}" title="İcarədən burax (pul qaytarılmır, yenidən almaq lazımdır)" style="padding:3px 7px;font-size:11px;border-color:var(--accent-danger);color:#ff9b98;">Burax</button>
               <button data-tp="${p.plotId}" style="padding:3px 8px;font-size:11px;">Get</button>
             </td>
@@ -94,28 +124,41 @@ export function renderErpModal(
       })
       .join('');
 
+    const incompleteOwned = playerPlots.filter((p) => getShopFloors(p) < MAX_SHOP_FLOORS);
+    const gateBanner =
+      incompleteOwned.length > 0
+        ? `<div style="font-size:11.5px;color:#ffd48a;padding:7px 10px;margin-bottom:8px;background:rgba(217,130,43,0.12);border:1px solid var(--accent-copper);">
+            Yeni filial açmaq üçün əvvəlcə mövcud dükanların hamısında <strong>3 mərtəbə (3F)</strong> açılmalıdır:
+            ${incompleteOwned.map((p) => `<strong>${escapeHtml(censorProfanity(p.branchName))}</strong> (${getShopFloors(p)}F/3F)`).join(', ')}
+          </div>`
+        : '';
+
     const rentRows = freePlots
-      .map(
-        (p) => `
+      .map((p) => {
+        const unlock = getNewBranchUnlockStatus(p, playerPlots, player);
+        return `
           <tr>
-            <td><strong>${p.title}</strong><div style="font-size:10px;color:#9aa7b6;">${DISTRICT_LABELS_AZ[p.district]}</div></td>
+            <td>
+              <strong>${p.title}</strong>
+              <div style="font-size:10px;color:#9aa7b6;">${DISTRICT_LABELS_AZ[p.district]} · Etibar ≥ ${unlock.minRep}</div>
+            </td>
             <td class="mono">${p.trafficMultiplier.toFixed(1)}x</td>
             <td class="mono">${p.maxShelves} rəf</td>
             <td class="mono">${p.rentPerDay} ₼/g</td>
-            <td class="mono">${p.purchaseDeposit} ₼</td>
+            <td class="mono">${unlock.deposit.toLocaleString('en-US')} ₼</td>
             <td>
-              <button class="btn-primary" data-rent="${p.plotId}" ${player.cash < p.purchaseDeposit || reachedBranchLimit ? 'disabled' : ''} style="padding:3px 8px;font-size:11px;">
-                ${reachedBranchLimit ? 'Limit' : 'Aç'}
+              <button class="btn-primary" data-rent="${p.plotId}" ${unlock.canRent ? '' : 'disabled'} title="${unlock.canRent ? 'Yeni filial aç' : unlock.reasons.join(' · ')}" style="padding:3px 8px;font-size:11px;">
+                ${reachedBranchLimit ? 'Limit' : incompleteOwned.length > 0 ? '3F?' : 'Aç'}
               </button>
             </td>
           </tr>
-        `
-      )
+        `;
+      })
       .join('');
 
     body = `
       <div class="box">
-        <div class="box-title">Sizin Filiallar</div>
+        <div class="box-title">Sizin Filiallar (Hər dükanda max 3 mərtəbə)</div>
         <div style="overflow-x:auto;">
           <table class="data-table">
             <thead><tr><th>Filial</th><th>Vitrin</th><th>Axın</th><th>İcarə</th><th>Mənfəət</th><th></th></tr></thead>
@@ -128,6 +171,7 @@ export function renderErpModal(
           <span>Boş Obyektlər (${freePlots.length})</span>
           ${reachedBranchLimit ? `<span class="tag bad">MAX ${MAX_BRANCHES_PER_ACCOUNT} FİLİAL</span>` : `<span class="mono" style="font-size:11px;color:#9aa7b6;">Limit: ${playerPlots.length}/${MAX_BRANCHES_PER_ACCOUNT}</span>`}
         </div>
+        ${gateBanner}
         <div style="overflow-x:auto;">
           <table class="data-table">
             <thead><tr><th>Obyekt</th><th>Axın</th><th>Vitrin</th><th>İcarə</th><th>Depozit</th><th></th></tr></thead>
@@ -274,52 +318,60 @@ export function renderErpModal(
       }
     `;
   } else if (activeTab === 'STAFF') {
-    const renderStaffCard = (
-      p: ShopPlot,
-      role: StaffRole,
-      title: string,
-      salary: number,
-      hirePrice: number,
-      desc: string
-    ) => {
-      const hired = Boolean(p.staff[role]);
-      const actionHtml = !hired
-        ? `<button class="btn-primary" data-hire="${p.plotId}:${role}" ${player.cash < hirePrice ? 'disabled' : ''}>İşə götür · ${hirePrice} ₼</button>`
-        : `<button data-fire-staff="${p.plotId}:${role}" style="border-color:var(--accent-danger);color:#ff9b98;">İşdən çıxar</button>`;
+    const renderStaffCard = (p: ShopPlot, role: StaffRole) => {
+      const def = STAFF_DEFINITIONS[role];
+      const count = getStaffCount(p, role);
+      const maxCount = getStaffMaxForPlot(p, role);
+      const locked = maxCount <= 0;
+      const atMax = count >= maxCount && maxCount > 0;
+      const nextHirePrice = getStaffHireCost(role, count);
+
+      let actionsHtml = '';
+      if (locked) {
+        actionsHtml = `<span class="tag warn" style="align-self:flex-start;">${def.minFloor}F tələb olunur</span>`;
+      } else {
+        const hireBtn = atMax
+          ? `<button disabled style="flex:1;padding:4px 6px;font-size:11px;">Limit (${count}/${maxCount})</button>`
+          : `<button class="btn-primary" data-hire="${p.plotId}:${role}" ${player.cash < nextHirePrice ? 'disabled' : ''} style="flex:1;padding:4px 6px;font-size:11px;">+ İşə götür · ${nextHirePrice.toLocaleString('en-US')} ₼</button>`;
+        const fireBtn =
+          count > 0
+            ? `<button data-fire-staff="${p.plotId}:${role}" title="1 işçi çıxar" style="padding:4px 7px;font-size:11px;border-color:var(--accent-danger);color:#ff9b98;">-1</button>`
+            : '';
+        actionsHtml = `<div style="display:flex;gap:4px;align-items:center;">${hireBtn}${fireBtn}</div>`;
+      }
+
       return `
-        <div style="padding:8px;background:var(--bg-panel);border:1px solid ${hired ? 'var(--accent-green)' : 'var(--border-subtle)'};display:flex;flex-direction:column;gap:6px;">
+        <div style="padding:8px;background:var(--bg-panel);border:1px solid ${count > 0 ? 'var(--accent-green)' : locked ? 'var(--border-subtle)' : 'var(--border-strong)'};display:flex;flex-direction:column;gap:6px;${locked ? 'opacity:0.62;' : ''}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-            <strong style="font-size:12.5px;">${title}</strong>
-            ${hired ? '<span class="tag ok">İşləyir</span>' : ''}
+            <strong style="font-size:12.5px;">${def.title}</strong>
+            <span class="tag ${count > 0 ? 'ok' : ''}">${count}/${maxCount}</span>
           </div>
-          <div class="mono" style="font-size:11px;color:var(--accent-copper);">${salary} ₼/g</div>
-          <span style="font-size:11px;color:#9aa7b6;line-height:1.35;">${desc}</span>
-          ${actionHtml}
+          <div class="mono" style="font-size:11px;color:var(--accent-copper);">${def.dailySalary} ₼/g · ${def.minFloor}F+</div>
+          <span style="font-size:11px;color:#9aa7b6;line-height:1.35;">${def.desc}</span>
+          ${actionsHtml}
         </div>
       `;
     };
 
     body = `
       <div style="font-size:11.5px;color:#9aa7b6;margin-bottom:8px;padding:6px 10px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
-        Buraxılan filial və ya işdən çıxarılan işçi tam silinir (pul qaytarılmır). Yenidən lazım olsa sıfırdan almaq lazımdır.
+        Mərtəbə artdıqca həm eyni roldan daha çox işçi (<strong>2× / 3×</strong>), həm də yeni rollar (<strong>Marketoloq 2F</strong>, <strong>Mühafizəçi & VIP Konsultant 3F</strong>) açılır.
       </div>
       ${playerPlots
-        .map(
-          (p) => `
+        .map((p) => {
+          const floors = getShopFloors(p);
+          const totalStaff = getTotalStaffCount(p);
+          return `
           <div class="box">
             <div class="box-title" style="display:flex;justify-content:space-between;align-items:center;">
-              <span>${escapeHtml(censorProfanity(p.branchName))}</span>
-              <span class="mono" style="font-size:11px;color:#9aa7b6;">İcarə: ${p.rentPerDay} ₼/g</span>
+              <span>${escapeHtml(censorProfanity(p.branchName))} <span class="tag ${floors >= 3 ? 'ok' : floors === 2 ? 'warn' : ''}">${floors}F</span></span>
+              <span class="mono" style="font-size:11px;color:#9aa7b6;">İşçi: ${totalStaff} · İcarə: ${getEffectiveDailyRent(p)} ₼/g</span>
             </div>
             <div class="grid-3">
-              ${renderStaffCard(p, 'cashier', 'Kassir', 80, 250, 'Vitrin və PC-ləri avto satır, kassadakı ALIR müştərilərini yola salır, səbri qoruyur.')}
-              ${renderStaffCard(p, 'technician', 'Usta', 110, 400, 'Anbardakı detalları avto yoxlayıb təmir edir, saxtanı tapır, TƏMİR müştərisini icra edir.')}
-              ${renderStaffCard(p, 'manager', 'Müdir', 150, 600, '+45% müştəri axını, +15% satış bonusu, 15% icarə/maaş endirimi.')}
-              ${renderStaffCard(p, 'stocker', 'Vitrinçi', 95, 350, 'Anbardakı hazır PC və sağlam detalları avtomatik boş vitrin rəflərinə düzüb qiymət qoyur.')}
-              ${renderStaffCard(p, 'assembler', 'Yığımçı', 180, 850, 'Ən Güclünü Al və Yığ düyməsini avtomatik icra edir: çatışmayan fləqman detalları alıb PC yığır.')}
+              ${STAFF_ROLE_ORDER.map((role) => renderStaffCard(p, role)).join('')}
             </div>
-          </div>`
-        )
+          </div>`;
+        })
         .join('')}
     `;
   } else {
@@ -405,6 +457,9 @@ export function renderErpModal(
   });
   container.querySelectorAll<HTMLButtonElement>('[data-unpc]').forEach((b) => {
     b.addEventListener('click', () => actions.onRemoveFromShelf(b.dataset.unpc ?? '', true));
+  });
+  container.querySelectorAll<HTMLButtonElement>('[data-upgrade-floor]').forEach((b) => {
+    b.addEventListener('click', () => actions.onUpgradeFloor(Number(b.dataset.upgradeFloor)));
   });
   container.querySelectorAll<HTMLButtonElement>('[data-release-branch]').forEach((b) => {
     b.addEventListener('click', () => actions.onReleaseBranch(Number(b.dataset.releaseBranch)));

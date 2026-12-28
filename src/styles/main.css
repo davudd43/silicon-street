@@ -1434,6 +1434,41 @@ select {
   will-change: transform;
 }
 
+#hud-floor-switcher {
+  position: fixed;
+  right: 12px;
+  top: 204px;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 20;
+  background-color: rgba(14, 19, 25, 0.92);
+  border: 1px solid var(--border-strong);
+  padding: 5px;
+}
+
+#hud-floor-switcher.visible {
+  display: flex;
+}
+
+#hud-floor-switcher button {
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+#hud-floor-switcher button.active {
+  background: var(--accent-copper);
+  border-color: var(--accent-copper);
+  color: var(--bg-void);
+}
+
+#game-root.ui-busy #hud-floor-switcher,
 #game-root.ui-busy #joystick,
 #game-root.ui-busy #hud-interact {
   display: none !important;

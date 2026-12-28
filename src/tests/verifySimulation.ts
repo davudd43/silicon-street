@@ -30,7 +30,14 @@ import { ORDER_TEMPLATES_AZ } from '../data/dialogues';
 import { GAME_VERSION, LATEST_RELEASE } from '../data/releaseNotes';
 import { censorProfanity, censorProfanityHtml, containsProfanity } from '../systems/ProfanityFilter';
 import { getOfferAcceptanceChance, spawnCustomerForPlot } from '../systems/CustomerAISystem';
-import { HardwareItem, PcPartsMap } from '../types/models';
+import {
+  getEffectiveMaxShelves,
+  getFloorUpgradeStatus,
+  getNewBranchUnlockStatus,
+  getStaffHireCost,
+  getStaffMaxForPlot,
+} from '../systems/ShopProgressionSystem';
+import { HardwareItem, PcPartsMap, PlayerState } from '../types/models';
 
 console.log('--- Silikon Məhəlləsi Simulyasiya Testləri Başlayır ---');
 
@@ -363,6 +370,78 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
   assert.equal(LATEST_RELEASE.giftQty, 0);
   assert.ok(LATEST_RELEASE.highlights.length >= 3);
   console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (yalnız güncəlləmə notları, hədiyyəsiz) təsdiqləndi`);
+}
+
+// 12. 3-floor shop progression, strict branch gate & floor-gated staff scaling
+{
+  const progPlots = createInitialPlots('p-test', 'Usta', 1);
+  const home = progPlots.find((p) => p.plotId === 1)!;
+  const target = progPlots.find((p) => p.plotId === 2)!;
+
+  const mockPlayer: PlayerState = {
+    id: 'p-test',
+    name: 'Usta',
+    x: 0,
+    y: 0,
+    dir: 'down',
+    walkFrame: 0,
+    cash: 2500,
+    reputation: 50,
+    inventory: [],
+    assembledPCs: [],
+    supplies: { thermalPaste: 2, capacitors: 2, mosfets: 2 },
+    activeBenchItemUid: null,
+    activePlotId: 1,
+    speed: 148,
+    stats: {
+      inspectedCount: 0,
+      fakesCaught: 0,
+      repairedCount: 0,
+      pcsBuilt: 0,
+      partsSold: 0,
+      partsBought: 0,
+      branchesOpened: 1,
+      auctionsWon: 0,
+      raidsFined: 0,
+    },
+    missions: [],
+  };
+
+  assert.equal(getFloorUpgradeStatus(home, mockPlayer).canUpgrade, false);
+  assert.equal(getNewBranchUnlockStatus(target, [home], mockPlayer).canRent, false);
+  assert.equal(getStaffMaxForPlot(home, 'cashier'), 1);
+  assert.equal(getStaffMaxForPlot(home, 'marketer'), 0);
+  assert.equal(getStaffMaxForPlot(home, 'security'), 0);
+  assert.equal(getStaffMaxForPlot(home, 'vip_consultant'), 0);
+  assert.ok(getStaffHireCost('cashier', 1) > getStaffHireCost('cashier', 0));
+
+  mockPlayer.cash = 100000;
+  mockPlayer.reputation = 78;
+  mockPlayer.stats.partsSold = 20;
+  mockPlayer.stats.repairedCount = 12;
+  mockPlayer.stats.pcsBuilt = 8;
+
+  assert.equal(getFloorUpgradeStatus(home, mockPlayer).canUpgrade, true);
+  home.floors = 2;
+  assert.equal(getEffectiveMaxShelves(home), (home.baseMaxShelves ?? 4) + 4);
+  assert.equal(getStaffMaxForPlot(home, 'cashier'), 2);
+  assert.equal(getStaffMaxForPlot(home, 'marketer'), 1);
+  assert.equal(getStaffMaxForPlot(home, 'security'), 0);
+  assert.equal(getNewBranchUnlockStatus(target, [home], mockPlayer).canRent, false);
+
+  assert.equal(getFloorUpgradeStatus(home, mockPlayer).canUpgrade, false);
+  home.staffCounts = { cashier: 2, technician: 1 };
+  assert.equal(getFloorUpgradeStatus(home, mockPlayer).canUpgrade, true);
+  home.floors = 3;
+  assert.equal(getEffectiveMaxShelves(home), (home.baseMaxShelves ?? 4) + 8);
+  assert.equal(getStaffMaxForPlot(home, 'cashier'), 3);
+  assert.equal(getStaffMaxForPlot(home, 'security'), 1);
+  assert.equal(getStaffMaxForPlot(home, 'vip_consultant'), 1);
+
+  const unlock2 = getNewBranchUnlockStatus(target, [home], mockPlayer);
+  assert.equal(unlock2.canRent, true);
+  assert.equal(unlock2.deposit, target.purchaseDeposit * 6);
+  console.log('[OK] 3 mərtəbə, ciddi filial kilidi və işçi limitləri təsdiqləndi');
 }
 
 console.log('--- BÜTÜN TESTLƏR UĞURLA KEÇDİ ---');

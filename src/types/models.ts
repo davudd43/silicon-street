@@ -148,9 +148,20 @@ export interface StaffState {
   manager: boolean;
   stocker?: boolean;
   assembler?: boolean;
+  marketer?: boolean;
+  security?: boolean;
+  vip_consultant?: boolean;
 }
 
-export type StaffRole = 'cashier' | 'technician' | 'manager' | 'stocker' | 'assembler';
+export type StaffRole =
+  | 'cashier'
+  | 'technician'
+  | 'manager'
+  | 'stocker'
+  | 'assembler'
+  | 'marketer'
+  | 'security'
+  | 'vip_consultant';
 
 export interface PlayerCosmetics {
   ownedShopThemes: string[];
@@ -190,7 +201,10 @@ export interface ShopPlot {
   isPlayerOwned: boolean;
   isRivalBot: boolean;
   isDisabled?: boolean;
+  floors?: number;
+  baseMaxShelves?: number;
   staff: StaffState;
+  staffCounts?: Partial<Record<StaffRole, number>>;
   disabledStaff?: Partial<Record<StaffRole, boolean>>;
   ledger: BranchLedger;
   roofAlpha: number;
@@ -364,6 +378,7 @@ export type InteractTargetType =
   | 'PC_BUILDER'
   | 'STORAGE_CABINET'
   | 'DISPLAY_SHELF'
+  | 'FLOOR_STAIRS'
   | 'RIVAL_SHELF'
   | 'PLOT_SIGN'
   | 'WHOLESALE_DESK'
