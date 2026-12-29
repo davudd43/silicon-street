@@ -997,6 +997,7 @@ export class GameEngine {
       activeId = e.pointerId;
       base.setPointerCapture(e.pointerId);
       this.moveTarget = null;
+      this.movePath = [];
       update(e);
     });
     base.addEventListener('pointermove', (e) => {
@@ -1486,11 +1487,13 @@ export class GameEngine {
 
     if (dx !== 0 || dy !== 0) {
       this.moveTarget = null;
+      this.movePath = [];
       const len = Math.hypot(dx, dy);
       dx /= len;
       dy /= len;
     } else if (Math.hypot(this.joyX, this.joyY) > 0.18) {
       this.moveTarget = null;
+      this.movePath = [];
       dx = this.joyX;
       dy = this.joyY;
     } else if (this.moveTarget) {
@@ -1780,6 +1783,7 @@ export class GameEngine {
     this.joyX = 0;
     this.joyY = 0;
     this.moveTarget = null;
+    this.movePath = [];
     document.getElementById('modal-backdrop')?.classList.add('open');
     this.syncBusyUiClass();
     if (kind === 'STORE' && this.isFounderUser()) {
@@ -4621,6 +4625,7 @@ export class GameEngine {
     this.guideStepIndex = Math.max(0, Math.min(this.guideSteps.length - 1, index));
     this.keys.clear();
     this.moveTarget = null;
+    this.movePath = [];
     document.getElementById('guide-card')?.classList.add('active');
     this.syncBusyUiClass();
     this.renderGuideCard();
