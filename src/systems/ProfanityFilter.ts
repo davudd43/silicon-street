@@ -202,7 +202,8 @@ const PHRASE_REGEXES: RegExp[] = Array.from(new Set(PHRASES))
   .sort((a, b) => b.length - a.length)
   .map((phrase) => {
     const parts = phrase.split(/\s+/).filter(Boolean).map(escapeRegExp);
-    return new RegExp(`(?<![\\p{L}\\p{N}])${parts.join('\\s+')}(?![\\p{L}\\p{N}])`, 'giu');
+    // Avoid regex lookbehind (?<!...) which throws a SyntaxError on iOS 15 WebKit (Safari & Chrome on iPhone 7 Plus).
+    return new RegExp(`(^|[^\\p{L}\\p{N}])(${parts.join('\\s+')})(?![\\p{L}\\p{N}])`, 'giu');
   });
 
 function isCleanWord(lowerRaw: string, folded: string): boolean {
@@ -301,8 +302,10 @@ export function censorProfanity(text: string): string {
       re.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = re.exec(foldedShadow)) !== null) {
-        if (!m[0].includes('*')) {
-          replacements.push([m.index, m.index + m[0].length]);
+        const leadLen = m[1].length;
+        const phraseMatch = m[2];
+        if (!phraseMatch.includes('*')) {
+          replacements.push([m.index + leadLen, m.index + leadLen + phraseMatch.length]);
         }
       }
     }
