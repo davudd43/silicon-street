@@ -1,4 +1,4 @@
-# Silikon Məhəlləsi (`v4.0.0`)
+# Silikon Məhəlləsi (`v4.1.0`)
 
 2D quş baxışı (top-down) online kompüter mağazası, diaqnostika emalatxanası və məhəllə biznes simulyatoru.
 
@@ -71,7 +71,7 @@
 
 ## Əsas Mexanikalar
 
-* **Stoksy ERP (`I`) və 3 Mərtəbəli Dükanlar (`1F / 2F / 3F`)**: Filiallar, vitrin rəfləri, mərtəbə yüksəltmələri, stok və işçilər tək sənaye panelində idarə olunur. Bir hesabla maksimum `7` filial açmaq mümkündür (yeni filial açmaq üçün əvvəlki filial `3F` səviyyəsinə yüksəldilməlidir). Gəzilə bilən pilləkən və çöldən `2F / 3F` bina görünüşü var. Pul `100 ₼` altına düşəndə **Təcili Qazanc** bölməsi açılır.
+* **Stoksy ERP (`I`) və 3 Mərtəbəli Dükanlar (`1F / 2F / 3F`)**: Filiallar, vitrin rəfləri, mərtəbə yüksəltmələri, stok və işçilər tək sənaye panelində idarə olunur. Bir hesabla maksimum `5` filial açmaq mümkündür (yeni filial açmaq üçün əvvəlki filial `3F` səviyyəsinə yüksəldilməlidir). Gəzilə bilən pilləkən və çöldən `2F / 3F` bina görünüşü var. Pul `100 ₼` altına düşəndə **Təcili Qazanc** bölməsi açılır.
 * **8 İşçi Rolu**: `Kassir`, `Usta`, `Müdir`, `Vitrinçi`, `Yığımçı`, `Marketoloq`, `Mühafizəçi` və `VIP Konsultant` (çoxlu `2× / 3×` heyət və mərtəbəyə bağlı açılış).
 * **Bakı AZN İqtisadiyyatı**: Realistik detal qiymətləri (`RTX 5090 32GB: 8,500 ₼`), `1.20×`–`1.38×` PC satış balansı və `45K ₼`–`1.8M ₼` lüks skin seriyası.
 * **4 Mərhələli Test və Təmir Stendi**: Soyuducunun 4 vintini açıb lazer çip kodu ilə saxta BIOS yazılmış GPU-nu aşkarla, multimetrlə `12V / 5V / Vcore / VRAM / BIOS` xətlərini ölç, stress testi işə sal, termopasta yenilə, kondensator/MOSFET/VRAM lehimlə və pulsuz `BIOS Yaz`.
@@ -80,7 +80,7 @@
 * **Məhəllə Parkı**: `Bəxt Çarxı` (`150 ₼`), `Retro Arkada` (`80 ₼`), `Kafe & Çay` (`60/120/200 ₼`, etibar və sürət bonusu) və `Hədəf Tir` (`100 ₼`, 5 atışlı mini oyun).
 * **Qlobal Çat, Dostlar (`F`) və Liderlər (`L`)**: Yalnız real oyunçular, hər oyunçunun öz skin baş avatarı, online yaşıl nöqtə və yalnız artan xal sistemi. Xüsusi çatda (DM) yeni mesaj gələndə yazılan mətn və fokus qorunur.
 * **Adı Dəyiş və 18+ Söz Filtri**: Hesab menyusundan oyunçu adını istənilən vaxt dəyişmək mümkündür (`change_username_auth`); filiallar, liderlər, vitrinlər və çat avtomatik yenilənir. Genişləndirilmiş AZ/TR/RU/EN söyüş və uyğunsuz ifadə filtri qeydiyyatda/ad dəyişmədə bloklayır, çat/DM/ad/fikirlərdə avtomatik `***` ilə sansürləyir.
-* **Güncəlləmə Notları, Ayarlar və Qaranlıq UI**: Üst və mobil menyuda ayrıca **Notlar** (`v4.0.0` və `v3.0.0` buraxılış tarixçəsi + `@fazilmemmedzade` / `@xv3gasx` kreditləri) və **Ayarlar** (`Oyun Səsləri` toggle) bölmələri, eləcə də Windows Chromium daxil bütün pəncərələrdə sabit qaranlıq scrollbar stili var.
+* **Güncəlləmə Notları, Ayarlar və Qaranlıq UI**: Üst və mobil menyuda ayrıca **Notlar** (`v4.1.0`, `v4.0.0` və `v3.0.0` buraxılış tarixçəsi + `@fazilmemmedzade` / `@xv3gasx` / `@davudd43` kreditləri) və **Ayarlar** (`Oyun Səsləri` toggle) bölmələri, eləcə də Windows Chromium daxil bütün pəncərələrdə sabit qaranlıq scrollbar stili var.
 * **Fikir Göndər və Founder Panel**: Rich text redaktorla oyun daxilində yeni fikir göndər; bəyənilən fikir sahiblərinə `İdeya İşığı` skini və `İşıq Studiyası` filialı verilir.
 * **Mobil Dəstək**: Telefon ekranında `44px` üst panel, 2 sütunlu `Menyu` çekmecesi, tam ekran modallar, dairəvi joystick və böyük `E` düyməsi.
 

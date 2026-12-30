@@ -2960,7 +2960,7 @@ export class GameEngine {
 
     const economyBoxHtml = notice
       ? `<div class="box" style="padding:10px 12px;background:rgba(217,130,43,0.1);border-color:var(--accent-copper);display:flex;flex-direction:column;gap:6px;">
-          <strong style="font-size:13px;color:#ffd04d;">İqtisadi Tarazlama · Şəxsi Bildiriş</strong>
+          <strong style="font-size:13px;color:#ffd04d;">${notice.title || 'İqtisadi Tarazlama · Şəxsi Bildiriş'}</strong>
           <div class="mono" style="font-size:13px;color:#f8fafc;">
             Köhnə balansın: <strong>${notice.oldCash.toLocaleString('en-US')} ₼</strong> → Yeni balansın: <strong style="color:var(--accent-green);">${notice.newCash.toLocaleString('en-US')} ₼</strong>
           </div>

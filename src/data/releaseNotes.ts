@@ -1,4 +1,4 @@
-export const GAME_VERSION = '4.0.0';
+export const GAME_VERSION = '4.1.0';
 
 export interface ReleaseGiftItem {
   specId: string;
@@ -33,8 +33,8 @@ export const RELEASE_3_0_0: ReleaseNoteConfig = {
   ],
 };
 
-export const LATEST_RELEASE: ReleaseNoteConfig = {
-  version: GAME_VERSION,
+export const RELEASE_4_0_0: ReleaseNoteConfig = {
+  version: '4.0.0',
   title: 'Böyük Güncəlləmə',
   giftSpecId: 'gpu-rtx-5080',
   giftQty: 3,
@@ -55,4 +55,23 @@ export const LATEST_RELEASE: ReleaseNoteConfig = {
   ],
 };
 
-export const RELEASE_HISTORY: readonly ReleaseNoteConfig[] = [LATEST_RELEASE, RELEASE_3_0_0];
+export const LATEST_RELEASE: ReleaseNoteConfig = {
+  version: GAME_VERSION,
+  title: 'Filial Limiti və İdarəetmə Güncəlləməsi',
+  giftSpecId: null,
+  giftQty: 0,
+  giftLabel: '',
+  contributors: ['fazilmemmedzade', 'davudd43'],
+  highlights: [
+    'Hesab başına maksimum filial limiti 7-dən 5-ə endirildi; əvvəl 7 filialı olan oyunçuların ən zəif axınlı 2 filialı alınaraq real xərci (3F + heyət + 6/7-ci filial depoziti) kassaya kompensasiya edildi',
+    'Azərbaycan klaviaturası (W/Ü) dəstəyi, maneələrdən keçən ağıllı yol tapma (BFS) və pəncərə dəyişəndə avtomatik dayanma əlavə olundu',
+    'Mobil ekran və toxunuşlu idarəetmə optimizasiyaları tətbiq edildi',
+    'İdarəetmə və mobil düzəlişlərə görə @davudd43-ə təşəkkürlər!',
+  ],
+};
+
+export const RELEASE_HISTORY: readonly ReleaseNoteConfig[] = [
+  LATEST_RELEASE,
+  RELEASE_4_0_0,
+  RELEASE_3_0_0,
+];

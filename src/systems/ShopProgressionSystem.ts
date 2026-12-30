@@ -241,7 +241,7 @@ export function getFloorUpgradeStatus(plot: ShopPlot, player: PlayerState): Floo
   };
 }
 
-const BRANCH_DEPOSIT_MULTIPLIERS = [1, 6, 14, 28, 50, 85, 130];
+const BRANCH_DEPOSIT_MULTIPLIERS = [1, 6, 14, 28, 50];
 
 export function getBranchDepositCost(plot: ShopPlot, ownedCount: number): number {
   const idx = Math.max(0, Math.min(BRANCH_DEPOSIT_MULTIPLIERS.length - 1, Math.floor(ownedCount)));

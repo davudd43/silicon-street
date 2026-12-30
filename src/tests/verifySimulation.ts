@@ -134,7 +134,7 @@ assert.equal(MAP_ROWS, 58, 'Xəritə hündürlüyü 58 olmalıdır');
 const plots = createInitialPlots('p1', 'Fazil');
 assert.equal(plots.length, TOTAL_PLOTS_COUNT, '32 obyekt olmalıdır');
 assert.equal(TOTAL_PLOTS_COUNT, 32, 'TOTAL_PLOTS_COUNT 32 olmalıdır');
-assert.equal(MAX_BRANCHES_PER_ACCOUNT, 7, 'Bir hesabla max 7 filial olmalıdır');
+assert.equal(MAX_BRANCHES_PER_ACCOUNT, 5, 'Bir hesabla max 5 filial olmalıdır');
 assert.equal(plots.filter((p) => p.isPlayerOwned).length, 1);
 assert.equal(plots.filter((p) => p.isRivalBot).length, 0, 'Bütün bot dükanları bağlı olmalıdır');
 assert.equal(plots.filter((p) => !p.ownerId).length, 31, 'Starterdən başqa bütün obyektlər satılıq/boş olmalıdır');
@@ -382,18 +382,24 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
   console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + ad sansürü + yanlış pozitiv yoxlaması) təsdiqləndi');
 }
 
-// 11. Release version & v4.0.0 metadata (3-part gift + v3.0.0 preserved in history)
+// 11. Release version & v4.1.0 metadata (no gift + v4.0.0 & v3.0.0 preserved in history)
 {
-  assert.equal(GAME_VERSION, '4.0.0', 'Versiya 4.0.0 olmalıdır');
+  assert.equal(GAME_VERSION, '4.1.0', 'Versiya 4.1.0 olmalıdır');
   assert.equal(GAME_VERSION.startsWith('1.'), false, 'Versiya 1.x olmamalıdır');
-  assert.equal(LATEST_RELEASE.gifts?.length, 3, 'v4.0.0 3-lü fləqman hədiyyə dəstinə sahib olmalıdır');
+  assert.equal(LATEST_RELEASE.giftQty, 0, 'v4.1.0 hədiyyəsiz olmalıdır');
+  assert.equal(LATEST_RELEASE.gifts, undefined, 'v4.1.0 hədiyyə siyahısı olmamalıdır');
+  assert.equal(
+    RELEASE_HISTORY.some((r) => r.version === '4.0.0'),
+    true,
+    'RELEASE_HISTORY içində köhnə v4.0.0 notları qorunmalıdır'
+  );
   assert.equal(
     RELEASE_HISTORY.some((r) => r.version === '3.0.0'),
     true,
     'RELEASE_HISTORY içində köhnə v3.0.0 notları qorunmalıdır'
   );
   assert.ok(LATEST_RELEASE.highlights.length >= 3);
-  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (3-lü hədiyyə + v3.0.0 tarixçəsi) təsdiqləndi`);
+  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (hədiyyəsiz + v4.0.0 və v3.0.0 tarixçəsi) təsdiqləndi`);
 }
 
 // 12. 3-floor shop progression, strict branch gate & floor-gated staff scaling
@@ -465,7 +471,18 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
   const unlock2 = getNewBranchUnlockStatus(target, [home], mockPlayer);
   assert.equal(unlock2.canRent, true);
   assert.equal(unlock2.deposit, target.purchaseDeposit * 6);
-  console.log('[OK] 3 mərtəbə, ciddi filial kilidi və işçi limitləri təsdiqləndi');
+
+  const fiveOwned = progPlots.slice(0, 5).map((p) => ({ ...p, isPlayerOwned: true, floors: 3 }));
+  const sixthTarget = progPlots[5];
+  mockPlayer.cash = 9_999_999;
+  mockPlayer.reputation = 100;
+  const unlock6 = getNewBranchUnlockStatus(sixthTarget, fiveOwned, mockPlayer);
+  assert.equal(unlock6.canRent, false, '5 filialı olan oyunçu 6-cı filial aça bilməməlidir');
+  assert.ok(
+    unlock6.reasons.some((r) => r.includes('Maksimum 5 filial limiti dolub')),
+    '6-cı filialın blok səbəbində max 5 limiti olmalıdır'
+  );
+  console.log('[OK] 3 mərtəbə, ciddi filial kilidi (max 5) və işçi limitləri təsdiqləndi');
 }
 
 console.log('--- BÜTÜN TESTLƏR UĞURLA KEÇDİ ---');

@@ -361,6 +361,7 @@ export interface PlayerState {
   cosmetics?: PlayerCosmetics;
   economyNotice?: {
     version: string;
+    title?: string;
     oldCash: number;
     newCash: number;
     reason: string;

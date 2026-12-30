@@ -5,7 +5,7 @@ export const MAP_COLS = 77;
 export const MAP_ROWS = 58;
 export const WORLD_WIDTH = MAP_COLS * TILE_SIZE;
 export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
-export const MAX_BRANCHES_PER_ACCOUNT = 7;
+export const MAX_BRANCHES_PER_ACCOUNT = 5;
 export const TOTAL_PLOTS_COUNT = 32;
 
 // Tile codes:
