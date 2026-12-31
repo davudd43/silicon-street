@@ -5,7 +5,7 @@
 <h1 align="center">Silikon Məhəlləsi (Silicon Street)</h1>
 
 <p align="center">
-  <strong>2D quş baxışı online kompüter emalatxanası, diaqnostika laboratoriyası və canlı məhəllə biznes simulyatoru.</strong>
+  <strong>v5.0.1 · 2D quş baxışı online kompüter emalatxanası, diaqnostika laboratoriyası və canlı məhəllə biznes simulyatoru.</strong>
 </p>
 
 <p align="center">
@@ -35,15 +35,15 @@ Oyunda kompüterdən başı çıxmayan yeni başlayanlar üçün addım-addım �
   * **CPU**: Əyilmiş pinlərin düzəldilməsi, termopasta və mikrokod yoxlanışı.
   * **Disk (SSD / HDD)**: SMART sağlamlığı, zədəli sektorlar və firmware bərpası.
   * **Ana Plata, Qida Bloku (PSU) və Korpus**: VRM/kondensator, 12V/5V/3.3V sabitlik, toz filtri, fan və ön panel düyməsi diaqnostikası.
-* **PC Yığım Masası (`B`)**: `60+` realistik model (`RTX 5090 32GB`, `Ryzen 9 9950X3D`, `Core Ultra 9 285K`, `128GB DDR5`, `1600W Titanium` və s.). Soket, `DDR4/DDR5`, korpus ölçüsü, PSU gücü və soyutma uyğunluğu canlı yoxlanılır.
-* **Stoksy ERP (`I`), 3 Mərtəbəli Filiallar və 8 İşçi Rolu**: Filialları `1F → 2F → 3F` yüksəlt, vitrin rəflərini idarə et və `Kassir`, `Usta`, `Müdir`, `Vitrinçi`, `Yığımçı`, `Marketoloq`, `Mühafizəçi` və `VIP Konsultant` işə götür.
+* **PC Yığım Masası (`B`)**: `60+` realistik model (`RTX 5090 32GB`, `Ryzen 9 9950X3D`, `Core Ultra 9 285K`, `128GB DDR5`, `1600W Titanium` və s.), **8 stilizə 2D detal şəkli** və bir-birinə oturan **qatlı canlı PC sxemi**. Soket, `DDR4/DDR5`, korpus ölçüsü, PSU gücü və soyutma uyğunluğu canlı yoxlanılır.
+* **Stoksy ERP (`I`), 3 Mərtəbəli Filiallar və 8 İşçi Rolu**: Filialları `1F → 2F → 3F` yüksəlt (online sinxronizasiya ilə), vitrin rəflərini idarə et və `Kassir`, `Usta`, `Müdir`, `Vitrinçi`, `Yığımçı`, `Marketoloq`, `Mühafizəçi` və `VIP Konsultant` işə götür.
 * **Genişləndirilmiş 97×58 Məhəllə və 42 Obyekt**:
-  * **Məhəllə Parkı** (mərkəzdə): `Bəxt Çarxı`, `Retro Arkada`, `Kafe & Çay` və `Hədəf Tir` mini oyunları.
+  * **Məhəllə Parkı və Mini Aquapark** (mərkəzdə): Dairəvi mərmər fəvvarə, 4 rəngli oyun/kafe köşkü (`Bəxt Çarxı`, `Retro Arkada`, `Kafe & Çay`, `Hədəf Tir`) və **pulsuz S-əyri su sürüşkənli Resort Mini Aquapark**.
   * **Topdan Anbar**: Termopasta, kondensator, MOSFET və təzə detallar.
   * **Arxa Küçə (20:00 sonrası)**: 4 gecə bazarı satıcısı və dinamik polis reydi riski.
 * **Canlı Sosial Sistem**: Supabase Realtime üzərindən real oyunçular, qlobal çat, **Dostlar və Xüsusi Çat (DM)** (`F`), **Liderlər Cədvəli** (`L`), ortaq server saatı və **Fikir Göndər** sistemi.
-* **Dizayn Mağazası və Eksklüziv Skinlər**: `200,000` – `1,800,000 ₼` dəyərli xarakter və dükan dəstləri (`Vulkan`, `Səhra`, `Ağ Mərmər`, `Karbon F1`), eləcə də özəl mükafat dəstləri (`Oyun Qurucusu`, `Baş Vəzir`, `GitHub Töhfəçisi`, `İdeya İşığı`, `Qış Ustası`, **`Özəl 4-lü OG`** və **`Özəl Çəhrayı OG`**).
-* **Telefon və Kompüter üçün Uyğunlaşdırılmış İnterfeys**: Yumşaq, yuvarlaq künclü, rəngli ikonlu müasir oyun dizaynı; həm masaüstündə, həm telefonda tam menyu və rahat idarəetmə.
+* **Dizayn Mağazası (`M`) və 25↔25 Cüt Skinlər**: `45,000` – `1,800,000 ₼` dəyərli `Vulkan`, `Səhra`, `Ağ Mərmər`, `Karbon F1` dəstləri, yenilənmiş **Oyun Qurucusu (Kral)** və **Baş Vəzir** qrafikası, özəl mükafatlar (`GitHub Töhfəçisi`, `İdeya İşığı`, `Qış Ustası`, **`Özəl 4-lü OG`**, **`Özəl Çəhrayı OG`**) və **SVG Ön/Arxa**, **Çöl/İçəri (`1F/2F/3F`)** kataloq önizləməsi.
+* **Telefon və Kompüter üçün Optimallaşdırılmış İnterfeys**: `Baloo 2` + `Nunito` şriftləri, `27` rəngli oyun ikonu, **mobil menyuda 15 ikon**, ağıllı **Ayarlar → Bildirişlər** filtri, iOS 15 WebKit uyğunluğu, statik xəritə/park keşi, işıq sprite-ları və `~2,200×` sürətləndirilmiş ad filtri keşi.
 
 ## Oyundan Görüntülər
 
@@ -105,6 +105,7 @@ Online rejimi lokalda açmaq üçün `.env.example` faylından `.env` yaradıb `
 * [@fazilmemmedzade](https://github.com/fazilmemmedzade) — Qurucu və əsas tərtibatçı
 * [@xv3gasx](https://github.com/xv3gasx) — İqtisadiyyat balansı, 3 mərtəbəli dükanlar, park və səs təkmilləşdirmələri
 * [@davudd43](https://github.com/davudd43) — İdarəetmə, BFS hərəkət və mobil optimizasiyalar
+* **@Buşra** — Mini Aquapark ideyası
 
 ## Hüquqi Qeyd / Legal & Trademark Disclaimer
 
