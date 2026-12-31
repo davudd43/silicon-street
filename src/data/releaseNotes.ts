@@ -1,4 +1,4 @@
-export const GAME_VERSION = '5.0.0';
+export const GAME_VERSION = '5.0.1';
 
 export interface ReleaseGiftItem {
   specId: string;
@@ -70,8 +70,8 @@ export const RELEASE_4_1_0: ReleaseNoteConfig = {
   ],
 };
 
-export const LATEST_RELEASE: ReleaseNoteConfig = {
-  version: GAME_VERSION,
+export const RELEASE_5_0_0: ReleaseNoteConfig = {
+  version: '5.0.0',
   title: 'Böyük Dizayn, Park və Aquapark Güncəlləməsi',
   giftSpecId: null,
   giftQty: 0,
@@ -87,8 +87,24 @@ export const LATEST_RELEASE: ReleaseNoteConfig = {
   ],
 };
 
+export const LATEST_RELEASE: ReleaseNoteConfig = {
+  version: GAME_VERSION,
+  title: 'Performans, Mobil Menyu İkonları və Bildiriş Düzəlişi',
+  giftSpecId: null,
+  giftQty: 0,
+  giftLabel: '',
+  contributors: ['fazilmemmedzade'],
+  highlights: [
+    'Həm kompüter, həm də telefon üçün böyük optimizasiya: ad filtri keşi (~2,200× daha sürətli), statik xəritə və park keşi, işıq sprite-ları, ekran xarici obyektlərin atlanması, shadowBlur və backdrop-filter blur ləğvi',
+    'Mobil menyudakı bütün 15 düyməyə rəngli oyun ikonları əlavə edildi və menyunun yerləşməsi səliqəyə salındı',
+    'Bildirişlər bağlı olanda yalnız arxa fon mesajları (satış, təmir, avtomatik işlər) gizlədilir; müştərinin az qiymətə etirazı və bütün vacib xəbərdarlıqlar həmişə görünür',
+    'Köhnə iOS 15 brauzerlərində xəta verə bilən roundRect çağırışı düzəldildi',
+  ],
+};
+
 export const RELEASE_HISTORY: readonly ReleaseNoteConfig[] = [
   LATEST_RELEASE,
+  RELEASE_5_0_0,
   RELEASE_4_1_0,
   RELEASE_4_0_0,
   RELEASE_3_0_0,

@@ -268,9 +268,13 @@ function isTokenProfane(rawToken: string): boolean {
 }
 
 const TOKEN_REGEX = /[\p{L}\p{N}@$]+/gu;
+const CENSOR_CACHE = new Map<string, string>();
+const MAX_CENSOR_CACHE = 512;
 
 export function censorProfanity(text: string): string {
   if (!text) return text;
+  const cached = CENSOR_CACHE.get(text);
+  if (cached !== undefined) return cached;
   let result = text.replace(TOKEN_REGEX, (tok) => {
     if (isTokenProfane(tok)) return '***';
     const folded = foldText(tok);
@@ -317,6 +321,10 @@ export function censorProfanity(text: string): string {
     }
   }
 
+  if (CENSOR_CACHE.size >= MAX_CENSOR_CACHE) {
+    CENSOR_CACHE.clear();
+  }
+  CENSOR_CACHE.set(text, result);
   return result;
 }
 

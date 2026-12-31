@@ -211,6 +211,11 @@ export class GameEngine {
   private moveTarget: { x: number; y: number } | null = null;
   private movePath: { x: number; y: number }[] = [];
   private minimapTimer = 0;
+  private modalRenderTimer = 0;
+  private isLowPowerMobile =
+    typeof window !== 'undefined' &&
+    (window.innerWidth <= 820 || Boolean(window.matchMedia?.('(pointer: coarse)').matches));
+  private combinedRemotePlayers: RemotePlayerState[] = [];
   private interactTarget: InteractTarget | null = null;
 
   private activeModal: ModalKind = 'NONE';
@@ -600,6 +605,22 @@ export class GameEngine {
     setIcon('icon-target', Icons.target);
     setIcon('icon-alert', Icons.alert);
     setIcon('icon-chat', Icons.chat);
+    // Mobile menu drawer icons
+    setIcon('icon-mob-shop', Icons.shop);
+    setIcon('icon-mob-catalog', Icons.catalog);
+    setIcon('icon-mob-store', Icons.store);
+    setIcon('icon-mob-gift', Icons.gift);
+    setIcon('icon-mob-trophy', Icons.trophy);
+    setIcon('icon-mob-friends', Icons.users);
+    setIcon('icon-mob-bulb', Icons.bulb);
+    setIcon('icon-mob-notes', Icons.notes);
+    setIcon('icon-mob-code', Icons.code);
+    setIcon('icon-mob-nav', Icons.compass);
+    setIcon('icon-mob-chat', Icons.chat);
+    setIcon('icon-mob-guide', Icons.target);
+    setIcon('icon-mob-globe', Icons.globe);
+    setIcon('icon-mob-settings', Icons.settings);
+    setIcon('icon-mob-logout', Icons.logout);
   }
 
   private createStarterPlayer(id: string, name: string, starterPlotId: number): PlayerState {
@@ -1374,9 +1395,12 @@ export class GameEngine {
   }
 
   private handleResize(): void {
-    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const isCoarse = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+    this.isLowPowerMobile = w <= 820 || isCoarse;
+    const maxDpr = this.isLowPowerMobile ? 1.5 : 2;
+    const dpr = Math.max(1, Math.min(maxDpr, window.devicePixelRatio || 1));
     this.dpr = dpr;
     this.viewW = w;
     this.viewH = h;
@@ -1384,9 +1408,11 @@ export class GameEngine {
     this.canvas.height = Math.round(h * dpr);
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
-    this.minimapCanvas.width = Math.round(168 * dpr);
-    this.minimapCanvas.height = Math.round(100 * dpr);
+    // Keep minimap crisp at 1x (never 2x/3x wasted pixels!)
+    this.minimapCanvas.width = 168;
+    this.minimapCanvas.height = 100;
     this.minimapTimer = -1;
+    this.modalRenderTimer = -1;
   }
 
   private loop(ts: number): void {
@@ -1437,7 +1463,7 @@ export class GameEngine {
       this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
       if (this.speedBoostTimer === 0) {
         this.speedBoostMult = 1;
-        this.toast('Kafe sürət bonusu bitdi.', 'info');
+        this.toast('Kafe sürət bonusu bitdi.', 'info', true);
       }
     }
     if (this.activeModal === 'NONE' && !this.guideActive) {
@@ -1498,7 +1524,7 @@ export class GameEngine {
         continue;
       }
       if (c.state === 'WAITING_COUNTER' && c.patience <= 0) {
-        this.toast(`${c.name} gözləməkdən bezib getdi.`, 'info');
+        this.toast(`${c.name} gözləməkdən bezib getdi.`, 'info', true);
         this.sendCustomerAway(c);
       }
     }
@@ -1558,7 +1584,7 @@ export class GameEngine {
     // Auto-clear waypoint upon arrival
     if (this.activeWaypoint) {
       if (Math.hypot(this.player.x - this.activeWaypoint.x, this.player.y - this.activeWaypoint.y) < 76) {
-        this.toast(`Çatdın: ${this.activeWaypoint.label}`, 'ok');
+        this.toast(`Çatdın: ${this.activeWaypoint.label}`, 'ok', true);
         this.activeWaypoint = null;
       }
     }
@@ -2253,7 +2279,7 @@ export class GameEngine {
           this.player.reputation = Math.min(100, this.player.reputation + 4);
           this.recordRevenue(cust.targetPlotId, reward);
           soundEngine.cashChime();
-          this.toast(`Təmir təhvil verildi! +${reward} ₼`, 'ok');
+          this.toast(`Təmir təhvil verildi! +${reward} ₼`, 'ok', true);
           this.sendCustomerAway(cust);
           this.closeModal();
           this.updateHud();
@@ -2263,7 +2289,7 @@ export class GameEngine {
             this.player.reputation = Math.min(100, this.player.reputation + 5);
             this.toast('Dələduzu ifşa edib qovdun! +5 Etibar.', 'ok');
           } else {
-            this.toast(`${cust.name} təklifi bağlayıb çıxdı.`, 'info');
+            this.toast(`${cust.name} təklifi bağlayıb çıxdı.`, 'info', true);
           }
           this.sendCustomerAway(cust);
           this.closeModal();
@@ -2301,7 +2327,7 @@ export class GameEngine {
         },
         onRejectOrder: (orderCust) => {
           soundEngine.click();
-          this.toast(`${orderCust.name} sifarişi rədd edildi.`, 'info');
+          this.toast(`${orderCust.name} sifarişi rədd edildi.`, 'info', true);
           this.sendCustomerAway(orderCust);
           this.activeCustomerId = null;
           this.closeModal();
@@ -2346,7 +2372,7 @@ export class GameEngine {
           this.player.stats.partsSold += 1;
           this.recordRevenue(this.getPrimaryOwnedPlotId(), price);
           soundEngine.cashChime();
-          this.toast(`Təcili satış: +${price} ₼`, 'ok');
+          this.toast(`Təcili satış: +${price} ₼`, 'ok', true);
           this.renderActiveModal();
           this.updateHud();
         },
@@ -2357,7 +2383,7 @@ export class GameEngine {
           this.player.cash += 80;
           this.recordRevenue(this.getPrimaryOwnedPlotId(), 80);
           soundEngine.cashChime();
-          this.toast('Səyyar diaqnostika tamamlandı: +80 ₼', 'ok');
+          this.toast('Səyyar diaqnostika tamamlandı: +80 ₼', 'ok', true);
           this.renderActiveModal();
           this.updateHud();
         },
@@ -2722,7 +2748,7 @@ export class GameEngine {
     this.player.stats.partsBought += 1;
     this.recordExpense(cust.targetPlotId, offer);
     soundEngine.cashChime();
-    this.toast(`Razılaşma! ${getSpec(item.specId).name} ${offer} ₼-yə alındı.`, 'ok');
+    this.toast(`Razılaşma! ${getSpec(item.specId).name} ${offer} ₼-yə alındı.`, 'ok', true);
     this.sendCustomerAway(cust);
     this.closeModal();
     this.updateHud();
@@ -2873,7 +2899,7 @@ export class GameEngine {
       this.player.cash += pay;
       this.player.reputation = Math.min(100, this.player.reputation + 6);
       this.recordRevenue(orderCustomer.targetPlotId, pay);
-      this.toast(`${orderCustomer.name} sistemi təhvil aldı! +${pay} ₼`, 'ok');
+      this.toast(`${orderCustomer.name} sistemi təhvil aldı! +${pay} ₼`, 'ok', true);
 
       // Delayed consequence if player cut corners (cheap PSU / degraded VRAM / fake GPU)
       if (pc.stabilityRisk >= 0.35 && pc.riskReasons.length > 0) {
@@ -2891,7 +2917,7 @@ export class GameEngine {
       this.sendCustomerAway(orderCustomer);
     } else {
       this.player.assembledPCs.push(pc);
-      this.toast(`"${pc.name}" anbara əlavə edildi.`, 'ok');
+      this.toast(`"${pc.name}" anbara əlavə edildi.`, 'ok', true);
     }
     this.closeModal();
     this.updateHud();
@@ -3117,8 +3143,8 @@ export class GameEngine {
         </div>
         <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;">
           <div style="display:flex;flex-direction:column;gap:2px;">
-            <strong style="font-size:13px;color:#f8fafc;">Bildirişlər</strong>
-            <span id="settings-notif-label" class="mono" style="font-size:11px;color:${notifEnabled ? 'var(--accent-green)' : 'var(--text-muted)'};">${notifEnabled ? 'Açıq' : 'Bağlı'}</span>
+            <strong style="font-size:13px;color:#f8fafc;">Bildirişlər (satış / təmir)</strong>
+            <span id="settings-notif-label" class="mono" style="font-size:11px;color:${notifEnabled ? 'var(--accent-green)' : 'var(--text-muted)'};">${notifEnabled ? 'Açıq' : 'Bağlı (vacib mesajlar həmişə görünür)'}</span>
           </div>
           <label class="toggle-switch" title="Bildirişləri aç / bağla">
             <input type="checkbox" id="toggle-notif-setting" ${notifEnabled ? 'checked' : ''} />
@@ -3152,7 +3178,7 @@ export class GameEngine {
       }
       soundEngine.click();
       if (notifLbl) {
-        notifLbl.textContent = enabled ? 'Açıq' : 'Bağlı';
+        notifLbl.textContent = enabled ? 'Açıq' : 'Bağlı (vacib mesajlar həmişə görünür)';
         notifLbl.style.color = enabled ? 'var(--accent-green)' : 'var(--text-muted)';
       }
       if (!enabled) {
@@ -3832,7 +3858,7 @@ export class GameEngine {
       this.activeShopFloor
     );
     soundEngine.cashChime();
-    this.toast(`Dükan dizaynı alındı və tətbiq edildi: ${theme.name}`, 'ok');
+    this.toast(`Dükan dizaynı alındı və tətbiq edildi: ${theme.name}`, 'ok', true);
     this.renderActiveModal();
     this.updateHud();
     this.save(true);
@@ -3851,7 +3877,7 @@ export class GameEngine {
       this.activeShopFloor
     );
     soundEngine.click();
-    this.toast(`Dükan dizaynı dəyişdirildi: ${theme.name}`, 'info');
+    this.toast(`Dükan dizaynı dəyişdirildi: ${theme.name}`, 'info', true);
     this.renderActiveModal();
     this.save(true);
   }
@@ -3883,7 +3909,7 @@ export class GameEngine {
       this.activeShopFloor
     );
     soundEngine.cashChime();
-    this.toast(`Xarakter dizaynı alındı və geyinildi: ${skin.name}`, 'ok');
+    this.toast(`Xarakter dizaynı alındı və geyinildi: ${skin.name}`, 'ok', true);
     this.renderActiveModal();
     this.updateHud();
     this.save(true);
@@ -3901,7 +3927,7 @@ export class GameEngine {
       this.activeShopFloor
     );
     soundEngine.click();
-    this.toast(`Xarakter dizaynı dəyişdirildi: ${skin.name}`, 'info');
+    this.toast(`Xarakter dizaynı dəyişdirildi: ${skin.name}`, 'info', true);
     this.renderActiveModal();
     this.save(true);
   }
@@ -4089,7 +4115,7 @@ export class GameEngine {
       });
     }
     soundEngine.click();
-    this.toast(`Məhsul vitrinə yerləşdirildi (${price} ₼).`, 'ok');
+    this.toast(`Məhsul vitrinə yerləşdirildi (${price} ₼).`, 'ok', true);
     this.renderActiveModal();
     this.save(true);
   }
@@ -4127,7 +4153,7 @@ export class GameEngine {
       this.player.stats.partsSold += 1;
       this.recordRevenue(s.plotId, s.price);
       totalEarned += s.price;
-      this.toast(`${s.buyerName} vitrinindən məhsul aldı! +${s.price.toLocaleString('en-US')} ₼`, 'ok');
+      this.toast(`${s.buyerName} vitrinindən məhsul aldı! +${s.price.toLocaleString('en-US')} ₼`, 'ok', true);
     }
     if (totalEarned > 0) {
       soundEngine.cashChime();
@@ -4189,7 +4215,7 @@ export class GameEngine {
     this.player.stats.partsBought += 1;
     this.recordExpense(this.getPrimaryOwnedPlotId(), price);
     soundEngine.cashChime();
-    this.toast(`${getSpec(specId).name} alındı (-${price} ₼).`, 'ok');
+    this.toast(`${getSpec(specId).name} alındı (-${price} ₼).`, 'ok', true);
     this.renderActiveModal();
     this.updateHud();
   }
@@ -4199,7 +4225,7 @@ export class GameEngine {
     this.player.cash -= cost;
     this.player.supplies[kind] += kind === 'mosfets' ? 2 : 3;
     soundEngine.cashChime();
-    this.toast('Təmir ləvazimatı alındı.', 'ok');
+    this.toast('Təmir ləvazimatı alındı.', 'ok', true);
     this.renderActiveModal();
     this.updateHud();
   }
@@ -4311,7 +4337,7 @@ export class GameEngine {
       void this.supabase.removeOwnListing(item.uid, 'npc');
       this.recordRevenue(plotId, price);
       soundEngine.cashChime();
-      this.toast(`Vitrin satışı: ${getSpec(item.specId).name} (+${price} ₼).`, 'ok');
+      this.toast(`Vitrin satışı: ${getSpec(item.specId).name} (+${price} ₼).`, 'ok', true);
       if (item.fault === 'FAKE_SILICON_DIE' || item.fault === 'DEGRADED_VRAM' || item.fault === 'BURNT_VRM') {
         this.pendingReturns.push({
           id: nextUid('bad-shelf'),
@@ -4335,7 +4361,7 @@ export class GameEngine {
       void this.supabase.removeOwnListing(pc.uid, 'npc');
       this.recordRevenue(plotId, price);
       soundEngine.cashChime();
-      this.toast(`Hazır PC satıldı: ${pc.name} (+${price} ₼).`, 'ok');
+      this.toast(`Hazır PC satıldı: ${pc.name} (+${price} ₼).`, 'ok', true);
       this.updateHud();
       return true;
     }
@@ -4377,7 +4403,7 @@ export class GameEngine {
         p.ledger.repairsCount += 1;
         this.recordRevenue(p.plotId, pay);
         soundEngine.cashChime();
-        this.toast(`${p.branchName} ustası ${repairCust.name} təmirini bitirdi (+${pay} ₼).`, 'ok');
+        this.toast(`${p.branchName} ustası ${repairCust.name} təmirini bitirdi (+${pay} ₼).`, 'ok', true);
         this.sendCustomerAway(repairCust);
         this.updateHud();
         continue;
@@ -4420,7 +4446,7 @@ export class GameEngine {
         candidate.stressTempPeak = 65;
         this.player.stats.repairedCount += 1;
         p.ledger.repairsCount += 1;
-        this.toast(`Usta detalı təmir etdi: ${getSpec(candidate.specId).name} (92%).`, 'ok');
+        this.toast(`Usta detalı təmir etdi: ${getSpec(candidate.specId).name} (92%).`, 'ok', true);
       } else {
         this.player.stats.inspectedCount += 1;
       }
@@ -4586,7 +4612,8 @@ export class GameEngine {
     soundEngine.biosPostOk();
     this.toast(
       `${plot.branchName} yığımçısı ${pcName} yığdı${plan.totalCost > 0 ? ` (-${plan.totalCost.toLocaleString('en-US')} ₼)` : ' (stokdan)'}!`,
-      'ok'
+      'ok',
+      true
     );
     this.updateHud();
     this.save(false);
@@ -4686,7 +4713,7 @@ export class GameEngine {
     this.activeNews = rollDailyNews(this.day);
     this.marketMultipliers = computeMultipliersFromNews(this.activeNews);
     this.refreshShadyStock();
-    this.toast(`Gün ${this.day} başladı. İcarə və maaş xərci: -${totalCost} ₼.`, 'info');
+    this.toast(`Gün ${this.day} başladı. İcarə və maaş xərci: -${totalCost} ₼.`, 'info', true);
     this.updateHud();
     this.save();
   }
@@ -4978,16 +5005,9 @@ export class GameEngine {
     if (el.textContent !== text) el.textContent = text;
   }
 
-  private showSingleToast(el: HTMLElement, durationMs: number): void {
+  private showSingleToast(el: HTMLElement, durationMs: number, passive = false): void {
+    if (passive && !this.notificationsEnabled) return;
     const wrap = document.getElementById('toast-container');
-    if (!this.notificationsEnabled) {
-      if (this.toastTimer !== null) {
-        window.clearTimeout(this.toastTimer);
-        this.toastTimer = null;
-      }
-      wrap?.replaceChildren();
-      return;
-    }
     if (!wrap) return;
     if (this.toastTimer !== null) {
       window.clearTimeout(this.toastTimer);
@@ -5000,11 +5020,12 @@ export class GameEngine {
     }, durationMs);
   }
 
-  private toast(text: string, tone: 'info' | 'ok' | 'danger' = 'info'): void {
+  private toast(text: string, tone: 'info' | 'ok' | 'danger' = 'info', passive = false): void {
+    if (passive && !this.notificationsEnabled) return;
     const div = document.createElement('div');
     div.className = `toast ${tone}`;
     div.textContent = text;
-    this.showSingleToast(div, 3600);
+    this.showSingleToast(div, 3600, passive);
   }
 
   private renderFloorSwitcher(): void {
@@ -5059,13 +5080,21 @@ export class GameEngine {
 
   private render(): void {
     this.renderFloorSwitcher();
+    // On mobile full-screen modals cover the entire world; throttle background canvas to 4fps for silky scrolling!
+    if (this.isLowPowerMobile && this.activeModal !== 'NONE') {
+      if (this.timeSec - this.modalRenderTimer < 0.25) return;
+      this.modalRenderTimer = this.timeSec;
+    }
     const activeGuideStep = this.guideActive ? this.guideSteps[this.guideStepIndex] : null;
+    this.combinedRemotePlayers.length = 0;
+    for (let i = 0; i < this.botRivals.length; i++) this.combinedRemotePlayers.push(this.botRivals[i]);
+    for (let i = 0; i < this.remoteOnlinePlayers.length; i++) this.combinedRemotePlayers.push(this.remoteOnlinePlayers[i]);
     const state = {
       map: this.map,
       plots: this.plots,
       player: this.player,
       customers: this.customers,
-      remotePlayers: [...this.botRivals, ...this.remoteOnlinePlayers],
+      remotePlayers: this.combinedRemotePlayers,
       rivalListings: this.rivalListings,
       gameMinutes: this.gameMinutes,
       interactTarget: this.guideActive ? null : this.interactTarget,
@@ -5085,12 +5114,13 @@ export class GameEngine {
         : null,
       activeWaypoint: this.guideActive ? null : this.activeWaypoint,
       aquaSplashProgress: this.aquaSplashTimer > 0 ? this.aquaSplashTimer / 0.85 : 0,
+      lowPower: this.isLowPowerMobile,
     };
     this.renderer.render(this.ctx, this.viewW, this.viewH, this.dpr, state);
-    // Mini xəritəni hər kadrda yox, saniyədə ~10 dəfə çək
-    if (this.timeSec - this.minimapTimer >= 0.1) {
+    // Skip minimap completely on narrow mobile screens where #hud-minimap-wrap is hidden!
+    if (this.viewW > 820 && this.timeSec - this.minimapTimer >= 0.12) {
       this.minimapTimer = this.timeSec;
-      this.renderer.renderMinimap(this.minimapCtx, 168, 100, this.dpr, state);
+      this.renderer.renderMinimap(this.minimapCtx, 168, 100, 1, state);
     }
   }
 

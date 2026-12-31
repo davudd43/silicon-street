@@ -43,6 +43,7 @@ export interface RenderContextState {
   guideSpotlight?: { x: number; y: number; w: number; h: number } | null;
   activeWaypoint?: { label: string; x: number; y: number; color: string } | null;
   aquaSplashProgress?: number;
+  lowPower?: boolean;
 }
 
 interface ScreenTag {
@@ -58,9 +59,103 @@ interface ScreenTag {
 
 export class WorldRenderer {
   private atlas: SpriteAtlas;
+  private worldCache: HTMLCanvasElement | null = null;
+  private worldCacheMapRef: NeighborhoodMapData | null = null;
+  private parkCache: HTMLCanvasElement | null = null;
+  private parkCacheMapRef: NeighborhoodMapData | null = null;
+  private lampGlowSprite: HTMLCanvasElement;
+  private plotGlowSprite: HTMLCanvasElement;
+  private tagWidthCache = new Map<string, number>();
+  private cachedPropsMapRef: NeighborhoodMapData | null = null;
+  private cachedFountainProp: NeighborhoodMapData['props'][number] | null = null;
+  private cachedAquaparkProp: NeighborhoodMapData['props'][number] | null = null;
 
   constructor() {
     this.atlas = new SpriteAtlas();
+    this.lampGlowSprite = this.makeGlowSprite(176, '242, 186, 92');
+    this.plotGlowSprite = this.makeGlowSprite(256, '230, 195, 130');
+  }
+
+  private ensureMapPropRefs(map: NeighborhoodMapData): void {
+    if (this.cachedPropsMapRef === map) return;
+    this.cachedPropsMapRef = map;
+    this.cachedFountainProp = map.props.find((p) => p.kind === 'FOUNTAIN') ?? null;
+    this.cachedAquaparkProp = map.props.find((p) => p.kind === 'AQUAPARK') ?? null;
+  }
+
+  private makeGlowSprite(size: number, rgb: string): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const g = c.getContext('2d')!;
+    const half = size / 2;
+    const grad = g.createRadialGradient(half, half, 4, half, half, half);
+    grad.addColorStop(0, `rgba(${rgb}, 0.85)`);
+    grad.addColorStop(1, `rgba(${rgb}, 0)`);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  private ensureWorldCache(map: NeighborhoodMapData): HTMLCanvasElement {
+    if (this.worldCache && this.worldCacheMapRef === map) return this.worldCache;
+    const c = this.worldCache ?? document.createElement('canvas');
+    c.width = WORLD_WIDTH;
+    c.height = WORLD_HEIGHT;
+    const g = c.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
+    for (let ry = 0; ry < MAP_ROWS; ry++) {
+      for (let rx = 0; rx < MAP_COLS; rx++) {
+        const t = map.tiles[ry][rx];
+        const px = rx * TILE_SIZE;
+        const py = ry * TILE_SIZE;
+        switch (t) {
+          case 0:
+            this.drawHiSprite(g, this.atlas.tiles.grass, px, py);
+            break;
+          case 1:
+            this.drawHiSprite(g, this.atlas.tiles.asphalt, px, py);
+            break;
+          case 2:
+            this.drawHiSprite(g, this.atlas.tiles.sidewalk, px, py);
+            break;
+          case 3:
+            g.fillStyle = '#2b3440';
+            g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            g.fillStyle = '#3d4959';
+            g.fillRect(px, py, TILE_SIZE, 3);
+            g.fillStyle = '#181d24';
+            g.fillRect(px, py + TILE_SIZE - 4, TILE_SIZE, 4);
+            break;
+          case 4:
+            g.fillStyle = '#26211c';
+            g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            break;
+          case 5:
+            this.drawHiSprite(g, this.atlas.tiles.glass, px, py);
+            break;
+          case 6:
+            this.drawHiSprite(g, this.atlas.tiles.door, px, py);
+            break;
+          case 7:
+            this.drawHiSprite(g, this.atlas.tiles.crosswalk, px, py);
+            break;
+          case 8:
+            this.drawHiSprite(g, this.atlas.tiles.wholesale, px, py);
+            break;
+          case 9:
+            this.drawHiSprite(g, this.atlas.tiles.plaza, px, py);
+            break;
+          case 10:
+            this.drawHiSprite(g, this.atlas.tiles.alley, px, py);
+            break;
+        }
+      }
+    }
+    this.drawRoadCurbsAndMarkings(g);
+    this.worldCache = c;
+    this.worldCacheMapRef = map;
+    return c;
   }
 
   public render(
@@ -74,9 +169,10 @@ export class WorldRenderer {
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // High-quality interpolation for 4x HiDPI downsampled sprites & crisp subpixel geometry
+    // Avoid expensive bicubic resampling on both desktop & mobile!
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = state.lowPower ? 'low' : 'medium';
+    this.ensureMapPropRefs(state.map);
 
     ctx.fillStyle = '#0b0e12';
     ctx.fillRect(0, 0, viewW, viewH);
@@ -94,27 +190,44 @@ export class WorldRenderer {
     const minRow = Math.max(0, Math.floor((state.cameraY - halfH) / TILE_SIZE));
     const maxRow = Math.min(MAP_ROWS - 1, Math.ceil((state.cameraY + halfH) / TILE_SIZE));
 
-    this.drawTiles(ctx, state, minCol, maxCol, minRow, maxRow);
-    this.drawParkZone(ctx, state, tags);
-    this.drawRoadCurbsAndMarkings(ctx);
-    this.drawShopInteriors(ctx, state, tags);
+    this.drawCachedWorldLayer(ctx, state.map, minCol, maxCol, minRow, maxRow);
+    this.drawParkZone(ctx, state, tags, minCol, maxCol, minRow, maxRow);
+    this.drawShopInteriors(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.drawWholesaleInterior(ctx, state, tags);
-    this.drawProps(ctx, state, tags);
-    this.drawEntities(ctx, state, tags);
-    this.drawShopRoofs(ctx, state, tags);
+    this.drawProps(ctx, state, tags, minCol, maxCol, minRow, maxRow);
+    this.drawEntities(ctx, state, tags, minCol, maxCol, minRow, maxRow);
+    this.drawShopRoofs(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.collectZoneSigns(state, tags);
     this.drawInteractHighlight(ctx, state.interactTarget, state.timeSec);
     this.drawGuideSpotlight(ctx, state.guideSpotlight, state.timeSec);
     this.drawWaypointBeacon(ctx, state.activeWaypoint, state.timeSec);
-    this.drawNightLighting(ctx, state);
+    this.drawNightLighting(ctx, state, minCol, maxCol, minRow, maxRow);
 
     ctx.restore(); // exit zoomed world transform -> back to crisp 1:1 CSS/DPR screen space!
 
-    // Render all world signs, nameplates, and price tags at native 1:1 Retina screen pixels (ZERO blur!)
+    // Render all world signs, nameplates, and price tags at native 1:1 screen pixels (ZERO blur!)
     this.renderScreenSpaceTags(ctx, viewW, viewH, state, tags);
     this.renderWaypointPointer(ctx, viewW, viewH, state);
 
     ctx.restore();
+  }
+
+  private drawCachedWorldLayer(
+    ctx: CanvasRenderingContext2D,
+    map: NeighborhoodMapData,
+    minCol: number,
+    maxCol: number,
+    minRow: number,
+    maxRow: number
+  ): void {
+    const cache = this.ensureWorldCache(map);
+    const sx = minCol * TILE_SIZE;
+    const sy = minRow * TILE_SIZE;
+    const sw = Math.min(WORLD_WIDTH - sx, (maxCol - minCol + 1) * TILE_SIZE);
+    const sh = Math.min(WORLD_HEIGHT - sy, (maxRow - minRow + 1) * TILE_SIZE);
+    if (sw > 0 && sh > 0) {
+      ctx.drawImage(cache, sx, sy, sw, sh, sx, sy, sw, sh);
+    }
   }
 
   private drawHiSprite(
@@ -136,64 +249,6 @@ export class WorldRenderer {
       TILE_SIZE * tilesW,
       TILE_SIZE * tilesH
     );
-  }
-
-  private drawTiles(
-    ctx: CanvasRenderingContext2D,
-    state: RenderContextState,
-    minCol: number,
-    maxCol: number,
-    minRow: number,
-    maxRow: number
-  ): void {
-    for (let ry = minRow; ry <= maxRow; ry++) {
-      for (let rx = minCol; rx <= maxCol; rx++) {
-        const t = state.map.tiles[ry][rx];
-        const px = rx * TILE_SIZE;
-        const py = ry * TILE_SIZE;
-        switch (t) {
-          case 0:
-            this.drawHiSprite(ctx, this.atlas.tiles.grass, px, py);
-            break;
-          case 1:
-            this.drawHiSprite(ctx, this.atlas.tiles.asphalt, px, py);
-            break;
-          case 2:
-            this.drawHiSprite(ctx, this.atlas.tiles.sidewalk, px, py);
-            break;
-          case 3:
-            ctx.fillStyle = '#2b3440';
-            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-            ctx.fillStyle = '#3d4959';
-            ctx.fillRect(px, py, TILE_SIZE, 3);
-            ctx.fillStyle = '#181d24';
-            ctx.fillRect(px, py + TILE_SIZE - 4, TILE_SIZE, 4);
-            break;
-          case 4:
-            ctx.fillStyle = '#26211c';
-            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-            break;
-          case 5:
-            this.drawHiSprite(ctx, this.atlas.tiles.glass, px, py);
-            break;
-          case 6:
-            this.drawHiSprite(ctx, this.atlas.tiles.door, px, py);
-            break;
-          case 7:
-            this.drawHiSprite(ctx, this.atlas.tiles.crosswalk, px, py);
-            break;
-          case 8:
-            this.drawHiSprite(ctx, this.atlas.tiles.wholesale, px, py);
-            break;
-          case 9:
-            this.drawHiSprite(ctx, this.atlas.tiles.plaza, px, py);
-            break;
-          case 10:
-            this.drawHiSprite(ctx, this.atlas.tiles.alley, px, py);
-            break;
-        }
-      }
-    }
   }
 
   private drawRoadCurbsAndMarkings(ctx: CanvasRenderingContext2D): void {
@@ -242,43 +297,58 @@ export class WorldRenderer {
     }
   }
 
-  private drawParkZone(
+  private roundRectPath(
     ctx: CanvasRenderingContext2D,
-    state: RenderContextState,
-    tags: ScreenTag[]
+    rx: number,
+    ry: number,
+    rw: number,
+    rh: number,
+    rad: number
   ): void {
+    const r = Math.min(rad, rw / 2, rh / 2);
+    ctx.beginPath();
+    ctx.moveTo(rx + r, ry);
+    ctx.lineTo(rx + rw - r, ry);
+    ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + r);
+    ctx.lineTo(rx + rw, ry + rh - r);
+    ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - r, ry + rh);
+    ctx.lineTo(rx + r, ry + rh);
+    ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - r);
+    ctx.lineTo(rx, ry + r);
+    ctx.quadraticCurveTo(rx, ry, rx + r, ry);
+    ctx.closePath();
+  }
+
+  private ensureParkCache(map: NeighborhoodMapData, lowPower: boolean): HTMLCanvasElement | null {
     const park = MAP_ZONES.find((z) => z.id === 'PARK');
-    if (!park) return;
-    const x = park.x * TILE_SIZE;
-    const y = park.y * TILE_SIZE;
+    if (!park) return null;
+    if (this.parkCache && this.parkCacheMapRef === map) return this.parkCache;
+
+    const pad = 24;
+    const scale = lowPower ? 1.5 : 2;
     const w = park.w * TILE_SIZE;
     const h = park.h * TILE_SIZE;
-    const t = state.timeSec;
+    const c = this.parkCache ?? document.createElement('canvas');
+    c.width = Math.ceil((w + pad * 2) * scale);
+    c.height = Math.ceil((h + pad * 2) * scale);
+    const ctx = c.getContext('2d')!;
+    ctx.scale(scale, scale);
+    // Shift world-park coords into local padded canvas coords (origin = park.x*32 - pad, park.y*32 - pad)
+    const ox = park.x * TILE_SIZE - pad;
+    const oy = park.y * TILE_SIZE - pad;
+    ctx.translate(-ox, -oy);
 
-    const rr = (rx: number, ry: number, rw: number, rh: number, rad: number) => {
-      const r = Math.min(rad, rw / 2, rh / 2);
-      ctx.beginPath();
-      ctx.moveTo(rx + r, ry);
-      ctx.lineTo(rx + rw - r, ry);
-      ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + r);
-      ctx.lineTo(rx + rw, ry + rh - r);
-      ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - r, ry + rh);
-      ctx.lineTo(rx + r, ry + rh);
-      ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - r);
-      ctx.lineTo(rx, ry + r);
-      ctx.quadraticCurveTo(rx, ry, rx + r, ry);
-      ctx.closePath();
-    };
+    const x = park.x * TILE_SIZE;
+    const y = park.y * TILE_SIZE;
+    const rr = (rx: number, ry: number, rw: number, rh: number, rad: number) =>
+      this.roundRectPath(ctx, rx, ry, rw, rh, rad);
 
-    ctx.save();
-    // Soft outer contact shadow & lush green park island
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     rr(x - 2, y + 3, w + 4, h + 2, 16);
     ctx.fill();
 
-    // Warm sunlit lawn base with subtle horizontal mower stripes
-    rr(x, y, w, h, 14);
     ctx.save();
+    rr(x, y, w, h, 14);
     ctx.clip();
     ctx.fillStyle = '#3d8f4f';
     ctx.fillRect(x, y, w, h);
@@ -286,15 +356,12 @@ export class WorldRenderer {
     for (let sy = y; sy < y + h; sy += 28) {
       ctx.fillRect(x, sy, w, 14);
     }
-
-    // Soft sunlit warmth gradient
     const lawnGrad = ctx.createLinearGradient(x, y, x + w, y + h);
     lawnGrad.addColorStop(0, 'rgba(254, 249, 195, 0.14)');
     lawnGrad.addColorStop(1, 'rgba(20, 83, 45, 0.18)');
     ctx.fillStyle = lawnGrad;
     ctx.fillRect(x, y, w, h);
 
-    // Subtle clover & tiny wildflower specks on open grass
     const specks: Array<[number, number, string]> = [
       [18, 42, '#fef08a'],
       [26, 178, '#fbcfe8'],
@@ -314,7 +381,6 @@ export class WorldRenderer {
       ctx.fill();
     }
 
-    // Warm cream sandstone center promenade (tx 51, clear of arcade/shoot & aquapark!)
     const promX = x + 134;
     const promW = 26;
     ctx.fillStyle = '#c8beaa';
@@ -326,7 +392,6 @@ export class WorldRenderer {
       ctx.fill();
     }
 
-    // Left Zone — Cozy rounded courtyard connecting the 4 games/cafe booths + fountain
     ctx.fillStyle = '#cfc5b0';
     rr(x + 18, y + 20, 114, 216, 20);
     ctx.fill();
@@ -334,7 +399,6 @@ export class WorldRenderer {
     rr(x + 21, y + 23, 108, 210, 18);
     ctx.fill();
 
-    // Inner stone ring pattern around the fountain plaza
     const fCenterX = x + 78;
     const fCenterY = y + 118;
     ctx.fillStyle = '#d7ceb8';
@@ -349,14 +413,12 @@ export class WorldRenderer {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Top & bottom terrace strips grouping the 4 booths cleanly
     ctx.fillStyle = 'rgba(180, 155, 118, 0.24)';
     rr(x + 24, y + 28, 106, 42, 12);
     ctx.fill();
     rr(x + 24, y + 186, 106, 42, 12);
     ctx.fill();
 
-    // Two cozy wooden benches flanking the fountain
     const drawBench = (bx: number, by: number) => {
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
       rr(bx + 1, by + 3, 28, 9, 3);
@@ -373,14 +435,12 @@ export class WorldRenderer {
     drawBench(fCenterX - 14, fCenterY - 43);
     drawBench(fCenterX - 14, fCenterY + 34);
 
-    // Subtle stone connectors from center promenade to Aquapark stairs & pool deck
     ctx.fillStyle = '#e6decb';
     rr(promX + promW - 4, y + 28, 36, 22, 6);
     ctx.fill();
     rr(promX + promW - 4, y + 166, 24, 32, 6);
     ctx.fill();
 
-    // Lush soft rounded hedge trim around park perimeter (openings north/south at promenade)
     const drawHedge = (hx: number, hy: number, hw: number, hh: number) => {
       ctx.fillStyle = '#1f5330';
       rr(hx, hy, hw, hh, 6);
@@ -396,7 +456,6 @@ export class WorldRenderer {
     drawHedge(x + 1, y + 8, 10, h - 16);
     drawHedge(x + w - 11, y + 8, 10, h - 16);
 
-    // Warm flowering bush clusters along the edges
     const flowers: Array<[number, number, string]> = [
       [x + 28, y + 6, '#fb7185'],
       [x + 56, y + 6, '#fde047'],
@@ -419,8 +478,8 @@ export class WorldRenderer {
       ctx.fill();
     }
 
-    // Center cream circular marble fountain
-    const f = state.map.props.find((p) => p.kind === 'FOUNTAIN');
+    // Static marble fountain basin
+    const f = map.props.find((p) => p.kind === 'FOUNTAIN');
     if (f) {
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ctx.beginPath();
@@ -442,43 +501,19 @@ export class WorldRenderer {
       ctx.beginPath();
       ctx.ellipse(fCenterX, fCenterY - 1, 21.5, 15.5, 0, 0, Math.PI * 2);
       ctx.fill();
-      const r1 = 5 + ((t * 12) % 13);
-      const r2 = 5 + ((t * 12 + 6.5) % 13);
-      ctx.strokeStyle = 'rgba(255,255,255,0.68)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.ellipse(fCenterX, fCenterY - 1, r1 * 1.25, r1 * 0.85, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(224,242,254,0.42)';
-      ctx.beginPath();
-      ctx.ellipse(fCenterX, fCenterY - 1, r2 * 1.25, r2 * 0.85, 0, 0, Math.PI * 2);
-      ctx.stroke();
       ctx.fillStyle = '#e2e8f0';
       ctx.beginPath();
       ctx.ellipse(fCenterX, fCenterY - 2, 7.5, 6, 0, 0, Math.PI * 2);
       ctx.fill();
-      const plumeH = 6 + Math.abs(Math.sin(t * 5.2)) * 4;
-      ctx.strokeStyle = 'rgba(224,242,254,0.92)';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(fCenterX, fCenterY - 3);
-      ctx.lineTo(fCenterX, fCenterY - 3 - plumeH);
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(fCenterX, fCenterY - 3 - plumeH, 3.2, 0, Math.PI * 2);
-      ctx.fill();
     }
-
     ctx.restore();
 
-    // Right Zone — Resort Mini Aquapark with 2.5D S-curve water slide!
-    const aq = state.map.props.find((p) => p.kind === 'AQUAPARK');
+    // Static Aquapark sun deck, loungers, pool basin, ladder, slide shell, stairs, tower & umbrella
+    const aq = map.props.find((p) => p.kind === 'AQUAPARK');
     if (aq) {
       const geo = getAquaparkSlideGeometry(aq.tx, aq.ty);
       const { poolX, poolY, poolW, poolH, towerX, towerY, towerW, towerH, p0, p1, p2, p3 } = geo;
 
-      // Wooden resort sun-deck apron below the pool
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       rr(poolX - 2, poolY + poolH - 8, poolW + 6, 26, 10);
       ctx.fill();
@@ -493,8 +528,6 @@ export class WorldRenderer {
         ctx.lineTo(dx, poolY + poolH + 13);
         ctx.stroke();
       }
-
-      // Two cute striped poolside sun loungers on deck
       const drawLounger = (lx: number, ly: number, stripe: string) => {
         ctx.fillStyle = '#fef3c7';
         rr(lx, ly, 20, 9, 3);
@@ -509,7 +542,6 @@ export class WorldRenderer {
       drawLounger(poolX + 8, poolY + poolH + 2, '#f97316');
       drawLounger(poolX + 34, poolY + poolH + 2, '#0ea5e9');
 
-      // Rounded resort swimming pool
       ctx.fillStyle = 'rgba(0,0,0,0.24)';
       rr(poolX + 2, poolY + 4, poolW, poolH, 22);
       ctx.fill();
@@ -541,21 +573,8 @@ export class WorldRenderer {
       wGrad.addColorStop(1, '#0369a1');
       ctx.fillStyle = wGrad;
       ctx.fillRect(wx, wy, ww, wh);
-
-      // Soft pool caustic light ribbons drifting across water
-      ctx.strokeStyle = 'rgba(186,230,253,0.34)';
-      ctx.lineWidth = 2;
-      for (let ci = 0; ci < 3; ci++) {
-        const cy = wy + 12 + ci * 18;
-        const off = Math.sin(t * 1.4 + ci * 1.9) * 8;
-        ctx.beginPath();
-        ctx.moveTo(wx + 6 + off, cy);
-        ctx.bezierCurveTo(wx + ww * 0.35, cy - 6, wx + ww * 0.65, cy + 6, wx + ww - 6 + off, cy);
-        ctx.stroke();
-      }
       ctx.restore();
 
-      // Chrome pool ladder (SW edge)
       ctx.strokeStyle = '#f8fafc';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
@@ -567,79 +586,6 @@ export class WorldRenderer {
       ctx.lineTo(poolX + 23, poolY + poolH - 9);
       ctx.stroke();
 
-      // Bobbing pink/white donut floatie & beach ball
-      const bob1 = Math.sin(t * 2.5) * 1.7;
-      const fx1 = wx + ww - 20;
-      const fy1 = wy + wh - 17 + bob1;
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      ctx.beginPath();
-      ctx.arc(fx1 + 1.5, fy1 + 2.5, 8.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#f472b6';
-      ctx.beginPath();
-      ctx.arc(fx1, fy1, 8.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#fff1f2';
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([4.5, 4.5]);
-      ctx.beginPath();
-      ctx.arc(fx1, fy1, 5.8, t * 0.35, t * 0.35 + Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#0284c7';
-      ctx.beginPath();
-      ctx.arc(fx1, fy1, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      const bx1 = wx + 18;
-      const by1 = wy + 18 + Math.cos(t * 2.2) * 1.4;
-      for (let bi = 0; bi < 4; bi++) {
-        ctx.fillStyle = bi % 2 === 0 ? (bi === 0 ? '#facc15' : '#ef4444') : '#ffffff';
-        ctx.beginPath();
-        ctx.moveTo(bx1, by1);
-        ctx.arc(bx1, by1, 5, (bi * Math.PI) / 2, ((bi + 1) * Math.PI) / 2);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Continuous foam plume where slide meets pool water
-      const r1 = 6 + ((t * 16) % 13);
-      ctx.strokeStyle = 'rgba(255,255,255,0.72)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.ellipse(p3.x, p3.y, r1 * 1.35, r1 * 0.62, 0, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Big splash burst when player lands!
-      const sp = state.aquaSplashProgress ?? 0;
-      if (sp > 0) {
-        const k = 1 - sp;
-        ctx.strokeStyle = `rgba(255,255,255,${(sp * 0.96).toFixed(2)})`;
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.ellipse(p3.x, p3.y + 2, 10 + k * 30, 6 + k * 15, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = `rgba(186,230,253,${(sp * 0.85).toFixed(2)})`;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.ellipse(p3.x, p3.y + 2, 5 + k * 21, 3 + k * 11, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        for (let di = 0; di < 10; di++) {
-          const ang = (di / 10) * Math.PI * 2 + 0.15;
-          const dist = 7 + k * 26;
-          const dxp = p3.x + Math.cos(ang) * dist;
-          const dyp = p3.y + Math.sin(ang) * dist * 0.55 - Math.sin(k * Math.PI) * 16;
-          ctx.fillStyle =
-            di % 2 === 0
-              ? `rgba(255,255,255,${sp.toFixed(2)})`
-              : `rgba(125,211,252,${sp.toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(dxp, dyp, 3 * (0.35 + sp * 0.65), 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // Drop shadow & sweeping glossy 2.5D S-curve water slide
       const traceSlide = (ox = 0, oy = 0) => {
         ctx.beginPath();
         ctx.moveTo(p0.x + ox, p0.y + oy);
@@ -651,7 +597,6 @@ export class WorldRenderer {
       ctx.lineWidth = 26;
       traceSlide(7, 10);
       ctx.stroke();
-
       ctx.strokeStyle = '#c2410c';
       ctx.lineWidth = 25;
       traceSlide();
@@ -668,21 +613,12 @@ export class WorldRenderer {
       ctx.lineWidth = 3;
       traceSlide(-5, -1);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-      ctx.lineWidth = 2.6;
-      ctx.setLineDash([8, 12]);
-      ctx.lineDashOffset = -t * 42;
-      traceSlide();
-      ctx.stroke();
-      ctx.setLineDash([]);
       ctx.lineCap = 'butt';
 
-      // Wooden support stilts under the elevated tower
       ctx.fillStyle = '#451a03';
       ctx.fillRect(towerX + 3, towerY + towerH - 2, 5, 16);
       ctx.fillRect(towerX + towerW - 8, towerY + towerH - 2, 5, 16);
 
-      // Walkable side stairs climbing up from left toward the slide tower
       const stX = towerX - 28;
       const stY = towerY + 4;
       ctx.fillStyle = 'rgba(0,0,0,0.2)';
@@ -704,7 +640,6 @@ export class WorldRenderer {
       ctx.lineTo(towerX + 2, stY + 18);
       ctx.stroke();
 
-      // Elevated wooden tower platform (launch pad!)
       ctx.fillStyle = 'rgba(0,0,0,0.26)';
       rr(towerX + 3, towerY + 6, towerW, towerH, 8);
       ctx.fill();
@@ -722,23 +657,10 @@ export class WorldRenderer {
       ctx.moveTo(towerX + towerW - 3, towerY + 3);
       ctx.lineTo(towerX + towerW - 3, towerY + towerH - 4);
       ctx.stroke();
-
-      const matX = towerX + 7;
-      const matY = towerY + 6;
       ctx.fillStyle = '#0ea5e9';
-      rr(matX, matY, towerW - 14, towerH - 10, 5);
+      rr(towerX + 7, towerY + 6, towerW - 14, towerH - 10, 5);
       ctx.fill();
-      const pulse = (t * 4) % 2;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.2;
-      const mcx = towerX + towerW / 2;
-      ctx.beginPath();
-      ctx.moveTo(mcx - 5, matY + 3 + pulse * 1.4);
-      ctx.lineTo(mcx, matY + 8 + pulse * 1.4);
-      ctx.lineTo(mcx + 5, matY + 3 + pulse * 1.4);
-      ctx.stroke();
 
-      // Striped coral/cream beach umbrella (SE deck corner)
       const umX = poolX + poolW - 14;
       const umY = poolY + poolH + 2;
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
@@ -757,6 +679,217 @@ export class WorldRenderer {
       ctx.beginPath();
       ctx.arc(umX, umY, 2.5, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    const drawParkTree = (tx: number, ty: number, col1: string, col2: string) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.beginPath();
+      ctx.arc(tx + 3, ty + 5, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = col1;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = col2;
+      ctx.beginPath();
+      ctx.arc(tx - 4, ty - 4, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(254,249,195,0.35)';
+      ctx.beginPath();
+      ctx.arc(tx - 6, ty - 6, 5, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawParkTree(x + 8, y + 6, '#15803d', '#22c55e');
+    drawParkTree(x + w - 6, y + 6, '#15803d', '#22c55e');
+    drawParkTree(x + 8, y + h - 4, '#166534', '#22c55e');
+    drawParkTree(x + w - 6, y + h - 4, '#166534', '#22c55e');
+
+    const bollards: Array<[number, number]> = [
+      [promX - 2, y + 34],
+      [promX + promW + 2, y + 34],
+      [promX - 2, y + h - 34],
+      [promX + promW + 2, y + h - 34],
+    ];
+    for (const [bx, by] of bollards) {
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+      ctx.beginPath();
+      ctx.arc(bx, by, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(bx, by, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    this.parkCache = c;
+    this.parkCacheMapRef = map;
+    return c;
+  }
+
+  private drawParkZone(
+    ctx: CanvasRenderingContext2D,
+    state: RenderContextState,
+    tags: ScreenTag[],
+    minCol: number,
+    maxCol: number,
+    minRow: number,
+    maxRow: number
+  ): void {
+    const park = MAP_ZONES.find((z) => z.id === 'PARK');
+    if (!park) return;
+    // Viewport cull entire park when off-screen!
+    if (
+      park.x + park.w + 1 < minCol ||
+      park.x - 1 > maxCol ||
+      park.y + park.h + 1 < minRow ||
+      park.y - 1 > maxRow
+    ) {
+      return;
+    }
+    const cache = this.ensureParkCache(state.map, Boolean(state.lowPower));
+    if (!cache) return;
+    const pad = 24;
+    const x = park.x * TILE_SIZE;
+    const y = park.y * TILE_SIZE;
+    const w = park.w * TILE_SIZE;
+    const h = park.h * TILE_SIZE;
+    const t = state.timeSec;
+    const rr = (rx: number, ry: number, rw: number, rh: number, rad: number) =>
+      this.roundRectPath(ctx, rx, ry, rw, rh, rad);
+
+    // 1 single blit draws the entire static park + aquapark + trees + hedges + fountain basin!
+    ctx.drawImage(cache, x - pad, y - pad, w + pad * 2, h + pad * 2);
+
+    // Dynamic fountain ripples + pulsing plume
+    const f = this.cachedFountainProp;
+    if (f) {
+      const fCenterX = x + 78;
+      const fCenterY = y + 118;
+      const r1 = 5 + ((t * 12) % 13);
+      const r2 = 5 + ((t * 12 + 6.5) % 13);
+      ctx.strokeStyle = 'rgba(255,255,255,0.68)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(fCenterX, fCenterY - 1, r1 * 1.25, r1 * 0.85, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(224,242,254,0.42)';
+      ctx.beginPath();
+      ctx.ellipse(fCenterX, fCenterY - 1, r2 * 1.25, r2 * 0.85, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      const plumeH = 6 + Math.abs(Math.sin(t * 5.2)) * 4;
+      ctx.strokeStyle = 'rgba(224,242,254,0.92)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(fCenterX, fCenterY - 3);
+      ctx.lineTo(fCenterX, fCenterY - 3 - plumeH);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(fCenterX, fCenterY - 3 - plumeH, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Dynamic Aquapark water sheen, floatie, beach ball, foam stream, splash burst & launch arrow
+    const aq = this.cachedAquaparkProp;
+    if (aq) {
+      const geo = getAquaparkSlideGeometry(aq.tx, aq.ty);
+      const { poolX, poolY, poolW, poolH, towerX, towerY, towerW, p0, p1, p2, p3 } = geo;
+      const wx = poolX + 6;
+      const wy = poolY + 6;
+      const ww = poolW - 12;
+      const wh = poolH - 12;
+
+      ctx.strokeStyle = 'rgba(186,230,253,0.34)';
+      ctx.lineWidth = 2;
+      for (let ci = 0; ci < 3; ci++) {
+        const cy = wy + 12 + ci * 18;
+        const off = Math.sin(t * 1.4 + ci * 1.9) * 6;
+        ctx.beginPath();
+        ctx.moveTo(wx + 12 + off, cy);
+        ctx.bezierCurveTo(wx + ww * 0.35, cy - 5, wx + ww * 0.65, cy + 5, wx + ww - 12 + off, cy);
+        ctx.stroke();
+      }
+
+      const bob1 = Math.sin(t * 2.5) * 1.7;
+      const fx1 = wx + ww - 20;
+      const fy1 = wy + wh - 17 + bob1;
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.arc(fx1, fy1, 8.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fff1f2';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(fx1, fy1, 5.8, t * 0.35, t * 0.35 + Math.PI * 0.8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(fx1, fy1, 5.8, t * 0.35 + Math.PI, t * 0.35 + Math.PI * 1.8);
+      ctx.stroke();
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath();
+      ctx.arc(fx1, fy1, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      const bx1 = wx + 18;
+      const by1 = wy + 18 + Math.cos(t * 2.2) * 1.4;
+      for (let bi = 0; bi < 4; bi++) {
+        ctx.fillStyle = bi % 2 === 0 ? (bi === 0 ? '#facc15' : '#ef4444') : '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(bx1, by1);
+        ctx.arc(bx1, by1, 5, (bi * Math.PI) / 2, ((bi + 1) * Math.PI) / 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      const r1 = 6 + ((t * 16) % 13);
+      ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(p3.x, p3.y, r1 * 1.35, r1 * 0.62, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const sp = state.aquaSplashProgress ?? 0;
+      if (sp > 0) {
+        const k = 1 - sp;
+        ctx.strokeStyle = `rgba(255,255,255,${(sp * 0.96).toFixed(2)})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(p3.x, p3.y + 2, 10 + k * 30, 6 + k * 15, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let di = 0; di < 8; di++) {
+          const ang = (di / 8) * Math.PI * 2 + 0.15;
+          const dist = 7 + k * 26;
+          const dxp = p3.x + Math.cos(ang) * dist;
+          const dyp = p3.y + Math.sin(ang) * dist * 0.55 - Math.sin(k * Math.PI) * 16;
+          ctx.fillStyle = di % 2 === 0 ? `rgba(255,255,255,${sp.toFixed(2)})` : `rgba(125,211,252,${sp.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(dxp, dyp, 3 * (0.35 + sp * 0.65), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([8, 12]);
+      ctx.lineDashOffset = -t * 42;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineCap = 'butt';
+
+      const matY = towerY + 6;
+      const pulse = (t * 4) % 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      const mcx = towerX + towerW / 2;
+      ctx.beginPath();
+      ctx.moveTo(mcx - 5, matY + 3 + pulse * 1.4);
+      ctx.lineTo(mcx, matY + 8 + pulse * 1.4);
+      ctx.lineTo(mcx + 5, matY + 3 + pulse * 1.4);
+      ctx.stroke();
 
       if (Math.hypot(state.player.x - geo.padX, state.player.y - (geo.poolY + 10)) < 250) {
         tags.push({ wx: towerX + towerW / 2, wy: towerY - 12, text: 'Sürüş ↓', accent: '#38bdf8', size: 'sm' });
@@ -889,58 +1022,21 @@ export class WorldRenderer {
         }
       }
     }
-
-    // Lush soft corner trees framing the park
-    const drawParkTree = (tx: number, ty: number, col1: string, col2: string) => {
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.beginPath();
-      ctx.arc(tx + 3, ty + 5, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = col1;
-      ctx.beginPath();
-      ctx.arc(tx, ty, 15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = col2;
-      ctx.beginPath();
-      ctx.arc(tx - 4, ty - 4, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(254,249,195,0.35)';
-      ctx.beginPath();
-      ctx.arc(tx - 6, ty - 6, 5, 0, Math.PI * 2);
-      ctx.fill();
-    };
-    drawParkTree(x + 8, y + 6, '#15803d', '#22c55e');
-    drawParkTree(x + w - 6, y + 6, '#15803d', '#22c55e');
-    drawParkTree(x + 8, y + h - 4, '#166534', '#22c55e');
-    drawParkTree(x + w - 6, y + h - 4, '#166534', '#22c55e');
-
-    // Warm glowing park path bollards along the center promenade
-    const bollards: Array<[number, number]> = [
-      [promX - 2, y + 34],
-      [promX + promW + 2, y + 34],
-      [promX - 2, y + h - 34],
-      [promX + promW + 2, y + h - 34],
-    ];
-    for (const [bx, by] of bollards) {
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
-      ctx.beginPath();
-      ctx.arc(bx, by, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(bx, by, 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.restore();
   }
 
   private drawShopInteriors(
     ctx: CanvasRenderingContext2D,
     state: RenderContextState,
-    tags: ScreenTag[]
+    tags: ScreenTag[],
+    minCol: number,
+    maxCol: number,
+    minRow: number,
+    maxRow: number
   ): void {
     for (const plot of state.plots) {
+      if (plot.x + plot.w < minCol || plot.x > maxCol || plot.y + plot.h < minRow || plot.y > maxRow) {
+        continue;
+      }
       // Skip expensive interior details if roof is completely closed
       const isVisibleInterior = plot.roofAlpha < 0.96;
       const showInteriorTags = plot.roofAlpha < 0.45;
@@ -1255,8 +1351,19 @@ export class WorldRenderer {
     });
   }
 
-  private drawProps(ctx: CanvasRenderingContext2D, state: RenderContextState, tags: ScreenTag[]): void {
+  private drawProps(
+    ctx: CanvasRenderingContext2D,
+    state: RenderContextState,
+    tags: ScreenTag[],
+    minCol: number,
+    maxCol: number,
+    minRow: number,
+    maxRow: number
+  ): void {
     for (const p of state.map.props) {
+      if (p.tx + 4 < minCol || p.tx - 1 > maxCol || p.ty + 2 < minRow || p.ty - 1 > maxRow) {
+        continue;
+      }
       const px = p.tx * TILE_SIZE;
       const py = p.ty * TILE_SIZE;
       if (p.kind === 'SHADY_SPOT') {
@@ -1309,12 +1416,21 @@ export class WorldRenderer {
   private drawEntities(
     ctx: CanvasRenderingContext2D,
     state: RenderContextState,
-    tags: ScreenTag[]
+    tags: ScreenTag[],
+    minCol: number,
+    maxCol: number,
+    minRow: number,
+    maxRow: number
   ): void {
     type DrawItem = { y: number; draw: () => void };
     const list: DrawItem[] = [];
+    const viewMinX = (minCol - 2) * TILE_SIZE;
+    const viewMaxX = (maxCol + 2) * TILE_SIZE;
+    const viewMinY = (minRow - 2) * TILE_SIZE;
+    const viewMaxY = (maxRow + 2) * TILE_SIZE;
 
     for (const c of state.customers) {
+      if (c.x < viewMinX || c.x > viewMaxX || c.y < viewMinY || c.y > viewMaxY) continue;
       const cPlot = state.plots.find((p) => p.plotId === c.targetPlotId);
       const hiddenUnderRoof =
         cPlot &&
@@ -1356,6 +1472,7 @@ export class WorldRenderer {
     }
 
     for (const rp of state.remotePlayers) {
+      if (rp.x < viewMinX || rp.x > viewMaxX || rp.y < viewMinY || rp.y > viewMaxY) continue;
       if (
         !rp.isBot &&
         rp.currentPlotId !== null &&
@@ -1450,7 +1567,7 @@ export class WorldRenderer {
     list.push({
       y: state.player.y,
       draw: () => {
-        const aqPool = state.map.props.find((p) => p.kind === 'AQUAPARK');
+        const aqPool = this.cachedAquaparkProp;
         if (aqPool) {
           const g = getAquaparkSlideGeometry(aqPool.tx, aqPool.ty);
           if (
@@ -1537,9 +1654,16 @@ export class WorldRenderer {
   private drawShopRoofs(
     ctx: CanvasRenderingContext2D,
     state: RenderContextState,
-    tags: ScreenTag[]
+    tags: ScreenTag[],
+    minCol: number,
+    maxCol: number,
+    minRow: number,
+    maxRow: number
   ): void {
     for (const plot of state.plots) {
+      if (plot.x + plot.w + 1 < minCol || plot.x - 1 > maxCol || plot.y + plot.h + 1 < minRow || plot.y - 2 > maxRow) {
+        continue;
+      }
       const px = plot.x * TILE_SIZE;
       const py = plot.y * TILE_SIZE;
       const pw = plot.w * TILE_SIZE;
@@ -2201,7 +2325,14 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  private drawNightLighting(ctx: CanvasRenderingContext2D, state: RenderContextState): void {
+  private drawNightLighting(
+    ctx: CanvasRenderingContext2D,
+    state: RenderContextState,
+    minCol: number,
+    maxCol: number,
+    minRow: number,
+    maxRow: number
+  ): void {
     let darkness = 0;
     if (state.gameMinutes > 1080) {
       darkness = Math.min(0.54, ((state.gameMinutes - 1080) / 180) * 0.54);
@@ -2212,33 +2343,32 @@ export class WorldRenderer {
 
     ctx.save();
     ctx.fillStyle = `rgba(6, 10, 18, ${darkness})`;
-    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    ctx.fillRect(
+      minCol * TILE_SIZE,
+      minRow * TILE_SIZE,
+      (maxCol - minCol + 1) * TILE_SIZE,
+      (maxRow - minRow + 1) * TILE_SIZE
+    );
 
     ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, darkness * 0.65);
     for (const p of state.map.props) {
-      if (p.kind === 'LAMP') {
-        const lx = p.tx * TILE_SIZE + 16;
-        const ly = p.ty * TILE_SIZE + 16;
-        const grad = ctx.createRadialGradient(lx, ly, 4, lx, ly, 88);
-        grad.addColorStop(0, `rgba(242, 186, 92, ${darkness * 0.56})`);
-        grad.addColorStop(1, 'rgba(242, 186, 92, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(lx, ly, 88, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      if (p.kind !== 'LAMP') continue;
+      if (p.tx + 3 < minCol || p.tx - 3 > maxCol || p.ty + 3 < minRow || p.ty - 3 > maxRow) continue;
+      const lx = p.tx * TILE_SIZE + 16;
+      const ly = p.ty * TILE_SIZE + 16;
+      ctx.drawImage(this.lampGlowSprite, lx - 88, ly - 88, 176, 176);
     }
+    ctx.globalAlpha = Math.min(1, darkness * 0.42);
     for (const plot of state.plots) {
       if (!plot.ownerId) continue;
+      if (plot.x + plot.w + 4 < minCol || plot.x - 4 > maxCol || plot.y + plot.h + 4 < minRow || plot.y - 4 > maxRow) {
+        continue;
+      }
       const cx = (plot.x + plot.w / 2) * TILE_SIZE;
       const cy = (plot.y + plot.h / 2) * TILE_SIZE;
-      const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, plot.w * 24);
-      grad.addColorStop(0, `rgba(230, 195, 130, ${darkness * 0.34})`);
-      grad.addColorStop(1, 'rgba(230, 195, 130, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, plot.w * 24, 0, Math.PI * 2);
-      ctx.fill();
+      const rad = plot.w * 24;
+      ctx.drawImage(this.plotGlowSprite, cx - rad, cy - rad, rad * 2, rad * 2);
     }
     ctx.restore();
   }
@@ -2262,6 +2392,7 @@ export class WorldRenderer {
 
       const isSign = t.size === 'sign';
       const isMd = t.size === 'md';
+      const sizeKey = isSign ? 's' : isMd ? 'm' : 'n';
       ctx.font = isSign
         ? "700 12.5px 'Baloo 2', 'Nunito', sans-serif"
         : isMd
@@ -2270,31 +2401,34 @@ export class WorldRenderer {
 
       const padX = isSign ? 11 : 8;
       const h = isSign ? 22 : isMd ? 20 : 17;
-      const w = Math.max(t.minWidth ?? 0, Math.ceil(ctx.measureText(t.text).width + padX * 2));
+      const cacheKey = `${sizeKey}|${t.text}`;
+      let measured = this.tagWidthCache.get(cacheKey);
+      if (measured === undefined) {
+        measured = ctx.measureText(t.text).width;
+        if (this.tagWidthCache.size >= 400) this.tagWidthCache.clear();
+        this.tagWidthCache.set(cacheKey, measured);
+      }
+      const w = Math.max(t.minWidth ?? 0, Math.ceil(measured + padX * 2));
       const left = Math.round(sx - w / 2);
       const top = Math.round(sy - h / 2);
 
-      // Soft rounded game tag plate with subtle drop shadow
+      // Soft rounded game tag plate with cheap offset shadow (no shadowBlur, iOS 15 safe!)
       const rad = isSign ? 8 : isMd ? 7 : 6;
-      ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-      ctx.shadowBlur = 6;
-      ctx.shadowOffsetY = 2;
-      ctx.fillStyle = t.bg ?? 'rgba(18, 25, 36, 0.92)';
-      ctx.beginPath();
-      ctx.roundRect(left, top, w, h, rad);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      this.roundRectPath(ctx, left, top + 2, w, h, rad);
       ctx.fill();
-      ctx.restore();
+
+      ctx.fillStyle = t.bg ?? 'rgba(18, 25, 36, 0.92)';
+      this.roundRectPath(ctx, left, top, w, h, rad);
+      ctx.fill();
 
       ctx.strokeStyle = isSign ? t.accent : 'rgba(148, 163, 184, 0.28)';
       ctx.lineWidth = isSign ? 1.5 : 1;
-      ctx.beginPath();
-      ctx.roundRect(left + 0.5, top + 0.5, w - 1, h - 1, rad);
+      this.roundRectPath(ctx, left + 0.5, top + 0.5, w - 1, h - 1, rad);
       ctx.stroke();
 
       ctx.fillStyle = t.accent;
-      ctx.beginPath();
-      ctx.roundRect(left + 4, top + Math.round(h / 2 - 3), 6, 6, 3);
+      this.roundRectPath(ctx, left + 4, top + Math.round(h / 2 - 3), 6, 6, 3);
       ctx.fill();
 
       // Crisp native text shifted slightly right for dot balance
@@ -2367,7 +2501,7 @@ export class WorldRenderer {
         park.w * TILE_SIZE * sx,
         park.h * TILE_SIZE * sy
       );
-      const aq = state.map.props.find((p) => p.kind === 'AQUAPARK');
+      const aq = this.cachedAquaparkProp;
       if (aq) {
         const g = getAquaparkSlideGeometry(aq.tx, aq.ty);
         ctx.fillStyle = '#38bdf8';
