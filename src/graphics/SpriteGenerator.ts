@@ -1,3 +1,4 @@
+import type { SkinStyleVariant } from '../data/cosmeticsCatalog';
 import { TILE_SIZE } from '../data/neighborhoodMap';
 import { Direction } from '../types/models';
 
@@ -515,21 +516,83 @@ export class SpriteAtlas {
     walkFrame: number,
     palette: CharacterPalette,
     scale = 1,
-    badgeKind?: 'FOUNDER' | 'VIZIER' | 'GITHUB' | 'OG' | 'WINTER' | 'IDEA',
-    styleVariant?: 'FORGE' | 'OASIS' | 'MARBLE' | 'APEX'
+    badgeKind?: 'FOUNDER' | 'VIZIER' | 'GITHUB' | 'OG' | 'OG_ROSE' | 'WINTER' | 'IDEA',
+    styleVariant?: SkinStyleVariant,
+    timeSec = 0
   ): void {
     const bob = Math.abs(Math.sin(walkFrame)) * 1.6;
     const legSwing = Math.sin(walkFrame) * 2.8;
+    const capeSway = Math.sin(walkFrame) * 1.6 + Math.sin(timeSec * 2.6) * 0.7;
+    const auraPulse = 0.5 + 0.5 * Math.sin(timeSec * 3.1);
 
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
+
+    // Royal / Vizier subtle breathing ground aura
+    if (badgeKind === 'FOUNDER') {
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 190, 46, ${0.14 + auraPulse * 0.1})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0.5, 12.5 + auraPulse * 1.6, 5.2 + auraPulse * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 208, 77, ${0.38 + auraPulse * 0.25})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(0, 0.5, 10.6 + auraPulse * 1.1, 4.2 + auraPulse * 0.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (badgeKind === 'VIZIER') {
+      ctx.save();
+      ctx.fillStyle = `rgba(147, 197, 253, ${0.13 + auraPulse * 0.1})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0.5, 12 + auraPulse * 1.4, 5 + auraPulse * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(203, 213, 225, ${0.36 + auraPulse * 0.22})`;
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.ellipse(0, 0.5, 10.2 + auraPulse * 1, 4 + auraPulse * 0.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Elliptical ground shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
     ctx.beginPath();
     ctx.ellipse(0, 0, 8.5, 3.4, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Flowing Royal / Vizier Cape behind torso when facing front/sides
+    if (badgeKind === 'FOUNDER' && dir !== 'up') {
+      ctx.fillStyle = '#7f1220';
+      ctx.beginPath();
+      ctx.moveTo(-8.2, -20.6 - bob);
+      ctx.lineTo(8.2, -20.6 - bob);
+      ctx.lineTo(11.4 + capeSway * 0.4, -3.2 - bob * 0.4);
+      ctx.lineTo(-11.4 + capeSway * 0.4, -3.2 - bob * 0.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffbe2e';
+      ctx.lineWidth = 1.05;
+      ctx.stroke();
+      // Ermine white trim hints near hem
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-10.2 + capeSway * 0.35, -5.2 - bob * 0.4, 20.4, 1.5);
+    } else if (badgeKind === 'VIZIER' && dir !== 'up') {
+      ctx.fillStyle = '#152542';
+      ctx.beginPath();
+      ctx.moveTo(-8.1, -20.6 - bob);
+      ctx.lineTo(8.1, -20.6 - bob);
+      ctx.lineTo(10.8 + capeSway * 0.35, -3.6 - bob * 0.4);
+      ctx.lineTo(-10.8 + capeSway * 0.35, -3.6 - bob * 0.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillRect(-9.6 + capeSway * 0.3, -5.2 - bob * 0.4, 19.2, 1.2);
+    }
 
     // Trousers / legs
     ctx.fillStyle = palette.pants;
@@ -554,17 +617,141 @@ export class SpriteAtlas {
       ctx.fillRect(-2.2, -20 - bob, 4.4, 9.5);
     }
     if (badgeKind === 'FOUNDER') {
-      // Gold founder trim stripes along jacket edges
-      ctx.fillStyle = '#ffbe2e';
-      ctx.fillRect(-7.5, -20.5 - bob, 1.5, 12.5);
-      ctx.fillRect(6, -20.5 - bob, 1.5, 12.5);
-      ctx.fillRect(-7.5, -9.2 - bob, 15, 1.2);
+      if (dir === 'up') {
+        // Full crimson velvet royal cloak with golden embroidered crest on back
+        ctx.fillStyle = '#8b1525';
+        ctx.beginPath();
+        ctx.moveTo(-8.6, -20.8 - bob);
+        ctx.lineTo(8.6, -20.8 - bob);
+        ctx.lineTo(11.6 + capeSway * 0.45, -2.5 - bob * 0.4);
+        ctx.lineTo(-11.6 + capeSway * 0.45, -2.5 - bob * 0.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffbe2e';
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+        // Gold vertical spine trim & diamond emblem
+        ctx.fillStyle = '#ffbe2e';
+        ctx.fillRect(-0.8 + capeSway * 0.2, -19 - bob, 1.6, 13.5);
+        ctx.beginPath();
+        ctx.moveTo(capeSway * 0.2, -16 - bob);
+        ctx.lineTo(3.2 + capeSway * 0.2, -12.5 - bob);
+        ctx.lineTo(capeSway * 0.2, -9 - bob);
+        ctx.lineTo(-3.2 + capeSway * 0.2, -12.5 - bob);
+        ctx.closePath();
+        ctx.fill();
+        // Ermine trim hem
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-10.6 + capeSway * 0.4, -4.8 - bob * 0.4, 21.2, 2);
+      } else {
+        // Royal crimson inner vest + 24K gold double trim + sash + crest medallion
+        ctx.fillStyle = '#9b1c2c';
+        ctx.fillRect(-2.8, -20.2 - bob, 5.6, 11.4);
+        // Diagonal royal sash
+        ctx.strokeStyle = '#ffbe2e';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(-6.8, -19.8 - bob);
+        ctx.lineTo(6.6, -9.6 - bob);
+        ctx.stroke();
+        ctx.strokeStyle = '#b91c1c';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(-6.8, -19.8 - bob);
+        ctx.lineTo(6.6, -9.6 - bob);
+        ctx.stroke();
+        // Gold trim edges & belt
+        ctx.fillStyle = '#ffbe2e';
+        ctx.fillRect(-7.5, -20.5 - bob, 1.6, 12.5);
+        ctx.fillRect(5.9, -20.5 - bob, 1.6, 12.5);
+        ctx.fillRect(-7.6, -9.8 - bob, 15.2, 1.8);
+        // White-gold royal collar
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(-4.6, -21 - bob, 9.2, 1.6);
+        // Gold royal crest medallion with ruby core
+        ctx.fillStyle = '#ffbe2e';
+        ctx.fillRect(-2.1, -17.3 - bob, 4.2, 4.2);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-1.1, -16.3 - bob, 2.2, 2.2);
+        // Ornate gold shoulder epaulets
+        ctx.fillStyle = '#ffd04d';
+        ctx.fillRect(-9.2, -21.2 - bob, 4.4, 2.6);
+        ctx.fillRect(4.8, -21.2 - bob, 4.4, 2.6);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(-8.8, -19.2 - bob, 3.6, 0.9);
+        ctx.fillRect(5.2, -19.2 - bob, 3.6, 0.9);
+      }
     } else if (badgeKind === 'VIZIER') {
-      // Brushed silver/gray vizier trim stripes along jacket edges
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(-7.5, -20.5 - bob, 1.5, 12.5);
-      ctx.fillRect(6, -20.5 - bob, 1.5, 12.5);
-      ctx.fillRect(-7.5, -9.2 - bob, 15, 1.2);
+      if (dir === 'up') {
+        // Full midnight sapphire Vizier mantle with silver crescent-star emblem
+        ctx.fillStyle = '#172947';
+        ctx.beginPath();
+        ctx.moveTo(-8.4, -20.8 - bob);
+        ctx.lineTo(8.4, -20.8 - bob);
+        ctx.lineTo(11 + capeSway * 0.4, -2.8 - bob * 0.4);
+        ctx.lineTo(-11 + capeSway * 0.4, -2.8 - bob * 0.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#dbeafe';
+        ctx.lineWidth = 1.15;
+        ctx.stroke();
+        // Silver crescent emblem
+        ctx.fillStyle = '#dbeafe';
+        ctx.beginPath();
+        ctx.arc(capeSway * 0.2, -12.6 - bob, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#172947';
+        ctx.beginPath();
+        ctx.arc(1.2 + capeSway * 0.2, -13.1 - bob, 2.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(1.5 + capeSway * 0.2, -14.2 - bob, 1.5, 1.5);
+        // Silver trim hem
+        ctx.fillStyle = '#93c5fd';
+        ctx.fillRect(-10.1 + capeSway * 0.35, -4.9 - bob * 0.4, 20.2, 1.6);
+      } else {
+        // Midnight sapphire Vizier robe + brushed platinum edges + ceremonial sash + 8-point seal
+        ctx.fillStyle = '#1e3a5f';
+        ctx.fillRect(-2.8, -20.2 - bob, 5.6, 11.4);
+        // Ceremonial sapphire-silver diagonal sash
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(6.6, -19.8 - bob);
+        ctx.lineTo(-6.6, -9.6 - bob);
+        ctx.stroke();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(6.6, -19.8 - bob);
+        ctx.lineTo(-6.6, -9.6 - bob);
+        ctx.stroke();
+        // Brushed platinum borders & belt
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(-7.5, -20.5 - bob, 1.6, 12.5);
+        ctx.fillRect(5.9, -20.5 - bob, 1.6, 12.5);
+        ctx.fillRect(-7.6, -9.8 - bob, 15.2, 1.7);
+        // Silver collar
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(-4.6, -21 - bob, 9.2, 1.5);
+        // 8-point Vizier seal medallion with sapphire core
+        ctx.save();
+        ctx.translate(0, -15.2 - bob);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-2.2, -2.2, 4.4, 4.4);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillRect(-2.2, -2.2, 4.4, 4.4);
+        ctx.restore();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-1.1, -16.3 - bob, 2.2, 2.2);
+        // Platinum shoulder epaulets
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-9, -21.1 - bob, 4.2, 2.4);
+        ctx.fillRect(4.8, -21.1 - bob, 4.2, 2.4);
+        ctx.fillStyle = '#60a5fa';
+        ctx.fillRect(-8.6, -19.3 - bob, 3.4, 0.8);
+        ctx.fillRect(5.2, -19.3 - bob, 3.4, 0.8);
+      }
     } else if (badgeKind === 'GITHUB') {
       // Crisp black-and-white shoulder trim + Octocat emblem
       ctx.fillStyle = '#f0f6fc';
@@ -597,9 +784,9 @@ export class SpriteAtlas {
       // Lower torso/tentacle base
       ctx.fillRect(-1.7, -13.1 - bob, 3.4, 2.2);
       ctx.fillRect(-3, -12.2 - bob, 1.5, 1.1);
-    } else if (badgeKind === 'OG') {
-      // Turquoise-gold diamond emblem
-      ctx.fillStyle = '#4fd1c5';
+    } else if (badgeKind === 'OG' || badgeKind === 'OG_ROSE') {
+      // Diamond emblem (turquoise-gold for OG, pink-gold for OG_ROSE)
+      ctx.fillStyle = badgeKind === 'OG_ROSE' ? '#f472b6' : '#4fd1c5';
       ctx.beginPath();
       ctx.moveTo(0, -17.5 - bob);
       ctx.lineTo(3, -14.2 - bob);
@@ -610,6 +797,10 @@ export class SpriteAtlas {
       ctx.strokeStyle = '#ffd04d';
       ctx.lineWidth = 0.8;
       ctx.stroke();
+      if (badgeKind === 'OG_ROSE') {
+        ctx.fillStyle = '#f9a8d4';
+        ctx.fillRect(-5.6, -21 - bob, 11.2, 1.8);
+      }
     } else if (badgeKind === 'IDEA') {
       // Dark navy innovator jacket with crisp amber lightbulb chest emblem
       ctx.fillStyle = '#fbbf24';
@@ -675,6 +866,86 @@ export class SpriteAtlas {
       ctx.fillRect(-7.5, -20.5 - bob, 15, 1.5);
       ctx.fillRect(-4.6, -20.2 - bob, 1.6, 11.8);
       ctx.fillRect(3, -20.2 - bob, 1.6, 11.8);
+    } else if (styleVariant === 'SOVEREIGN') {
+      // Crimson waistcoat, gold lapels & belt
+      ctx.fillStyle = '#7a1c28';
+      ctx.fillRect(-2.8, -20.2 - bob, 5.6, 11.2);
+      ctx.fillStyle = '#ffd04d';
+      ctx.fillRect(-7.5, -20.5 - bob, 1.6, 12.5);
+      ctx.fillRect(5.9, -20.5 - bob, 1.6, 12.5);
+      ctx.fillRect(-7.5, -10.2 - bob, 15, 1.6);
+      ctx.fillStyle = '#141923';
+      ctx.fillRect(-1.8, -10.6 - bob, 3.6, 2.2);
+    } else if (styleVariant === 'PLATINUM') {
+      // Frost-cyan collar, crystalline shoulder trim & chest core
+      ctx.fillStyle = '#7de2ff';
+      ctx.fillRect(-8, -20.8 - bob, 4.2, 2.2);
+      ctx.fillRect(3.8, -20.8 - bob, 4.2, 2.2);
+      ctx.fillRect(-7.5, -10 - bob, 15, 1.4);
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(-2.2, -17.5 - bob, 4.4, 4.4);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(-1, -16.3 - bob, 2, 2);
+    } else if (styleVariant === 'RUBY') {
+      // Antique bronze epaulets & glowing ruby chest emblem
+      ctx.fillStyle = '#e5913e';
+      ctx.fillRect(-8, -20.8 - bob, 4.2, 2.3);
+      ctx.fillRect(3.8, -20.8 - bob, 4.2, 2.3);
+      ctx.fillRect(-7.5, -10.2 - bob, 15, 1.3);
+      ctx.fillStyle = '#e11d48';
+      ctx.fillRect(-2, -17.2 - bob, 4, 4);
+      ctx.fillStyle = '#fda4af';
+      ctx.fillRect(-0.8, -16.4 - bob, 1.6, 1.6);
+    } else if (styleVariant === 'EMERALD') {
+      // Gold-trimmed emerald jacket & emerald gem
+      ctx.fillStyle = '#ffd04d';
+      ctx.fillRect(-7.5, -20.5 - bob, 1.4, 12.5);
+      ctx.fillRect(6.1, -20.5 - bob, 1.4, 12.5);
+      ctx.fillRect(-7.5, -10.2 - bob, 15, 1.3);
+      ctx.fillStyle = '#34d399';
+      ctx.fillRect(-2, -17 - bob, 4, 4);
+      ctx.strokeStyle = '#ffd04d';
+      ctx.lineWidth = 0.7;
+      ctx.strokeRect(-2, -17 - bob, 4, 4);
+    } else if (styleVariant === 'CYBER') {
+      // Crisp cyan tech collar & vertical strip
+      ctx.fillStyle = '#12b8c4';
+      ctx.fillRect(-7.5, -20.5 - bob, 15, 1.6);
+      ctx.fillRect(-1.2, -19 - bob, 2.4, 10.5);
+      ctx.fillStyle = '#cffafe';
+      ctx.fillRect(-6, -15 - bob, 2.6, 1.2);
+      ctx.fillRect(3.4, -15 - bob, 2.6, 1.2);
+    } else if (styleVariant === 'GOLD') {
+      // Sharp gold lapels & dark tie
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(-1.2, -19.8 - bob, 2.4, 9.2);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-7.5, -20.5 - bob, 1.4, 12.5);
+      ctx.fillRect(6.1, -20.5 - bob, 1.4, 12.5);
+    } else if (styleVariant === 'ARCTIC') {
+      // Clean slate architectural coat trim
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-7.5, -20.5 - bob, 15, 1.5);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-7.5, -10.2 - bob, 15, 1.4);
+    } else if (styleVariant === 'COBALT') {
+      // Cobalt engineer badge stripe & pocket
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillRect(-7.5, -13.2 - bob, 15, 1.4);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(2.4, -18.2 - bob, 3.2, 2.2);
+    } else if (styleVariant === 'CRIMSON') {
+      // Overclock crimson stripe & silver zip
+      ctx.fillStyle = '#f87171';
+      ctx.fillRect(-7.5, -20.5 - bob, 15, 1.4);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-0.8, -20 - bob, 1.6, 11.5);
+    } else if (styleVariant === 'SLATE') {
+      // Director tie & slate pocket trim
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-1.1, -19.8 - bob, 2.2, 8.8);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(-7.5, -10.1 - bob, 15, 1.2);
     }
     ctx.strokeStyle =
       badgeKind === 'FOUNDER'
@@ -699,10 +970,19 @@ export class SpriteAtlas {
     ctx.lineWidth = badgeKind === 'FOUNDER' || badgeKind === 'VIZIER' || badgeKind === 'GITHUB' || badgeKind === 'WINTER' || badgeKind === 'IDEA' || styleVariant ? 0.9 : 0.8;
     ctx.strokeRect(-7.5, -20.5 - bob, 15, 12.5);
 
-    // Arms & hands
+    // Arms & hands (with royal/vizier gold/silver cuffs)
     ctx.fillStyle = palette.jacket;
     ctx.fillRect(-10, -19.5 - bob - legSwing * 0.25, 2.8, 8.5);
     ctx.fillRect(7.2, -19.5 - bob + legSwing * 0.25, 2.8, 8.5);
+    if (badgeKind === 'FOUNDER') {
+      ctx.fillStyle = '#ffbe2e';
+      ctx.fillRect(-10, -12.6 - bob - legSwing * 0.25, 2.8, 1.5);
+      ctx.fillRect(7.2, -12.6 - bob + legSwing * 0.25, 2.8, 1.5);
+    } else if (badgeKind === 'VIZIER') {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-10, -12.6 - bob - legSwing * 0.25, 2.8, 1.4);
+      ctx.fillRect(7.2, -12.6 - bob + legSwing * 0.25, 2.8, 1.4);
+    }
     ctx.fillStyle = palette.skin;
     ctx.fillRect(-9.8, -11.2 - bob - legSwing * 0.25, 2.4, 2.2);
     ctx.fillRect(7.4, -11.2 - bob + legSwing * 0.25, 2.4, 2.2);
@@ -736,39 +1016,75 @@ export class SpriteAtlas {
     }
 
     if (badgeKind === 'FOUNDER') {
-      // Sharp 3-point gold crown above head
-      const cy = -32.6 - bob;
+      // 5-point jewel-encrusted Imperial King Crown with crimson velvet liner
+      const cy = -32.4 - bob;
+      ctx.fillStyle = '#8b1525';
+      ctx.fillRect(-4.9, cy - 3.6, 9.8, 3.6);
       ctx.fillStyle = '#ffbe2e';
-      ctx.strokeStyle = '#92610c';
+      ctx.strokeStyle = '#92400e';
       ctx.lineWidth = 0.85;
       ctx.beginPath();
-      ctx.moveTo(-5.2, cy);
-      ctx.lineTo(-5.2, cy - 5.2);
-      ctx.lineTo(-2.1, cy - 2.6);
-      ctx.lineTo(0, cy - 6.6);
-      ctx.lineTo(2.1, cy - 2.6);
-      ctx.lineTo(5.2, cy - 5.2);
-      ctx.lineTo(5.2, cy);
+      ctx.moveTo(-6.2, cy);
+      ctx.lineTo(-6.6, cy - 6.2);
+      ctx.lineTo(-3.4, cy - 3.2);
+      ctx.lineTo(-2.1, cy - 7.1);
+      ctx.lineTo(-0.9, cy - 3.8);
+      ctx.lineTo(0, cy - 8.6);
+      ctx.lineTo(0.9, cy - 3.8);
+      ctx.lineTo(2.1, cy - 7.1);
+      ctx.lineTo(3.4, cy - 3.2);
+      ctx.lineTo(6.6, cy - 6.2);
+      ctx.lineTo(6.2, cy);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      // Crown jewel band (emerald - ruby - sapphire)
+      ctx.fillStyle = '#10b981';
+      ctx.fillRect(-4.1, cy - 2.1, 1.6, 1.5);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-1, cy - 2.3, 2, 1.8);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(2.5, cy - 2.1, 1.6, 1.5);
+      // Center tip pearl / shine
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(-0.8, cy - 9.2, 1.6, 1.2);
     } else if (badgeKind === 'VIZIER') {
-      // Sharp 3-point silver/gray crown above head (Vizier counterpart of Founder)
-      const cy = -32.6 - bob;
-      ctx.fillStyle = '#d8e1ec';
-      ctx.strokeStyle = '#64748b';
+      // Ornate two-tier Platinum-Sapphire Vizier Diadem Crown
+      const cy = -32.4 - bob;
+      ctx.fillStyle = '#1e3a5f';
+      ctx.fillRect(-4.6, cy - 3.5, 9.2, 3.5);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.strokeStyle = '#475569';
       ctx.lineWidth = 0.85;
       ctx.beginPath();
-      ctx.moveTo(-5.2, cy);
-      ctx.lineTo(-5.2, cy - 5.2);
-      ctx.lineTo(-2.1, cy - 2.6);
-      ctx.lineTo(0, cy - 6.6);
-      ctx.lineTo(2.1, cy - 2.6);
-      ctx.lineTo(5.2, cy - 5.2);
-      ctx.lineTo(5.2, cy);
+      ctx.moveTo(-5.8, cy);
+      ctx.lineTo(-6, cy - 5.4);
+      ctx.lineTo(-2.8, cy - 2.9);
+      ctx.lineTo(0, cy - 7.6);
+      ctx.lineTo(2.8, cy - 2.9);
+      ctx.lineTo(6, cy - 5.4);
+      ctx.lineTo(5.8, cy);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      // Sapphire center & side gems
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-1.1, cy - 2.4, 2.2, 1.9);
+      ctx.fillStyle = '#93c5fd';
+      ctx.fillRect(-4, cy - 2.0, 1.5, 1.3);
+      ctx.fillRect(2.5, cy - 2.0, 1.5, 1.3);
+      // Delicate silver top finial
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(-0.7, cy - 8.6, 1.4, 1.3);
+    } else if (styleVariant === 'PLATINUM' && dir !== 'up') {
+      ctx.fillStyle = '#7de2ff';
+      ctx.fillRect(-5.2, -26.5 - bob, 10.4, 1.8);
+    } else if (styleVariant === 'GOLD' && dir === 'down') {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-4.8, -26.6 - bob, 3.8, 2.2);
+      ctx.fillRect(1, -26.6 - bob, 3.8, 2.2);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-1, -26 - bob, 2, 0.8);
     } else if (badgeKind === 'IDEA') {
       // Crisp glowing amber lightbulb floating above head (distinct from Founder crown)
       const by = -36.5 - bob;

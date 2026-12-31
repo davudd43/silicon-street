@@ -5,6 +5,7 @@ import {
   getSpecsByCategory,
 } from '../data/hardwareCatalog';
 import { MARKET_NEWS_POOL } from '../data/dialogues';
+import { CATEGORY_FAULTS } from './DiagnosticsSystem';
 import {
   AuctionLot,
   FaultType,
@@ -87,26 +88,20 @@ export function generateUsedHardwareItem(options?: {
   let disguisedAsSpecId: string | undefined;
 
   const r = Math.random();
+  const catFaults = CATEGORY_FAULTS[spec.category] ?? ['DRY_PASTE'];
   if (allowFake && spec.category === 'GPU' && getDisguisePair(spec.id) && r < 0.24) {
     fault = 'FAKE_SILICON_DIE';
     disguisedAsSpecId = getDisguisePair(spec.id);
-  } else if (r < 0.42) {
-    fault = 'DRY_PASTE';
-  } else if (r < 0.56) {
-    fault = 'BLOWN_CAPACITOR';
-  } else if (r < 0.68 && (spec.category === 'GPU' || spec.category === 'MOTHERBOARD')) {
-    fault = 'BURNT_VRM';
-  } else if (r < 0.78 && (spec.category === 'GPU' || spec.category === 'MOTHERBOARD')) {
-    fault = 'CORRUPT_BIOS';
-  } else if (r < 0.85 && spec.category === 'GPU') {
-    fault = 'DEGRADED_VRAM';
+  } else if (r < 0.78) {
+    fault = catFaults[Math.floor(Math.random() * catFaults.length)];
   }
 
+  const easyFaults = new Set<FaultType>(['DRY_PASTE', 'OXIDIZED_CONTACTS', 'DUSTY_FILTER', 'DEAD_FAN']);
   const condition =
     fault === 'NONE'
       ? 78 + Math.floor(Math.random() * 20)
-      : fault === 'DRY_PASTE'
-        ? 62 + Math.floor(Math.random() * 20)
+      : easyFaults.has(fault)
+        ? 64 + Math.floor(Math.random() * 20)
         : 32 + Math.floor(Math.random() * 34);
 
   return {

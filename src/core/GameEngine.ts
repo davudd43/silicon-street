@@ -9,9 +9,11 @@ import {
   WORLD_WIDTH,
   buildNeighborhoodMap,
   createInitialPlots,
+  getAquaparkSlideGeometry,
   getDoorEntryPixel,
   getPlotAtPixel,
   getShopFurniture,
+  sampleCubicBezier,
 } from '../data/neighborhoodMap';
 import { soundEngine } from '../audio/SoundEngine';
 import { WorldRenderer } from '../graphics/Renderer';
@@ -167,6 +169,16 @@ export class GameEngine {
   private policeBannerTimer: number | null = null;
   private speedBoostTimer = 0;
   private speedBoostMult = 1;
+  private aquaSlideState: {
+    t: number;
+    dur: number;
+    p0: { x: number; y: number };
+    p1: { x: number; y: number };
+    p2: { x: number; y: number };
+    p3: { x: number; y: number };
+  } | null = null;
+  private aquaSlideCooldown = 0;
+  private aquaSplashTimer = 0;
   private activeNews: MarketNewsEvent | null = null;
   private marketMultipliers: Record<PartCategory, number>;
 
@@ -204,9 +216,17 @@ export class GameEngine {
   private activeModal: ModalKind = 'NONE';
   private lastRenderedModal: ModalKind = 'NONE';
   private toastTimer: number | null = null;
+  private notificationsEnabled = (() => {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem('silicon_street_notifications_enabled') === '1';
+    } catch {
+      return false;
+    }
+  })();
   private activeErpTab: ErpTab = 'BRANCHES';
-  private activeCatalogTab: CatalogTab = 'GPU';
+  private activeCatalogTab: CatalogTab = 'BASICS';
   private activeStoreTab: StoreTab = 'SHOP_THEME';
+  private desktopMenuOpen = false;
   private founderAccounts: FounderAccountRow[] = [];
   private founderLoading = false;
   private pendingOgGift = false;
@@ -304,9 +324,13 @@ export class GameEngine {
         }
       },
       onTradeMessage: (msg, isHistory) => this.pushTradeMessage(msg, false, Boolean(isHistory)),
-      onPlotClaimed: (plotId, ownerId, ownerName, branchName) => {
+      onPlotClaimed: (plotId, ownerId, ownerName, branchName, floors) => {
         const plot = this.plots.find((p) => p.plotId === plotId);
         if (!plot) return;
+        if (typeof floors === 'number' && floors >= 1) {
+          plot.floors = Math.max(1, Math.min(3, Math.floor(floors)));
+          plot.maxShelves = getEffectiveMaxShelves(plot);
+        }
         if (ownerId === this.player.id) {
           plot.ownerId = ownerId;
           plot.ownerName = ownerName;
@@ -328,6 +352,15 @@ export class GameEngine {
           plot.themeId = theme.id;
         }
       },
+      onPlotFloorsChanged: (plotId, floors) => {
+        const plot = this.plots.find((p) => p.plotId === plotId);
+        if (!plot) return;
+        plot.floors = Math.max(1, Math.min(3, Math.floor(floors)));
+        plot.maxShelves = getEffectiveMaxShelves(plot);
+        if (this.player.activePlotId === plotId) {
+          this.renderFloorSwitcher();
+        }
+      },
       onPlotReleased: (plotId) => {
         const plot = this.plots.find((p) => p.plotId === plotId);
         if (!plot) return;
@@ -337,6 +370,8 @@ export class GameEngine {
         plot.ownerId = null;
         plot.ownerName = '';
         plot.branchName = '';
+        plot.floors = 1;
+        plot.maxShelves = getEffectiveMaxShelves(plot);
         plot.staff = { cashier: false, technician: false, manager: false, stocker: false, assembler: false };
         plot.disabledStaff = {};
         plot.wallColor = '#36414f';
@@ -372,7 +407,8 @@ export class GameEngine {
         this.supabase.broadcastPlayer(
           this.player,
           this.plots.filter((p) => p.isPlayerOwned).length,
-          true
+          true,
+          this.activeShopFloor
         );
         if (this.activeModal === 'STORE') this.renderActiveModal();
         this.save(true);
@@ -405,7 +441,8 @@ export class GameEngine {
         this.supabase.broadcastPlayer(
           this.player,
           this.plots.filter((p) => p.isPlayerOwned).length,
-          true
+          true,
+          this.activeShopFloor
         );
         if (this.activeModal === 'STORE') this.renderActiveModal();
         this.save(true);
@@ -539,10 +576,17 @@ export class GameEngine {
       const el = document.getElementById(id);
       if (el) el.innerHTML = svg;
     };
+    setIcon('icon-cash', Icons.cash);
     setIcon('icon-rep', Icons.star);
+    setIcon('icon-clock', Icons.clock);
     setIcon('icon-compass', Icons.compass);
     setIcon('icon-mob-compass', Icons.compass);
     setIcon('icon-mob-menu', Icons.menu);
+    setIcon('icon-desk-menu', Icons.menu);
+    setIcon('icon-desk-chat', Icons.chat);
+    setIcon('icon-desk-guide', Icons.target);
+    setIcon('icon-desk-logout', Icons.logout);
+    setIcon('icon-gift', Icons.gift);
     setIcon('icon-shop', Icons.shop);
     setIcon('icon-catalog', Icons.catalog);
     setIcon('icon-store', Icons.store);
@@ -614,10 +658,12 @@ export class GameEngine {
         raidsFined: 0,
       },
       missions: [
-        { id: 'm1', title: 'Müştərinin kartını yoxla [E]', hint: '', done: false },
-        { id: 'm2', title: 'Xarab RTX 2060 təmir et', hint: '', done: false },
-        { id: 'm3', title: 'İlk kompüteri yığ [B]', hint: '', done: false },
-        { id: 'm4', title: '2-ci filialı aç [I]', hint: '', done: false },
+        { id: 'm1', title: 'İlk detalı yoxla və al [E]', hint: '', done: false },
+        { id: 'm2', title: 'Sadə təmir et', hint: '', done: false },
+        { id: 'm3', title: 'Vitrində ilk satış et [I]', hint: '', done: false },
+        { id: 'm4', title: 'Detalları tanı · Kataloq [K]', hint: '', done: false },
+        { id: 'm5', title: 'İlk kompüteri yığ [B]', hint: '', done: false },
+        { id: 'm6', title: '2-ci filialı aç [I]', hint: '', done: false },
       ],
     };
   }
@@ -670,7 +716,7 @@ export class GameEngine {
     const heavyFaults = ['BURNT_VRM', 'BLOWN_CAPACITOR', 'CORRUPT_BIOS'] as const;
     const mkShady = (
       specId: string,
-      heavyFault?: (typeof heavyFaults)[number] | 'NONE'
+      heavyFault?: (typeof heavyFaults)[number] | 'CORRUPT_SPD' | 'NONE'
     ): HardwareItem => {
       const f = heavyFault ?? (Math.random() < 0.55 ? heavyFaults[Math.floor(Math.random() * heavyFaults.length)] : 'NONE');
       const cond = f === 'NONE' ? 84 + Math.floor(Math.random() * 14) : 20 + Math.floor(Math.random() * 22);
@@ -709,7 +755,7 @@ export class GameEngine {
 
     // 3) Yüksək RAM / Disk / PSU / Custom Loop satıcısı
     this.shadyInventories.core = [
-      mkShady('ram-128-d5-6800', Math.random() < 0.5 ? 'NONE' : 'CORRUPT_BIOS'),
+      mkShady('ram-128-d5-6800', Math.random() < 0.5 ? 'NONE' : 'CORRUPT_SPD'),
       mkShady('st-nvme-4tb-gen5', Math.random() < 0.5 ? 'BLOWN_CAPACITOR' : 'NONE'),
       mkShady('psu-1600-titanium', 'NONE'),
       mkShady('cc-custom-loop', 'NONE'),
@@ -755,6 +801,8 @@ export class GameEngine {
       p.branchName = row.branch_name;
       p.isPlayerOwned = row.owner_id === auth.accountId;
       p.isRivalBot = false;
+      p.floors = Math.max(1, Math.min(3, Math.floor(row.floors ?? 1)));
+      p.maxShelves = getEffectiveMaxShelves(p);
       p.awningColor = p.isPlayerOwned ? '#d9822b' : '#2ea043';
     }
     const firstOwnedPlot = this.plots.find((p) => p.isPlayerOwned);
@@ -822,14 +870,14 @@ export class GameEngine {
     this.initBotRivals();
     this.customers = [];
 
-    // Spawn starter fake-GPU customer inside THIS player's own starter shop (not hardcoded plot #1!)
+    // Spawn a friendly beginner first customer inside THIS player's own starter shop
     const myPlot = this.plots.find((p) => p.plotId === starterId) ?? this.plots.find((p) => p.isPlayerOwned) ?? this.plots[0];
     if (this.isBlocked(this.player.x, this.player.y)) {
       this.player.x = (myPlot.x + myPlot.w / 2) * TILE_SIZE;
       this.player.y = (myPlot.y + myPlot.h / 2 + 0.5) * TILE_SIZE;
     }
     this.guideSteps = getOnboardingStepsForPlot(myPlot);
-    const firstCust = spawnCustomerForPlot(myPlot, this.marketMultipliers, 'SELL_PART', this.player.cash);
+    const firstCust = spawnCustomerForPlot(myPlot, this.marketMultipliers, 'SELL_PART', this.player.cash, this.getPlayerStage());
     const doorAtBottom = myPlot.doorTileY === myPlot.y + myPlot.h - 1;
     firstCust.x = (myPlot.x + 1.5) * TILE_SIZE;
     firstCust.y = (doorAtBottom ? myPlot.y + 4.1 : myPlot.y + 3.1) * TILE_SIZE;
@@ -837,22 +885,21 @@ export class GameEngine {
     firstCust.state = 'WAITING_COUNTER';
     firstCust.dir = 'up';
     firstCust.offeredItem = {
-      uid: nextUid('starter-fake'),
-      specId: 'gpu-rx-580',
-      disguisedAsSpecId: 'gpu-rtx-4070',
-      condition: 74,
+      uid: nextUid('starter-ram'),
+      specId: 'ram-16-d4-3200',
+      condition: 70,
       isUsed: true,
       isTested: false,
       dieInspected: false,
       railsProbed: false,
       stressTested: false,
-      fault: 'FAKE_SILICON_DIE',
+      fault: 'OXIDIZED_CONTACTS',
       undocumented: false,
-      costBasis: 160,
+      costBasis: 45,
     };
-    firstCust.askingPrice = 690;
-    firstCust.minAcceptablePrice = 75;
-    firstCust.dialogue = 'Salam usta! Təmiz RTX 4070 satıram, tələsirəm deyə ucuz (690 ₼) verirəm!';
+    firstCust.askingPrice = 42;
+    firstCust.minAcceptablePrice = 24;
+    firstCust.dialogue = 'Salam usta! 16GB RAM satıram, kontaktı bir az tozlanıb, ucuz (42 ₼) verirəm.';
     this.customers.push(firstCust);
 
     this.cameraX = this.player.x;
@@ -863,6 +910,8 @@ export class GameEngine {
 
     const mobTag = document.getElementById('mob-account-tag');
     if (mobTag) mobTag.textContent = `@${censorProfanity(this.player.name)} · ${myPlot.title}`;
+    const deskTag = document.getElementById('desk-account-tag');
+    if (deskTag) deskTag.textContent = `@${censorProfanity(this.player.name)} · ${myPlot.title}`;
 
     document.getElementById('title-overlay')?.classList.add('hidden');
     this.syncBusyUiClass();
@@ -906,12 +955,12 @@ export class GameEngine {
       return;
     }
     if (dest === 'WHOLESALE') {
-      const ws = MAP_ZONES[0];
+      const ws = MAP_ZONES.find((z) => z.id === 'WHOLESALE')!;
       this.activeWaypoint = {
         label: 'Topdan Anbar (Pasta / Detal)',
-        x: (ws.x + 4.5) * TILE_SIZE,
-        y: (ws.y + 3.5) * TILE_SIZE,
-        color: '#4b8bbe',
+        x: (ws.x + ws.w / 2) * TILE_SIZE,
+        y: (ws.y + ws.h / 2) * TILE_SIZE,
+        color: '#38bdf8',
       };
       this.toast('Topdan Anbar göstərildi — mavi oxu izlə!', 'ok');
     } else if (dest === 'OWN_SHOP') {
@@ -921,7 +970,7 @@ export class GameEngine {
           label: own.branchName || 'Öz Dükanın',
           x: (own.doorTileX + 0.5) * TILE_SIZE,
           y: (own.doorTileY + 0.5) * TILE_SIZE,
-          color: '#d9822b',
+          color: '#f59e0b',
         };
         this.toast('Öz dükanına yol göstərildi.', 'ok');
       }
@@ -932,20 +981,37 @@ export class GameEngine {
           label: 'Məhəllə Parkı (Əyləncələr)',
           x: (park.x + park.w / 2) * TILE_SIZE,
           y: (park.y + 1.5) * TILE_SIZE,
-          color: '#2ea043',
+          color: '#34d399',
         };
         this.toast('Məhəllə Parkına yol göstərildi.', 'ok');
       }
     } else if (dest === 'BACK_ALLEY') {
-      const ba = MAP_ZONES[2];
+      const ba = MAP_ZONES.find((z) => z.id === 'BACK_ALLEY')!;
       this.activeWaypoint = {
         label: 'Arxa Küçə (20:00+)',
-        x: (ba.x + ba.w / 2 - 0.5) * TILE_SIZE,
+        x: (ba.x + ba.w / 2) * TILE_SIZE,
         y: (ba.y + 2.5) * TILE_SIZE,
-        color: '#da3633',
+        color: '#f87171',
       };
       this.toast('Arxa Küçəyə yol göstərildi.', 'ok');
     }
+  }
+
+  private setDesktopMenu(open: boolean): void {
+    this.desktopMenuOpen = open;
+    document.getElementById('desktop-menu-popover')?.classList.toggle('open', open);
+  }
+
+  private getPlayerStage(): 1 | 2 | 3 {
+    const ownedCount = this.plots.filter((p) => p.isPlayerOwned).length;
+    const progress = this.player.stats.partsSold + this.player.stats.repairedCount;
+    if (progress < 3 && this.player.stats.pcsBuilt === 0 && ownedCount === 1) {
+      return 1;
+    }
+    if (this.player.stats.pcsBuilt < 2 && ownedCount === 1 && this.player.stats.partsSold < 8) {
+      return 2;
+    }
+    return 3;
   }
 
   private setMobileDrawer(open: boolean): void {
@@ -1161,10 +1227,15 @@ export class GameEngine {
         authSubmitBtn.disabled = true;
         authSubmitBtn.textContent = 'Yoxlanılır...';
       }
-      const res =
-        this.authMode === 'REGISTER'
-          ? await this.supabase.registerAccount(u, p)
-          : await this.supabase.loginAccount(u, p);
+      let res: AuthResult;
+      try {
+        res =
+          this.authMode === 'REGISTER'
+            ? await this.supabase.registerAccount(u, p)
+            : await this.supabase.loginAccount(u, p);
+      } catch {
+        res = { ok: false, error: 'Şəbəkə xətası baş verdi. Yenidən cəhd et.' };
+      }
       if (authSubmitBtn) {
         authSubmitBtn.disabled = false;
         authSubmitBtn.textContent = this.authMode === 'LOGIN' ? 'Daxil Ol' : 'Qeydiyyatdan Keç';
@@ -1223,24 +1294,59 @@ export class GameEngine {
         }
       });
     });
-    document.getElementById('btn-open-erp')?.addEventListener('click', () => this.openModal('ERP'));
-    document.getElementById('btn-open-catalog')?.addEventListener('click', () => this.openModal('CATALOG'));
-    document.getElementById('btn-open-store')?.addEventListener('click', () => this.openModal('STORE'));
+    document.getElementById('btn-open-erp')?.addEventListener('click', () => { this.setDesktopMenu(false); this.openModal('ERP'); });
+    document.getElementById('btn-open-catalog')?.addEventListener('click', () => { this.setDesktopMenu(false); this.openModal('CATALOG'); });
+    document.getElementById('btn-open-store')?.addEventListener('click', () => { this.setDesktopMenu(false); this.openModal('STORE'); });
     document.getElementById('btn-open-gift')?.addEventListener('click', () => {
+      this.setDesktopMenu(false);
       this.openModal(this.pendingUpdateNotice ? 'UPDATE_NOTICE' : 'GIFT');
     });
     document.getElementById('hud-lowcash')?.addEventListener('click', () => {
       this.activeErpTab = 'RECOVERY';
       this.openModal('ERP');
     });
-    document.getElementById('btn-open-leaderboard')?.addEventListener('click', () => this.openLeaderboard());
-    document.getElementById('btn-open-friends')?.addEventListener('click', () => this.openFriends());
-    document.getElementById('btn-open-ideas')?.addEventListener('click', () => this.openIdeas());
-    document.getElementById('btn-open-notes')?.addEventListener('click', () => this.openModal('RELEASE_NOTES'));
-    document.getElementById('btn-open-network')?.addEventListener('click', () => this.openModal('NETWORK'));
-    document.getElementById('btn-open-guide')?.addEventListener('click', () => {
-      this.closeModal();
-      this.openGuide(0);
+    document.getElementById('hud-objective')?.addEventListener('click', () => {
+      const next = this.player.missions.find((m) => !m.done);
+      if (!next) return;
+      if (next.id === 'm3') { this.activeErpTab = 'INVENTORY'; this.openModal('ERP'); }
+      else if (next.id === 'm4') { this.activeCatalogTab = 'BASICS'; this.openModal('CATALOG'); }
+      else if (next.id === 'm5') { this.activeCustomerId = null; this.openModal('PC_BUILDER'); }
+      else if (next.id === 'm6') { this.activeErpTab = 'BRANCHES'; this.openModal('ERP'); }
+      else { this.setWaypoint('OWN_SHOP'); this.toast('Müştəri və ya test stendinə yaxınlaşıb [E] bas.', 'info'); }
+    });
+    document.getElementById('btn-open-leaderboard')?.addEventListener('click', () => { this.setDesktopMenu(false); this.openLeaderboard(); });
+    document.getElementById('btn-open-friends')?.addEventListener('click', () => { this.setDesktopMenu(false); this.openFriends(); });
+    document.getElementById('btn-desktop-menu')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setDesktopMenu(!this.desktopMenuOpen);
+    });
+    document.getElementById('btn-desk-menu-close')?.addEventListener('click', () => this.setDesktopMenu(false));
+    document.addEventListener('click', (e) => {
+      if (!this.desktopMenuOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('#desktop-menu-popover') && !target?.closest('#btn-desktop-menu')) {
+        this.setDesktopMenu(false);
+      }
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-desk]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.desk;
+        this.setDesktopMenu(false);
+        if (act === 'IDEAS') this.openIdeas();
+        else if (act === 'NOTES') this.openModal('RELEASE_NOTES');
+        else if (act === 'CHAT') {
+          const chatEl = document.getElementById('hud-chat');
+          if (chatEl?.classList.contains('open')) this.closeChatDrawer();
+          else this.openChatDrawer();
+        }
+        else if (act === 'GUIDE') { this.closeModal(); this.openGuide(0); }
+        else if (act === 'SETTINGS') this.openModal('SETTINGS');
+        else if (act === 'NET') this.openModal('NETWORK');
+        else if (act === 'CODE') {
+          window.open('https://github.com/fazilmemmedzade/silicon-street', '_blank', 'noopener,noreferrer');
+        }
+        else if (act === 'LOGOUT') void this.performLogout();
+      });
     });
     document.getElementById('btn-guide-prev')?.addEventListener('click', () => this.stepGuide(-1));
     document.getElementById('btn-guide-next')?.addEventListener('click', () => this.stepGuide(1));
@@ -1278,8 +1384,8 @@ export class GameEngine {
     this.canvas.height = Math.round(h * dpr);
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
-    this.minimapCanvas.width = Math.round(172 * dpr);
-    this.minimapCanvas.height = Math.round(128 * dpr);
+    this.minimapCanvas.width = Math.round(168 * dpr);
+    this.minimapCanvas.height = Math.round(100 * dpr);
     this.minimapTimer = -1;
   }
 
@@ -1372,7 +1478,7 @@ export class GameEngine {
           (hasVip ? 1.15 : 1);
         const chance = emptyOwned.length > 0 ? 1 : Math.min(0.96, 0.72 * mult);
         if (Math.random() < chance) {
-          this.customers.push(spawnCustomerForPlot(target, this.marketMultipliers, undefined, this.player.cash));
+          this.customers.push(spawnCustomerForPlot(target, this.marketMultipliers, undefined, this.player.cash, this.getPlayerStage()));
         }
       }
     }
@@ -1465,7 +1571,9 @@ export class GameEngine {
     // Sync online presence
     this.supabase.broadcastPlayer(
       this.player,
-      this.plots.filter((p) => p.isPlayerOwned).length
+      this.plots.filter((p) => p.isPlayerOwned).length,
+      false,
+      this.activeShopFloor
     );
 
     // Periodic autosave + HUD refresh
@@ -1478,6 +1586,29 @@ export class GameEngine {
   }
 
   private updatePlayerMovement(dt: number): void {
+    if (this.aquaSlideCooldown > 0) this.aquaSlideCooldown = Math.max(0, this.aquaSlideCooldown - dt);
+    if (this.aquaSplashTimer > 0) this.aquaSplashTimer = Math.max(0, this.aquaSplashTimer - dt);
+
+    if (this.aquaSlideState) {
+      const st = this.aquaSlideState;
+      st.t += dt;
+      const p = Math.min(1, st.t / st.dur);
+      // Smooth S-curve acceleration down the glossy water slide!
+      const ease = p * p * (1.8 - 0.8 * p);
+      const pos = sampleCubicBezier(st.p0, st.p1, st.p2, st.p3, ease);
+      this.player.x = pos.x;
+      this.player.y = pos.y;
+      this.player.dir = 'down';
+      this.player.walkFrame = 0;
+      if (p >= 1) {
+        this.aquaSlideState = null;
+        this.aquaSlideCooldown = 1.1;
+        this.aquaSplashTimer = 0.9;
+        soundEngine.waterSplash();
+      }
+      return;
+    }
+
     let dx = 0;
     let dy = 0;
     if (this.keys.has('w') || this.keys.has('arrowup')) dy -= 1;
@@ -1521,6 +1652,28 @@ export class GameEngine {
       this.player.walkFrame += dt * 11;
       if (Math.abs(dx) > Math.abs(dy)) this.player.dir = dx > 0 ? 'right' : 'left';
       else this.player.dir = dy > 0 ? 'down' : 'up';
+    }
+
+    // Free walk-on Aquapark S-curve water slide: step onto the wooden tower launch mat to slide into the pool!
+    if (!this.aquaSlideState && this.aquaSlideCooldown <= 0) {
+      const aq = this.map.props.find((p) => p.kind === 'AQUAPARK');
+      if (aq) {
+        const g = getAquaparkSlideGeometry(aq.tx, aq.ty);
+        if (Math.abs(this.player.x - g.padX) <= 15 && Math.abs(this.player.y - g.padY) <= 13) {
+          this.moveTarget = null;
+          this.movePath = [];
+          this.aquaSlideState = {
+            t: 0,
+            dur: 0.92,
+            p0: g.p0,
+            p1: g.p1,
+            p2: g.p2,
+            p3: g.p3,
+          };
+          this.player.dir = 'down';
+          soundEngine.waterSplash();
+        }
+      }
     }
   }
 
@@ -1635,6 +1788,26 @@ export class GameEngine {
           }
         }
       } else {
+        const floors = getShopFloors(plot);
+        const viewFloor =
+          this.player.activePlotId === plot.plotId
+            ? Math.max(1, Math.min(floors, this.activeShopFloor))
+            : 1;
+        if (floors >= 2 && this.player.activePlotId === plot.plotId) {
+          for (const f of getShopFurniture(plot, viewFloor)) {
+            if (f.kind === 'STAIRS') {
+              const nextFloor = viewFloor >= floors ? 1 : viewFloor + 1;
+              consider({
+                type: 'FLOOR_STAIRS',
+                label: 'Pilləkən',
+                subLabel: `${nextFloor}F keç`,
+                x: (f.tx + 0.5) * TILE_SIZE,
+                y: (f.ty + 0.5) * TILE_SIZE,
+                plotId: plot.plotId,
+              });
+            }
+          }
+        }
         const centerX = (plot.x + plot.w / 2) * TILE_SIZE;
         const centerY = (plot.y + plot.h / 2) * TILE_SIZE;
         consider({
@@ -1649,13 +1822,15 @@ export class GameEngine {
     }
 
     // Wholesale Desk
-    const ws = MAP_ZONES[0];
+    const ws = MAP_ZONES.find((z) => z.id === 'WHOLESALE')!;
+    const deskX = ws.x + Math.floor(ws.w / 2);
+    const deskY = ws.y + Math.floor(ws.h / 2) + 1;
     consider({
       type: 'WHOLESALE_DESK',
       label: 'Topdan Anbar',
       subLabel: 'Təzə detal',
-      x: (ws.x + 4.5) * TILE_SIZE,
-      y: (ws.y + 3.5) * TILE_SIZE,
+      x: (deskX + 0.5) * TILE_SIZE,
+      y: (deskY + 0.5) * TILE_SIZE,
     });
 
     // Shady Back-Alley Dealers (20:00+, 4 distinct dealers)
@@ -1699,12 +1874,18 @@ export class GameEngine {
     soundEngine.click();
 
     if (t.type === 'FLOOR_STAIRS' && t.plotId) {
-      const plot = this.plots.find((p) => p.plotId === t.plotId && p.isPlayerOwned);
+      const plot = this.plots.find((p) => p.plotId === t.plotId && Boolean(p.ownerId));
       if (plot) {
         const floors = getShopFloors(plot);
         if (floors >= 2) {
           this.activeShopFloor = this.activeShopFloor >= floors ? 1 : this.activeShopFloor + 1;
           this.renderFloorSwitcher();
+          this.supabase.broadcastPlayer(
+            this.player,
+            this.plots.filter((p) => p.isPlayerOwned).length,
+            true,
+            this.activeShopFloor
+          );
           this.toast(`${plot.branchName}: ${FLOOR_NAMES_AZ[this.activeShopFloor]}`, 'info');
         }
       }
@@ -1870,14 +2051,13 @@ export class GameEngine {
       : 0;
     const label = pending > 0 ? (pending > 9 ? '9+' : String(pending)) : '';
     const desk = document.getElementById('ideas-badge');
+    const deskInner = document.getElementById('desk-ideas-badge');
     const mob = document.getElementById('mob-ideas-badge');
-    if (desk) {
-      desk.textContent = label;
-      desk.classList.toggle('visible', pending > 0);
-    }
-    if (mob) {
-      mob.textContent = label;
-      mob.classList.toggle('visible', pending > 0);
+    for (const el of [desk, deskInner, mob]) {
+      if (el) {
+        el.textContent = label;
+        el.classList.toggle('visible', pending > 0);
+      }
     }
   }
 
@@ -2730,6 +2910,7 @@ export class GameEngine {
     plot.floors = status.nextFloor;
     plot.baseMaxShelves = getBaseMaxShelves(plot);
     plot.maxShelves = getEffectiveMaxShelves(plot);
+    void this.supabase.updateBranchFloorsAuthenticated(plotId, plot.floors);
     this.recordExpense(plotId, status.cost);
     soundEngine.cashChime();
     this.toast(
@@ -2846,7 +3027,8 @@ export class GameEngine {
     this.supabase.broadcastPlayer(
       this.player,
       this.plots.filter((p) => p.isPlayerOwned).length,
-      true
+      true,
+      this.activeShopFloor
     );
     soundEngine.cashChime();
     this.toast(`Oyunçu adın dəyişdirildi: @${this.player.name}`, 'ok');
@@ -2920,6 +3102,7 @@ export class GameEngine {
 
   private renderSettingsModal(bodyEl: HTMLElement): void {
     const soundEnabled = !soundEngine.isMuted();
+    const notifEnabled = this.notificationsEnabled;
     bodyEl.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:10px;">
         <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;">
@@ -2929,6 +3112,16 @@ export class GameEngine {
           </div>
           <label class="toggle-switch" title="Səsi aç / bağla">
             <input type="checkbox" id="toggle-sound-setting" ${soundEnabled ? 'checked' : ''} />
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+        <div class="box" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;">
+          <div style="display:flex;flex-direction:column;gap:2px;">
+            <strong style="font-size:13px;color:#f8fafc;">Bildirişlər</strong>
+            <span id="settings-notif-label" class="mono" style="font-size:11px;color:${notifEnabled ? 'var(--accent-green)' : 'var(--text-muted)'};">${notifEnabled ? 'Açıq' : 'Bağlı'}</span>
+          </div>
+          <label class="toggle-switch" title="Bildirişləri aç / bağla">
+            <input type="checkbox" id="toggle-notif-setting" ${notifEnabled ? 'checked' : ''} />
             <span class="toggle-track"></span>
           </label>
         </div>
@@ -2944,6 +3137,30 @@ export class GameEngine {
       if (lbl) {
         lbl.textContent = enabled ? 'Açıq' : 'Bağlı';
         lbl.style.color = enabled ? 'var(--accent-green)' : 'var(--text-muted)';
+      }
+    });
+
+    const notifChk = bodyEl.querySelector<HTMLInputElement>('#toggle-notif-setting');
+    const notifLbl = bodyEl.querySelector<HTMLElement>('#settings-notif-label');
+    notifChk?.addEventListener('change', () => {
+      const enabled = notifChk.checked;
+      this.notificationsEnabled = enabled;
+      try {
+        localStorage.setItem('silicon_street_notifications_enabled', enabled ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      soundEngine.click();
+      if (notifLbl) {
+        notifLbl.textContent = enabled ? 'Açıq' : 'Bağlı';
+        notifLbl.style.color = enabled ? 'var(--accent-green)' : 'var(--text-muted)';
+      }
+      if (!enabled) {
+        if (this.toastTimer !== null) {
+          window.clearTimeout(this.toastTimer);
+          this.toastTimer = null;
+        }
+        document.getElementById('toast-container')?.replaceChildren();
       }
     });
   }
@@ -3127,13 +3344,13 @@ export class GameEngine {
       sections.push(`
         <div class="box" style="border-color:#4fd1c5;background:linear-gradient(135deg, rgba(79,209,197,0.16), rgba(15,23,42,0.35));display:flex;flex-direction:column;gap:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong style="font-size:14px;color:#4fd1c5;">İlk 3 Oyunçu Hədiyyə Paketi</strong>
+            <strong style="font-size:14px;color:#4fd1c5;">Özəl 4-lü Hədiyyə Paketi</strong>
             <span class="tag ok">Özəl OG</span>
           </div>
           <div style="display:flex;flex-direction:column;gap:5px;font-size:12.5px;">
             <div>· <strong class="mono" style="color:var(--accent-green);">+15,000 ₼</strong> Nağd Kassa</div>
             <div>· <strong class="mono" style="color:#ffd04d;">5× RTX 5090 32GB</strong> (100% təzə)</div>
-            <div>· <strong>İlk Üçlük OG</strong> Xarakter Skini + <strong>İlk Üçlük Salonu</strong> Dükan Dizaynı</div>
+            <div>· <strong>Özəl 4-lü OG</strong> Xarakter Skini + <strong>Özəl 4-lü Salonu</strong> Dükan Dizaynı</div>
           </div>
           <button class="btn-primary" id="btn-claim-og-gift" style="padding:9px 14px;font-size:13px;">Hədiyyələri Götür</button>
         </div>
@@ -3193,21 +3410,28 @@ export class GameEngine {
 
     if (this.pendingVizierNotice) {
       const vizierSkin = getPlayerSkin('vizier_skin');
+      const vizierTheme = getShopTheme('vizier_hq');
       sections.push(`
-        <div class="box" style="border-color:#cbd5e1;background:linear-gradient(135deg, #1a2029, #262f3d);display:flex;flex-direction:column;gap:10px;">
+        <div class="box" style="border-color:#93c5fd;background:linear-gradient(135deg, #121824, #1e2a3f);display:flex;flex-direction:column;gap:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong style="font-size:14px;color:#f1f5f9;display:flex;align-items:center;gap:6px;">${VIZIER_CROWN_SVG} Baş Vəzir Skini Sizə Verildi!</strong>
-            <span class="tag" style="border-color:#cbd5e1;color:#e2e8f0;">Gümüşü · Özəl</span>
+            <strong style="font-size:14px;color:#f1f5f9;display:flex;align-items:center;gap:6px;">${VIZIER_CROWN_SVG} Baş Vəzir Dəsti Sizə Verildi!</strong>
+            <span class="tag" style="border-color:#93c5fd;color:#e0f2fe;">Platin · Özəl</span>
           </div>
-          <div style="padding:8px;background:rgba(11,15,20,0.62);border:1px solid #475569;display:flex;align-items:center;gap:10px;">
-            ${renderSkinMiniPreviewHtml(vizierSkin)}
-            <div style="font-size:12px;color:#cbd5e1;line-height:1.4;">
-              <strong style="color:#f8fafc;display:block;">Baş Vəzir</strong>
-              <span>Oyun Qurucusu tərəfindən sizə özəl gümüşü Vəzir xarakter skini verildi.</span>
+          <div class="grid-2" style="gap:8px;">
+            <div style="padding:8px;background:rgba(11,15,20,0.62);border:1px solid #475569;border-radius:10px;display:flex;align-items:center;gap:10px;">
+              ${renderSkinMiniPreviewHtml(vizierSkin)}
+              <div style="font-size:11.5px;color:#cbd5e1;line-height:1.35;">
+                <strong style="color:#f8fafc;display:block;">Baş Vəzir</strong>
+                <span>Yenilənmiş platin və sapfir xarakter libası.</span>
+              </div>
+            </div>
+            <div style="padding:8px;background:rgba(11,15,20,0.62);border:1px solid #475569;border-radius:10px;display:flex;flex-direction:column;gap:4px;">
+              ${renderThemeMiniPreviewHtml(vizierTheme, VIZIER_CROWN_SVG)}
+              <strong style="font-size:11.5px;color:#f8fafc;">Vəzir Divanı</strong>
             </div>
           </div>
           <div style="display:flex;gap:8px;">
-            <button class="btn-primary" id="btn-equip-vizier-gift" style="flex:1;padding:8px 12px;">Dərhal Geyin</button>
+            <button class="btn-primary" id="btn-equip-vizier-gift" style="flex:1;padding:8px 12px;">Dərhal Geyin və Tətbiq Et</button>
             <button id="btn-close-vizier-gift" style="padding:8px 14px;">Bağla</button>
           </div>
         </div>
@@ -3258,7 +3482,8 @@ export class GameEngine {
         this.supabase.broadcastPlayer(
           this.player,
           this.plots.filter((p) => p.isPlayerOwned).length,
-          true
+          true,
+          this.activeShopFloor
         );
       }
       this.pendingWinterGift = false;
@@ -3341,7 +3566,8 @@ export class GameEngine {
       this.supabase.broadcastPlayer(
         this.player,
         this.plots.filter((p) => p.isPlayerOwned).length,
-        true
+        true,
+        this.activeShopFloor
       );
       this.pendingGithubNotice = false;
       this.updateGiftButtonVisibility();
@@ -3367,7 +3593,8 @@ export class GameEngine {
       this.supabase.broadcastPlayer(
         this.player,
         this.plots.filter((p) => p.isPlayerOwned).length,
-        true
+        true,
+        this.activeShopFloor
       );
       this.pendingIdeaNotice = false;
       this.updateGiftButtonVisibility();
@@ -3386,17 +3613,21 @@ export class GameEngine {
     bodyEl.querySelector<HTMLButtonElement>('#btn-equip-vizier-gift')?.addEventListener('click', () => {
       const cos = this.ensureCosmetics();
       if (!cos.ownedSkins.includes('vizier_skin')) cos.ownedSkins.push('vizier_skin');
+      if (!cos.ownedShopThemes.includes('vizier_hq')) cos.ownedShopThemes.push('vizier_hq');
       cos.equippedSkin = 'vizier_skin';
+      cos.equippedShopTheme = 'vizier_hq';
       cos.vizierNoticeSeen = true;
+      this.applyEquippedShopTheme();
       this.supabase.broadcastPlayer(
         this.player,
         this.plots.filter((p) => p.isPlayerOwned).length,
-        true
+        true,
+        this.activeShopFloor
       );
       this.pendingVizierNotice = false;
       this.updateGiftButtonVisibility();
       soundEngine.cashChime();
-      this.toast('Baş Vəzir skini aktiv edildi!', 'ok');
+      this.toast('Baş Vəzir skini və Vəzir Divanı aktiv edildi!', 'ok');
       this.save(true);
       if (this.pendingWinterGift || this.pendingOgGift || this.pendingStarterGift || this.pendingGithubNotice || this.pendingIdeaNotice) {
         this.renderActiveModal();
@@ -3435,8 +3666,17 @@ export class GameEngine {
       allowedSkins.add('founder_skin');
       allowedThemes.add('founder_hq');
     }
-    if (this.player.id === '33cdc120-a5a2-4ce7-8bdb-03ff8bc80bd3') {
+    if (this.player.id === '33cdc120-a5a2-4ce7-8bdb-03ff8bc80bd3' || allowedSkins.has('vizier_skin')) {
       allowedSkins.add('vizier_skin');
+      allowedThemes.add('vizier_hq');
+    }
+    if (this.player.id === 'd0a71019-d737-4d82-9a5f-9ae30156ff05') {
+      allowedSkins.add('og_pioneer');
+      allowedThemes.add('og_pioneer_hq');
+    }
+    if (this.player.id === '4332ae66-2416-43ae-a24d-d835e4d90910') {
+      allowedSkins.add('og_rose');
+      allowedThemes.add('og_rose_hq');
     }
 
     for (const id of allowedSkins) {
@@ -3588,7 +3828,8 @@ export class GameEngine {
     this.supabase.broadcastPlayer(
       this.player,
       this.plots.filter((p) => p.isPlayerOwned).length,
-      true
+      true,
+      this.activeShopFloor
     );
     soundEngine.cashChime();
     this.toast(`Dükan dizaynı alındı və tətbiq edildi: ${theme.name}`, 'ok');
@@ -3606,7 +3847,8 @@ export class GameEngine {
     this.supabase.broadcastPlayer(
       this.player,
       this.plots.filter((p) => p.isPlayerOwned).length,
-      true
+      true,
+      this.activeShopFloor
     );
     soundEngine.click();
     this.toast(`Dükan dizaynı dəyişdirildi: ${theme.name}`, 'info');
@@ -3637,7 +3879,8 @@ export class GameEngine {
     this.supabase.broadcastPlayer(
       this.player,
       this.plots.filter((p) => p.isPlayerOwned).length,
-      true
+      true,
+      this.activeShopFloor
     );
     soundEngine.cashChime();
     this.toast(`Xarakter dizaynı alındı və geyinildi: ${skin.name}`, 'ok');
@@ -3654,7 +3897,8 @@ export class GameEngine {
     this.supabase.broadcastPlayer(
       this.player,
       this.plots.filter((p) => p.isPlayerOwned).length,
-      true
+      true,
+      this.activeShopFloor
     );
     soundEngine.click();
     this.toast(`Xarakter dizaynı dəyişdirildi: ${skin.name}`, 'info');
@@ -4139,16 +4383,9 @@ export class GameEngine {
         continue;
       }
 
-      // 2) Anbardakı (vitrində olmayan) yoxlanılmamış və ya sadə nasaz detalları avto yoxla / təmir et
+      // 2) Anbardakı (vitrində olmayan) yoxlanılmamış və ya nasaz detalları avto yoxla / təmir et
       const candidate = this.player.inventory.find(
-        (i) =>
-          !i.shelfPrice &&
-          (!i.isTested ||
-            i.fault === 'DRY_PASTE' ||
-            i.fault === 'CORRUPT_BIOS' ||
-            i.fault === 'BLOWN_CAPACITOR' ||
-            i.fault === 'BURNT_VRM' ||
-            i.fault === 'DEGRADED_VRAM')
+        (i) => !i.shelfPrice && (!i.isTested || (i.fault !== 'NONE' && i.fault !== 'FAKE_SILICON_DIE'))
       );
       if (!candidate) continue;
 
@@ -4158,19 +4395,19 @@ export class GameEngine {
       if (candidate.fault === 'FAKE_SILICON_DIE') {
         this.player.stats.fakesCaught += 1;
         this.toast(`Usta saxta çip aşkar etdi: ${getSpec(candidate.specId).name}!`, 'danger');
-      } else if (
-        candidate.fault === 'DRY_PASTE' ||
-        candidate.fault === 'CORRUPT_BIOS' ||
-        candidate.fault === 'BLOWN_CAPACITOR' ||
-        candidate.fault === 'BURNT_VRM' ||
-        candidate.fault === 'DEGRADED_VRAM'
-      ) {
+      } else if (candidate.fault !== 'NONE') {
         if (candidate.fault === 'DRY_PASTE' && this.player.supplies.thermalPaste > 0) {
           this.player.supplies.thermalPaste -= 1;
-        } else if (candidate.fault === 'BLOWN_CAPACITOR' && this.player.supplies.capacitors > 0) {
+        } else if (
+          (candidate.fault === 'BLOWN_CAPACITOR' || candidate.fault === 'BROKEN_PANEL') &&
+          this.player.supplies.capacitors > 0
+        ) {
           this.player.supplies.capacitors -= 1;
         } else if (
-          (candidate.fault === 'BURNT_VRM' || candidate.fault === 'DEGRADED_VRAM') &&
+          (candidate.fault === 'BURNT_VRM' ||
+            candidate.fault === 'DEGRADED_VRAM' ||
+            candidate.fault === 'BAD_RAM_CELL' ||
+            candidate.fault === 'UNSTABLE_RAIL') &&
           this.player.supplies.mosfets > 0
         ) {
           this.player.supplies.mosfets -= 1;
@@ -4240,9 +4477,20 @@ export class GameEngine {
         continue;
       }
 
-      // Priority 2: clean, documented hardware parts
+      // Priority 2: clean, documented hardware parts (never steal parts currently selected in PC Builder)
+      if (this.activeModal === 'PC_BUILDER') continue;
+      const reservedIds = new Set(
+        Object.values(this.activePcParts)
+          .filter(Boolean)
+          .map((i) => i!.uid)
+      );
       const unshelvedPart = this.player.inventory.find(
-        (i) => !i.shelfPrice && i.shelfSlotIndex === undefined && !i.undocumented && i.fault === 'NONE'
+        (i) =>
+          !i.shelfPrice &&
+          i.shelfSlotIndex === undefined &&
+          !i.undocumented &&
+          i.fault === 'NONE' &&
+          !reservedIds.has(i.uid)
       );
       if (unshelvedPart) {
         const sp = getSpec(unshelvedPart.specId);
@@ -4271,6 +4519,7 @@ export class GameEngine {
   }
 
   private runAutomatedPcAssembly(): void {
+    if (this.activeModal === 'PC_BUILDER') return;
     const plot = this.plots.find((p) => this.isStaffActive(p, 'assembler'));
     if (!plot) return;
 
@@ -4470,21 +4719,23 @@ export class GameEngine {
   private updateMissionState(): void {
     const m = this.player.missions;
     let changed = false;
-    if (!m[0].done && this.player.stats.inspectedCount > 0) {
-      m[0].done = true;
-      changed = true;
-    }
-    if (!m[1].done && this.player.stats.repairedCount > 0) {
-      m[1].done = true;
-      changed = true;
-    }
-    if (!m[2].done && this.player.stats.pcsBuilt > 0) {
-      m[2].done = true;
-      changed = true;
-    }
-    if (!m[3].done && this.plots.filter((p) => p.isPlayerOwned).length >= 2) {
-      m[3].done = true;
-      changed = true;
+    const byId = (id: string) => m.find((x) => x.id === id);
+    const m1 = byId('m1');
+    const m2 = byId('m2');
+    const m3 = byId('m3');
+    const m4 = byId('m4');
+    const m5 = byId('m5');
+    const m6 = byId('m6');
+    if (m1 && !m1.done && this.player.stats.inspectedCount > 0) { m1.done = true; changed = true; }
+    if (m2 && !m2.done && this.player.stats.repairedCount > 0) { m2.done = true; changed = true; }
+    if (m.length >= 6) {
+      if (m3 && !m3.done && this.player.stats.partsSold > 0) { m3.done = true; changed = true; }
+      if (m4 && !m4.done && this.activeModal === 'CATALOG') { m4.done = true; changed = true; }
+      if (m5 && !m5.done && this.player.stats.pcsBuilt > 0) { m5.done = true; changed = true; }
+      if (m6 && !m6.done && this.plots.filter((p) => p.isPlayerOwned).length >= 2) { m6.done = true; changed = true; }
+    } else {
+      if (m3 && !m3.done && this.player.stats.pcsBuilt > 0) { m3.done = true; changed = true; }
+      if (m4 && !m4.done && this.plots.filter((p) => p.isPlayerOwned).length >= 2) { m4.done = true; changed = true; }
     }
     if (changed) {
       this.renderMissions();
@@ -4587,10 +4838,12 @@ export class GameEngine {
     if (!box || !txt || !prog) return;
 
     const shortTitles: Record<string, string> = {
-      m1: 'Müştərinin kartını yoxla [E]',
-      m2: 'Xarab RTX 2060 təmir et',
-      m3: 'İlk kompüteri yığ [B]',
-      m4: '2-ci filialı aç [I]',
+      m1: 'İlk detalı yoxla və al [E]',
+      m2: 'Sadə təmir et',
+      m3: 'Vitrində ilk satış et [I]',
+      m4: 'Detalları tanı · Kataloq [K]',
+      m5: 'İlk kompüteri yığ [B]',
+      m6: '2-ci filialı aç [I]',
     };
     const next = this.player.missions.find((m) => !m.done);
     const done = this.player.missions.filter((m) => m.done).length;
@@ -4599,7 +4852,7 @@ export class GameEngine {
       return;
     }
     box.classList.remove('done');
-    txt.textContent = shortTitles[next.id] ?? next.title;
+    txt.textContent = (this.player.missions.length >= 6 ? shortTitles[next.id] : undefined) ?? next.title;
     prog.textContent = `${done}/${this.player.missions.length}`;
   }
 
@@ -4727,6 +4980,14 @@ export class GameEngine {
 
   private showSingleToast(el: HTMLElement, durationMs: number): void {
     const wrap = document.getElementById('toast-container');
+    if (!this.notificationsEnabled) {
+      if (this.toastTimer !== null) {
+        window.clearTimeout(this.toastTimer);
+        this.toastTimer = null;
+      }
+      wrap?.replaceChildren();
+      return;
+    }
     if (!wrap) return;
     if (this.toastTimer !== null) {
       window.clearTimeout(this.toastTimer);
@@ -4749,7 +5010,7 @@ export class GameEngine {
   private renderFloorSwitcher(): void {
     const el = document.getElementById('hud-floor-switcher');
     if (!el) return;
-    const plot = this.plots.find((p) => p.plotId === this.player.activePlotId && p.isPlayerOwned);
+    const plot = this.plots.find((p) => p.plotId === this.player.activePlotId && Boolean(p.ownerId));
     const floors = plot ? getShopFloors(plot) : 1;
     if (!plot || floors < 2) {
       if (this.activeShopFloor !== 1) this.activeShopFloor = 1;
@@ -4761,13 +5022,21 @@ export class GameEngine {
       return;
     }
     if (this.activeShopFloor > floors) this.activeShopFloor = floors;
-    const key = `${plot.plotId}:${floors}:${this.activeShopFloor}`;
+    const occupiedFloors = new Set<number>();
+    for (const rp of this.remoteOnlinePlayers) {
+      if (rp.currentPlotId === plot.plotId) {
+        occupiedFloors.add(Math.max(1, Math.min(floors, Math.floor(rp.activeFloor ?? 1))));
+      }
+    }
+    const occKey = Array.from(occupiedFloors).sort().join(',');
+    const key = `${plot.plotId}:${floors}:${this.activeShopFloor}:${occKey}`;
     if (key === this.lastFloorSwitcherKey) return;
     this.lastFloorSwitcherKey = key;
     el.classList.add('visible');
     el.innerHTML = Array.from({ length: floors }, (_, i) => {
       const f = floors - i;
-      return `<button type="button" data-floor-btn="${f}" class="${f === this.activeShopFloor ? 'active' : ''}">${f}F</button>`;
+      const dot = occupiedFloors.has(f) ? `<span class="floor-presence-dot" title="Bu mərtəbədə oyunçu var"></span>` : '';
+      return `<button type="button" data-floor-btn="${f}" class="${f === this.activeShopFloor ? 'active' : ''}">${f}F${dot}</button>`;
     }).join('');
     el.querySelectorAll<HTMLButtonElement>('[data-floor-btn]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -4776,6 +5045,12 @@ export class GameEngine {
           this.activeShopFloor = nextF;
           soundEngine.click();
           this.renderFloorSwitcher();
+          this.supabase.broadcastPlayer(
+            this.player,
+            this.plots.filter((p) => p.isPlayerOwned).length,
+            true,
+            this.activeShopFloor
+          );
           this.toast(`${plot.branchName}: ${FLOOR_NAMES_AZ[nextF]}`, 'info');
         }
       });
@@ -4809,12 +5084,13 @@ export class GameEngine {
           }
         : null,
       activeWaypoint: this.guideActive ? null : this.activeWaypoint,
+      aquaSplashProgress: this.aquaSplashTimer > 0 ? this.aquaSplashTimer / 0.85 : 0,
     };
     this.renderer.render(this.ctx, this.viewW, this.viewH, this.dpr, state);
     // Mini xəritəni hər kadrda yox, saniyədə ~10 dəfə çək
     if (this.timeSec - this.minimapTimer >= 0.1) {
       this.minimapTimer = this.timeSec;
-      this.renderer.renderMinimap(this.minimapCtx, 172, 128, this.dpr, state);
+      this.renderer.renderMinimap(this.minimapCtx, 168, 100, this.dpr, state);
     }
   }
 

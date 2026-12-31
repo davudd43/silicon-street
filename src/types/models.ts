@@ -19,7 +19,17 @@ export type FaultType =
   | 'BURNT_VRM'
   | 'CORRUPT_BIOS'
   | 'FAKE_SILICON_DIE'
-  | 'DEGRADED_VRAM';
+  | 'DEGRADED_VRAM'
+  | 'BENT_PINS'
+  | 'OXIDIZED_CONTACTS'
+  | 'BAD_RAM_CELL'
+  | 'CORRUPT_SPD'
+  | 'BAD_SECTORS'
+  | 'CORRUPT_FIRMWARE'
+  | 'UNSTABLE_RAIL'
+  | 'DEAD_FAN'
+  | 'DUSTY_FILTER'
+  | 'BROKEN_PANEL';
 
 export type DistrictId =
   | 'USTALAR_DONGESI'
@@ -298,6 +308,7 @@ export interface RemotePlayerState {
   dir: Direction;
   walkFrame: number;
   currentPlotId: number | null;
+  activeFloor?: number;
   branchCount: number;
   reputation: number;
   accentColor: string;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { HARDWARE_CATALOG, getSpec } from '../data/hardwareCatalog';
+import { HARDWARE_CATALOG, getPartTierInfo, getSpec } from '../data/hardwareCatalog';
 import {
   MAP_COLS,
   MAP_ROWS,
@@ -11,6 +11,7 @@ import {
 } from '../data/neighborhoodMap';
 import { PLAYER_SKINS, SHOP_THEMES, isWinterGiftActive } from '../data/cosmeticsCatalog';
 import {
+  CATEGORY_FAULTS,
   applyRepair,
   ensureDiagnosticState,
   getDiscoveredFaults,
@@ -129,15 +130,26 @@ assert.equal(pc.stabilityRisk, 0, 'Sağlam sistemin riski 0 olmalıdır');
 console.log(`[OK] Sağlam PC yığıldı: ${pc.benchmarkScore} xal, ${pc.estFps1080p} FPS, ${pc.totalWatts}W`);
 
 // 5. Plots, Auction & Bargaining leverage
-assert.equal(MAP_COLS, 77, 'Xəritə eni 77 olmalıdır');
+assert.equal(MAP_COLS, 97, 'Xəritə eni 97 olmalıdır');
 assert.equal(MAP_ROWS, 58, 'Xəritə hündürlüyü 58 olmalıdır');
 const plots = createInitialPlots('p1', 'Fazil');
-assert.equal(plots.length, TOTAL_PLOTS_COUNT, '32 obyekt olmalıdır');
-assert.equal(TOTAL_PLOTS_COUNT, 32, 'TOTAL_PLOTS_COUNT 32 olmalıdır');
+assert.equal(plots.length, TOTAL_PLOTS_COUNT, '42 obyekt olmalıdır');
+assert.equal(TOTAL_PLOTS_COUNT, 42, 'TOTAL_PLOTS_COUNT 42 olmalıdır');
 assert.equal(MAX_BRANCHES_PER_ACCOUNT, 5, 'Bir hesabla max 5 filial olmalıdır');
 assert.equal(plots.filter((p) => p.isPlayerOwned).length, 1);
 assert.equal(plots.filter((p) => p.isRivalBot).length, 0, 'Bütün bot dükanları bağlı olmalıdır');
-assert.equal(plots.filter((p) => !p.ownerId).length, 31, 'Starterdən başqa bütün obyektlər satılıq/boş olmalıdır');
+assert.equal(plots.filter((p) => !p.ownerId).length, 41, 'Starterdən başqa bütün obyektlər satılıq/boş olmalıdır');
+
+// Verify 3-way zone swap positions
+const wsZone = MAP_ZONES.find((z) => z.id === 'WHOLESALE')!;
+const parkZone = MAP_ZONES.find((z) => z.id === 'PARK')!;
+const alleyZone = MAP_ZONES.find((z) => z.id === 'BACK_ALLEY')!;
+assert.equal(wsZone.x, 3, 'Topdan Anbar köhnə Arxa Küçə yerinə keçməlidir');
+assert.equal(wsZone.y, 43);
+assert.equal(parkZone.x, 47, 'Park köhnə Topdan Anbar yerinə keçməlidir');
+assert.equal(parkZone.y, 29);
+assert.equal(alleyZone.x, 23, 'Arxa Küçə köhnə Park yerinə keçməlidir');
+assert.equal(alleyZone.y, 50);
 
 const rectsOverlap = (
   a: { x: number; y: number; w: number; h: number },
@@ -172,11 +184,16 @@ for (const zoneId of ['WHOLESALE', 'BACK_ALLEY', 'PARK'] as const) {
 }
 
 const mapData = buildNeighborhoodMap(plots);
-const solidPropKinds = new Set(['TREE', 'VAN', 'CRATE', 'FOUNTAIN', 'TRUCK']);
+const solidPropKinds = new Set(['TREE', 'VAN', 'CRATE', 'FOUNTAIN', 'AQUAPARK', 'TRUCK']);
 for (const prop of mapData.props) {
   if (!solidPropKinds.has(prop.kind)) continue;
-  const pw = prop.kind === 'TRUCK' ? 4 : prop.kind === 'VAN' || prop.kind === 'FOUNTAIN' ? 2 : 1;
-  const ph = prop.kind === 'TRUCK' ? 2 : 1;
+  const pw =
+    prop.kind === 'TRUCK' || prop.kind === 'AQUAPARK'
+      ? 4
+      : prop.kind === 'VAN' || prop.kind === 'FOUNTAIN'
+        ? 2
+        : 1;
+  const ph = prop.kind === 'TRUCK' ? 2 : prop.kind === 'AQUAPARK' ? 6 : 1;
   for (const p of plots) {
     assert.equal(
       rectsOverlap({ x: prop.tx, y: prop.ty, w: pw, h: ph }, p),
@@ -206,6 +223,27 @@ assert.ok(PLAYER_SKINS.some((s) => s.id === 'winter_frost_skin' && s.price === 0
 assert.ok(SHOP_THEMES.some((t) => t.id === 'idea_studio_hq' && t.price === 0 && t.exclusive === 'IDEA'), 'Founder-özəl İşıq filial görünüşü olmalıdır');
 assert.ok(PLAYER_SKINS.some((s) => s.id === 'idea_innovator' && s.price === 0 && s.exclusive === 'IDEA'), 'Founder-özəl İşıq skini olmalıdır');
 assert.ok(PLAYER_SKINS.some((s) => s.id === 'vizier_skin' && s.price === 0 && s.exclusive === 'VIZIER'), 'Özəl gümüşü Baş Vəzir skini olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'vizier_hq' && t.price === 0 && t.exclusive === 'VIZIER' && t.pairSkinId === 'vizier_skin'), 'Özəl Vəzir Divanı filial görünüşü olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'crimson_overclock' && t.pairSkinId === 'crimson_pro'), 'Qırmızı Overclock dükan görünüşü olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'slate_tower' && t.pairSkinId === 'slate_exec'), 'Şifer Plaza dükan görünüşü olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'emerald_palace' && t.pairSkinId === 'emerald_magnate'), 'Zümrüd Saray dükan görünüşü olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'cobalt_engineer' && s.pairThemeId === 'cobalt_studio'), 'Kobalt Mühəndis xarakter skini olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'arctic_specialist' && s.pairThemeId === 'arctic_minimal'), 'Arktik Memar xarakter skini olmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'imperial_ruby' && s.pairThemeId === 'imperial_bronze'), 'İmperial Yaqut xarakter skini olmalıdır');
+assert.equal(SHOP_THEMES.length, PLAYER_SKINS.length, 'Dükan və xarakter görünüşlərinin sayı bərabər olmalıdır');
+for (const theme of SHOP_THEMES) {
+  const pairedSkin = PLAYER_SKINS.find((s) => s.id === theme.pairSkinId);
+  assert.ok(pairedSkin, `${theme.id} üçün uyğun xarakter skini (${theme.pairSkinId}) tapılmadı`);
+  assert.equal(pairedSkin!.pairThemeId, theme.id, `${theme.id} <-> ${pairedSkin!.id} 1-ə-1 cütlük simmetrik deyil`);
+}
+for (const skin of PLAYER_SKINS) {
+  const pairedTheme = SHOP_THEMES.find((t) => t.id === skin.pairThemeId);
+  assert.ok(pairedTheme, `${skin.id} üçün uyğun dükan mövzusu (${skin.pairThemeId}) tapılmadı`);
+  assert.equal(pairedTheme!.pairSkinId, skin.id, `${skin.id} <-> ${pairedTheme!.id} 1-ə-1 cütlük simmetrik deyil`);
+}
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'og_pioneer' && s.name === 'Özəl 4-lü OG'), 'OG skini Özəl 4-lü OG adlanmalıdır');
+assert.ok(PLAYER_SKINS.some((s) => s.id === 'og_rose' && s.exclusive === 'OG_ROSE'), 'Çəhrayı OG skini olmalıdır');
+assert.ok(SHOP_THEMES.some((t) => t.id === 'og_rose_hq' && t.exclusive === 'OG_ROSE'), 'Çəhrayı OG salonu olmalıdır');
 assert.equal(isWinterGiftActive(Date.parse('2027-02-28T23:59:59+04:00')), true, '28.02.2027 son saniyədə qış hədiyyəsi aktiv olmalıdır');
 assert.equal(isWinterGiftActive(Date.parse('2027-03-01T00:00:00+04:00')), false, '01.03.2027-də qış hədiyyəsi bitməlidir');
 const auc = generateDailyAuctionLot(1, 840);
@@ -218,14 +256,26 @@ const bargain = getOfferAcceptanceChance(cust, Math.round(getSpec('gpu-rx-580').
 assert.equal(bargain.accepted, true, 'Saxta çip ifşa olunduqda aşağı qiymət qəbul edilməlidir');
 console.log('[OK] Məhəllə obyektləri, hərrac və bazarlıq mexanikası təsdiqləndi');
 
-// 6. Zero-cash rescue repair job test
+// 6. Zero-cash rescue repair job test (category-specific free fault!)
 const repairCust = spawnCustomerForPlot(plots[0], defaultMarketMultipliers(), 'REPAIR_JOB', 10);
 assert.equal(repairCust.intent, 'REPAIR_JOB');
-assert.equal(repairCust.offeredItem?.fault, 'CORRUPT_BIOS', 'Pulsuz təmir üçün CORRUPT_BIOS gəlməlidir');
+const freeFaultActionMap: Record<string, Parameters<typeof applyRepair>[1]> = {
+  CORRUPT_BIOS: 'FLASH_BIOS',
+  BENT_PINS: 'FIX_PINS',
+  OXIDIZED_CONTACTS: 'CLEAN_CONTACTS',
+  CORRUPT_SPD: 'FLASH_SPD',
+  BAD_SECTORS: 'REPAIR_SECTORS',
+  CORRUPT_FIRMWARE: 'FLASH_FIRMWARE',
+  DEAD_FAN: 'REPAIR_FAN',
+  DUSTY_FILTER: 'CLEAN_DUST',
+};
+const rescueFault = repairCust.offeredItem?.fault ?? 'NONE';
+const rescueAction = freeFaultActionMap[rescueFault];
+assert.ok(rescueAction, `Pulsuz təmir üçün uyğun pulsuz nasazlıq gəlməlidir, gələn: ${rescueFault}`);
 assert.ok((repairCust.repairReward ?? 0) >= 120);
-const freeBiosFix = applyRepair(repairCust.offeredItem!, 'FLASH_BIOS', { thermalPaste: 0, capacitors: 0, mosfets: 0 });
-assert.equal(freeBiosFix.ok, true, 'Sıfır ləvazimat və sıfır pulla BIOS təmiri işləməlidir');
-console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +${repairCust.repairReward} ₼) təsdiqləndi`);
+const freeFixRes = applyRepair(repairCust.offeredItem!, rescueAction, { thermalPaste: 0, capacitors: 0, mosfets: 0 });
+assert.equal(freeFixRes.ok, true, 'Sıfır ləvazimat və sıfır pulla pulsuz təmir işləməlidir');
+console.log(`[OK] Pul bitdikdə çıxış mexanikası (${rescueFault} -> +${repairCust.repairReward} ₼) təsdiqləndi`);
 
 // 7. Bug #1: Workbench repair edge cases (fake BIOS flash, no supply waste, VRAM repair, stale readings sync)
 {
@@ -382,12 +432,17 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
   console.log('[OK] 18+ söz filtri (AZ/TR/RU/EN + HTML + ad sansürü + yanlış pozitiv yoxlaması) təsdiqləndi');
 }
 
-// 11. Release version & v4.1.0 metadata (no gift + v4.0.0 & v3.0.0 preserved in history)
+// 11. Release version & v5.0.0 metadata (no gift + v4.1.0, v4.0.0 & v3.0.0 preserved in history)
 {
-  assert.equal(GAME_VERSION, '4.1.0', 'Versiya 4.1.0 olmalıdır');
+  assert.equal(GAME_VERSION, '5.0.0', 'Versiya 5.0.0 olmalıdır');
   assert.equal(GAME_VERSION.startsWith('1.'), false, 'Versiya 1.x olmamalıdır');
-  assert.equal(LATEST_RELEASE.giftQty, 0, 'v4.1.0 hədiyyəsiz olmalıdır');
-  assert.equal(LATEST_RELEASE.gifts, undefined, 'v4.1.0 hədiyyə siyahısı olmamalıdır');
+  assert.equal(LATEST_RELEASE.giftQty, 0, 'v5.0.0 hədiyyəsiz olmalıdır');
+  assert.equal(LATEST_RELEASE.gifts, undefined, 'v5.0.0 hədiyyə siyahısı olmamalıdır');
+  assert.equal(
+    RELEASE_HISTORY.some((r) => r.version === '4.1.0'),
+    true,
+    'RELEASE_HISTORY içində köhnə v4.1.0 notları qorunmalıdır'
+  );
   assert.equal(
     RELEASE_HISTORY.some((r) => r.version === '4.0.0'),
     true,
@@ -398,8 +453,8 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
     true,
     'RELEASE_HISTORY içində köhnə v3.0.0 notları qorunmalıdır'
   );
-  assert.ok(LATEST_RELEASE.highlights.length >= 3);
-  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (hədiyyəsiz + v4.0.0 və v3.0.0 tarixçəsi) təsdiqləndi`);
+  assert.ok(LATEST_RELEASE.highlights.length >= 4);
+  console.log(`[OK] Buraxılış versiyası v${GAME_VERSION} (hədiyyəsiz + v4.1.0, v4.0.0 və v3.0.0 tarixçəsi) təsdiqləndi`);
 }
 
 // 12. 3-floor shop progression, strict branch gate & floor-gated staff scaling
@@ -483,6 +538,41 @@ console.log(`[OK] Pul bitdikdə çıxış mexanikası (pulsuz BIOS təmiri -> +$
     '6-cı filialın blok səbəbində max 5 limiti olmalıdır'
   );
   console.log('[OK] 3 mərtəbə, ciddi filial kilidi (max 5) və işçi limitləri təsdiqləndi');
+}
+
+// 13. Category-specific faults, repairs, beginner stage gating & part power tiers
+{
+  const ramItem: HardwareItem = {
+    uid: 'test-ram-1',
+    specId: 'ram-16-d4-3200',
+    condition: 68,
+    isUsed: true,
+    isTested: false,
+    dieInspected: false,
+    railsProbed: false,
+    stressTested: false,
+    fault: 'OXIDIZED_CONTACTS',
+    undocumented: false,
+    costBasis: 40,
+  };
+  assert.ok(CATEGORY_FAULTS.RAM.includes('OXIDIZED_CONTACTS'), 'RAM kateqoriyasında öz nasazlığı olmalıdır');
+  assert.equal(CATEGORY_FAULTS.RAM.includes('FAKE_SILICON_DIE'), false, 'RAM-da saxta GPU çipi olmamalıdır');
+  const ramFix = applyRepair(ramItem, 'CLEAN_CONTACTS', { thermalPaste: 0, capacitors: 0, mosfets: 0 });
+  assert.equal(ramFix.ok, true, 'RAM kontakt təmizləmə pulsuz işləməlidir');
+  assert.equal(ramItem.fault, 'NONE');
+
+  // Beginner stage 1 must never receive ORDER_PC customers
+  const stage1Plots = createInitialPlots('p-new', 'Yeni', 1);
+  for (let i = 0; i < 40; i++) {
+    const c = spawnCustomerForPlot(stage1Plots[0], defaultMarketMultipliers(), undefined, 1000, 1);
+    assert.notEqual(c.intent, 'ORDER_PC', 'Başlanğıc mərhələdə PC yığım sifarişi gəlməməlidir');
+  }
+
+  // Power tiers must span 1..5 cleanly
+  assert.equal(getPartTierInfo(getSpec('gpu-gtx-1050ti')).level, 1);
+  assert.equal(getPartTierInfo(getSpec('gpu-rtx-5090')).level, 5);
+  assert.ok(getPartTierInfo(getSpec('ram-16-d4-3200')).stars.includes('★'));
+  console.log('[OK] Detala özəl nasazlıq/təmir, başlanğıc çətinlik və güc səviyyələri təsdiqləndi');
 }
 
 console.log('--- BÜTÜN TESTLƏR UĞURLA KEÇDİ ---');

@@ -192,6 +192,35 @@ class SoundEngineImpl {
     this.playTone(1046, 200, 'triangle', 0.065, 170);
   }
 
+  public waterSplash(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const dur = 0.22;
+    const bufferSize = Math.floor(ctx.sampleRate * dur);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(420, ctx.currentTime + dur);
+    filter.Q.value = 1.4;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start();
+    noise.stop(ctx.currentTime + dur);
+    this.playTone(390, 70, 'sine', 0.04, 20);
+    this.playTone(590, 80, 'sine', 0.04, 70);
+  }
+
   public tick(): void {
     this.playTone(920, 22, 'triangle', 0.025);
   }

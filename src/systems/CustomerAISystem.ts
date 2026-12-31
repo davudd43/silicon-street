@@ -16,7 +16,7 @@ import {
   CustomerPersonality,
   ShopPlot,
 } from '../types/models';
-import { estimateItemMarketValue } from './DiagnosticsSystem';
+import { CATEGORY_FREE_FAULTS, estimateItemMarketValue } from './DiagnosticsSystem';
 import { generateUsedHardwareItem, nextUid } from './EconomySystem';
 
 function pick<T>(arr: T[]): T {
@@ -27,7 +27,8 @@ export function spawnCustomerForPlot(
   plot: ShopPlot,
   multipliers: Record<string, number>,
   forceIntent?: CustomerIntent,
-  playerCash = 1000
+  playerCash = 1000,
+  playerStage: 1 | 2 | 3 = 3
 ): CustomerNPC {
   const door = getDoorEntryPixel(plot);
   const counter = getCounterWaitPixel(plot);
@@ -56,6 +57,16 @@ export function spawnCustomerForPlot(
       if (r < 0.62) intent = 'REPAIR_JOB';
       else if (r < 0.85) intent = 'BUY_SHELF';
       else intent = 'SELL_PART';
+    } else if (playerStage === 1) {
+      // Beginner stage: NO PC build orders yet! Simple sell/repair/shelf sales only
+      if (r < 0.40) intent = 'SELL_PART';
+      else if (r < 0.72) intent = 'REPAIR_JOB';
+      else intent = 'BUY_SHELF';
+    } else if (playerStage === 2) {
+      if (r < 0.30) intent = 'SELL_PART';
+      else if (r < 0.46) intent = 'ORDER_PC';
+      else if (r < 0.78) intent = 'BUY_SHELF';
+      else intent = 'REPAIR_JOB';
     } else {
       if (r < 0.28) intent = 'SELL_PART';
       else if (r < 0.52) intent = 'ORDER_PC';
@@ -77,85 +88,127 @@ export function spawnCustomerForPlot(
   let dialogue = 'Salam, baxmaq olar?';
 
   if (intent === 'SELL_PART') {
-    const roll = Math.random();
-    const isHeavilyDamaged = roll < 0.24; // Çox xarab bahalı detal — çox ucuza satılır
-    const isUrgentDeal = !isHeavilyDamaged && roll < 0.38; // Təcili pul lazım olan satıcı
-    const tier = isHeavilyDamaged
-      ? (Math.random() < 0.5 ? 'FLAGSHIP' : 'HIGH')
-      : isUrgentDeal
-        ? (Math.random() < 0.45 ? 'FLAGSHIP' : 'HIGH')
-        : roll < 0.52
-          ? 'HIGH'
-          : roll < 0.8
-            ? 'MID'
-            : 'BUDGET';
-
-    offeredItem = generateUsedHardwareItem({
-      allowFake: !isHeavilyDamaged && !isUrgentDeal,
-      tier,
-    });
-
-    if (isHeavilyDamaged) {
-      offeredItem.fault = pick(['BURNT_VRM', 'BLOWN_CAPACITOR', 'CORRUPT_BIOS']);
-      offeredItem.condition = 22 + Math.floor(Math.random() * 22);
-      personality = 'TELESEN';
-      dialogue = 'Bu detal çox xarabdır, təmiri ağırdır deyə çox ucuza verirəm.';
-    } else if (isUrgentDeal) {
-      const heavyRoll = Math.random();
-      if (heavyRoll < 0.45) {
-        offeredItem.fault = 'NONE';
-        offeredItem.condition = 86 + Math.floor(Math.random() * 12);
-        dialogue = 'Təcili pul lazımdır, əlimdəki yaxşı detalı çox ucuza verirəm.';
+    if (playerStage === 1) {
+      // Easy beginner parts with clean/simple single faults (no fake chips!)
+      const easyCat = pick(['RAM', 'STORAGE', 'CASE_COOLER', 'GPU'] as const);
+      offeredItem = generateUsedHardwareItem({
+        allowFake: false,
+        tier: 'BUDGET',
+        preferredCategory: easyCat,
+      });
+      if (easyCat === 'RAM') {
+        offeredItem.fault = pick(['OXIDIZED_CONTACTS', 'CORRUPT_SPD', 'NONE']);
+      } else if (easyCat === 'CASE_COOLER') {
+        offeredItem.fault = pick(['DUSTY_FILTER', 'DEAD_FAN', 'NONE']);
+      } else if (easyCat === 'STORAGE') {
+        offeredItem.fault = pick(['BAD_SECTORS', 'CORRUPT_FIRMWARE', 'NONE']);
       } else {
-        offeredItem.fault = pick(['BLOWN_CAPACITOR', 'BURNT_VRM', 'DRY_PASTE', 'CORRUPT_BIOS']);
-        offeredItem.condition = 48 + Math.floor(Math.random() * 24);
-        dialogue = 'Sistemdən çıxardım, biraz xərc istəyə bilər amma çox ucuza buraxıram.';
+        offeredItem.fault = pick(['DRY_PASTE', 'CORRUPT_BIOS', 'NONE']);
       }
-      personality = 'TELESEN';
-    } else if (offeredItem.fault === 'FAKE_SILICON_DIE') {
-      personality = 'FIRILDAQCI';
-      dialogue = pick(SELL_DIALOGUES_AZ.scammer);
-    } else if (offeredItem.fault !== 'NONE') {
-      dialogue = pick(SELL_DIALOGUES_AZ.risky);
+      offeredItem.condition = offeredItem.fault === 'NONE' ? 88 : 68;
+      personality = 'SADE';
+      dialogue =
+        offeredItem.fault === 'NONE'
+          ? 'Salam usta! Təmiz detalı münasib qiymətə satıram.'
+          : 'Salam usta! Bu detalda kiçik problem var, yoxlayıb alsan yaxşı qiymətə verirəm.';
     } else {
-      dialogue = pick(SELL_DIALOGUES_AZ.clean);
+      const roll = Math.random();
+      const isHeavilyDamaged = roll < 0.24;
+      const isUrgentDeal = !isHeavilyDamaged && roll < 0.38;
+      const tier = isHeavilyDamaged
+        ? (Math.random() < 0.5 ? 'FLAGSHIP' : 'HIGH')
+        : isUrgentDeal
+          ? (Math.random() < 0.45 ? 'FLAGSHIP' : 'HIGH')
+          : roll < 0.52
+            ? 'HIGH'
+            : roll < 0.8
+              ? 'MID'
+              : 'BUDGET';
+
+      offeredItem = generateUsedHardwareItem({
+        allowFake: playerStage === 3 ? !isHeavilyDamaged && !isUrgentDeal : Math.random() < 0.25 && !isHeavilyDamaged && !isUrgentDeal,
+        tier,
+      });
+
+      const spCat = getSpec(offeredItem.specId).category;
+      if (isHeavilyDamaged) {
+        if (spCat === 'GPU' || spCat === 'MOTHERBOARD') {
+          offeredItem.fault = pick(['BURNT_VRM', 'BLOWN_CAPACITOR', 'CORRUPT_BIOS']);
+        } else if (spCat === 'RAM') {
+          offeredItem.fault = pick(['BAD_RAM_CELL', 'CORRUPT_SPD']);
+        } else if (spCat === 'PSU') {
+          offeredItem.fault = pick(['UNSTABLE_RAIL', 'BLOWN_CAPACITOR']);
+        } else if (spCat === 'CPU') {
+          offeredItem.fault = pick(['BENT_PINS', 'DRY_PASTE']);
+        } else if (spCat === 'STORAGE') {
+          offeredItem.fault = pick(['BAD_SECTORS', 'CORRUPT_FIRMWARE']);
+        } else {
+          offeredItem.fault = pick(['BROKEN_PANEL', 'DEAD_FAN']);
+        }
+        offeredItem.condition = 22 + Math.floor(Math.random() * 22);
+        personality = 'TELESEN';
+        dialogue = 'Bu detal çox xarabdır, təmiri ağırdır deyə çox ucuza verirəm.';
+      } else if (isUrgentDeal) {
+        const heavyRoll = Math.random();
+        if (heavyRoll < 0.45) {
+          offeredItem.fault = 'NONE';
+          offeredItem.condition = 86 + Math.floor(Math.random() * 12);
+          dialogue = 'Təcili pul lazımdır, əlimdəki yaxşı detalı çox ucuza verirəm.';
+        } else {
+          offeredItem.condition = 48 + Math.floor(Math.random() * 24);
+          dialogue = 'Sistemdən çıxardım, biraz xərc istəyə bilər amma çox ucuza buraxıram.';
+        }
+        personality = 'TELESEN';
+      } else if (offeredItem.fault === 'FAKE_SILICON_DIE') {
+        personality = 'FIRILDAQCI';
+        dialogue = pick(SELL_DIALOGUES_AZ.scammer);
+      } else if (offeredItem.fault !== 'NONE') {
+        dialogue = pick(SELL_DIALOGUES_AZ.risky);
+      } else {
+        dialogue = pick(SELL_DIALOGUES_AZ.clean);
+      }
     }
 
     const perceivedValue = estimateItemMarketValue(offeredItem, multipliers, false);
     const trueValue = estimateItemMarketValue(offeredItem, multipliers, true);
-    const discountFactor = isHeavilyDamaged
-      ? 0.18 + Math.random() * 0.12
-      : isUrgentDeal
-        ? 0.42 + Math.random() * 0.16
-        : personality === 'FIRILDAQCI'
-          ? 0.92
-          : personality === 'INADKAR'
-            ? 0.88
-            : 0.74;
+    const isCheapBargain = playerStage === 1;
+    const discountFactor = isCheapBargain
+      ? 0.58 + Math.random() * 0.14
+      : personality === 'FIRILDAQCI'
+        ? 0.92
+        : personality === 'INADKAR'
+          ? 0.88
+          : 0.72;
     askingPrice = Math.max(
-      isHeavilyDamaged ? 30 : 45,
+      isCheapBargain ? 25 : 40,
       Math.round(perceivedValue * discountFactor)
     );
     minAcceptablePrice = Math.max(
-      isHeavilyDamaged ? 20 : 25,
-      Math.round(trueValue * (isHeavilyDamaged ? 0.16 : isUrgentDeal ? 0.3 : 0.42))
+      20,
+      Math.round(trueValue * (isCheapBargain ? 0.4 : 0.36))
     );
   } else if (intent === 'REPAIR_JOB') {
+    const repairCat =
+      playerStage === 1
+        ? pick(['RAM', 'CASE_COOLER', 'STORAGE', 'GPU'] as const)
+        : pick(['GPU', 'MOTHERBOARD', 'RAM', 'CPU', 'STORAGE', 'PSU', 'CASE_COOLER'] as const);
     offeredItem = generateUsedHardwareItem({
       allowFake: false,
-      tier: 'MID',
-      preferredCategory: Math.random() < 0.65 ? 'GPU' : 'MOTHERBOARD',
+      tier: playerStage === 1 ? 'BUDGET' : 'MID',
+      preferredCategory: repairCat,
     });
-    // Guarantee a fixable fault; when cash is low, prefer CORRUPT_BIOS (free BIOS reflash!)
-    offeredItem.fault =
-      playerCash < 100
-        ? 'CORRUPT_BIOS'
-        : pick(['CORRUPT_BIOS', 'DRY_PASTE', 'BLOWN_CAPACITOR', 'BURNT_VRM']);
+    const freePool = CATEGORY_FREE_FAULTS[repairCat];
+    if (playerCash < 100 || playerStage === 1) {
+      offeredItem.fault = repairCat === 'GPU' && playerCash < 100 ? 'CORRUPT_BIOS' : pick(freePool);
+    } else if (offeredItem.fault === 'NONE') {
+      offeredItem.fault = pick(freePool);
+    }
     offeredItem.condition = 55;
-    repairReward = 120 + Math.floor(Math.random() * 75);
-    dialogue = `Detalım işləmir, düzəltsən ${repairReward} ₼ usta haqqı verirəm.`;
+    repairReward = (playerStage === 1 ? 110 : 130) + Math.floor(Math.random() * 75);
+    dialogue = `Detalım işləmir (${getSpec(offeredItem.specId).name}), düzəltsən ${repairReward} ₼ usta haqqı verirəm.`;
   } else if (intent === 'ORDER_PC') {
-    const tpl = pick(ORDER_TEMPLATES_AZ);
+    const easyTpls = ORDER_TEMPLATES_AZ.filter((t) => t.budget <= 1400);
+    const tpl = playerStage === 2 && easyTpls.length > 0 ? pick(easyTpls) : pick(ORDER_TEMPLATES_AZ);
     pcRequirement = { ...tpl };
     budget = tpl.budget;
     dialogue = `Mənə "${tpl.purpose}" lazımdır. Büdcəm ${tpl.budget} ₼.`;

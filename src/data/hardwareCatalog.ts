@@ -10,6 +10,57 @@ export const CATEGORY_LABELS_AZ: Record<PartCategory, string> = {
   CASE_COOLER: 'Korpus və soyutma',
 };
 
+export const CATEGORY_BEGINNER_DESC_AZ: Record<PartCategory, string> = {
+  CPU: 'Kompüterin beyni: bütün əməliyyatları və proqramları idarə edir.',
+  GPU: 'Oyun və qrafika gücü: ekrana görüntünü və FPS-i verir.',
+  MOTHERBOARD: 'Əsas lövhə: bütün detalları bir-birinə bağlayır (soket və DDR uyğun olmalıdır).',
+  RAM: 'Müvəqqəti sürətli yaddaş: çox proqram və oyunun ilişmədən işləməsini təmin edir.',
+  STORAGE: 'Daimi yaddaş (SSD/HDD): oyunlar, Windows və fayllar burada saxlanır.',
+  PSU: 'Enerji bloku: kompüterə sabit elektrik verir (zəif blok sistemi yandırar).',
+  CASE_COOLER: 'Korpus və soyutma: detalları yerləşdirir və qızmadan qoruyur.',
+};
+
+export interface PartTierInfo {
+  level: 1 | 2 | 3 | 4 | 5;
+  label: 'Başlanğıc' | 'Orta' | 'Güclü' | 'Pro' | 'Fləqman';
+  stars: string;
+  color: string;
+  bg: string;
+}
+
+const CATEGORY_MAX_REF: Record<PartCategory, number> = {
+  CPU: 168,
+  GPU: 290,
+  MOTHERBOARD: 136,
+  RAM: 140,
+  STORAGE: 130,
+  PSU: 135,
+  CASE_COOLER: 138,
+};
+
+export function getPartTierInfo(spec: HardwareSpec): PartTierInfo {
+  const maxRef = CATEGORY_MAX_REF[spec.category] ?? 140;
+  const ratio = spec.perfScore / maxRef;
+  if (ratio >= 0.78) {
+    return { level: 5, label: 'Fləqman', stars: '★★★★★', color: '#ffd166', bg: 'rgba(255, 209, 102, 0.16)' };
+  }
+  if (ratio >= 0.58) {
+    return { level: 4, label: 'Pro', stars: '★★★★☆', color: '#60a5fa', bg: 'rgba(96, 165, 250, 0.16)' };
+  }
+  if (ratio >= 0.40) {
+    return { level: 3, label: 'Güclü', stars: '★★★☆☆', color: '#4ade80', bg: 'rgba(74, 222, 128, 0.16)' };
+  }
+  if (ratio >= 0.24) {
+    return { level: 2, label: 'Orta', stars: '★★☆☆☆', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.14)' };
+  }
+  return { level: 1, label: 'Başlanğıc', stars: '★☆☆☆☆', color: '#cbd5e1', bg: 'rgba(148, 163, 184, 0.14)' };
+}
+
+export function renderPartTierBadgeHtml(spec: HardwareSpec): string {
+  const t = getPartTierInfo(spec);
+  return `<span class="tier-pill" style="color:${t.color};background:${t.bg};border-color:${t.color}55;" title="Güc səviyyəsi ${t.level}/5 · ${spec.perfScore} bal">${t.stars} ${t.label}</span>`;
+}
+
 export const HARDWARE_CATALOG: HardwareSpec[] = [
   // CPUs (8)
   {

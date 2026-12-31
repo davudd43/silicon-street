@@ -61,12 +61,14 @@ export interface PersistedBranchRow {
   owner_name: string;
   branch_name: string;
   rent_per_day: number;
+  floors?: number;
 }
 
 export interface SupabaseCallbacks {
   onRemotePlayersChange: (players: RemotePlayerState[]) => void;
   onTradeMessage: (msg: TradeMessage, isHistory?: boolean) => void;
-  onPlotClaimed: (plotId: number, ownerId: string, ownerName: string, branchName: string) => void;
+  onPlotClaimed: (plotId: number, ownerId: string, ownerName: string, branchName: string, floors?: number) => void;
+  onPlotFloorsChanged?: (plotId: number, floors: number) => void;
   onPlotReleased: (plotId: number) => void;
   onGithubSkinChanged?: (targetUsername: string, granted: boolean) => void;
   onIdeaSkinChanged?: (targetUsername: string, granted: boolean) => void;
@@ -597,6 +599,7 @@ export class SupabaseService {
             ownerId: player.id,
             ownerName: player.name,
             branchName,
+            floors: Math.max(1, Math.min(3, Math.floor(plot.floors ?? 1))),
           },
         });
       }
@@ -1296,8 +1299,14 @@ export class SupabaseService {
           if (msg) this.callbacks.onTradeMessage(msg, false);
         })
         .on('broadcast', { event: 'plot_claim' }, ({ payload }) => {
-          const p = payload as { plotId: number; ownerId: string; ownerName: string; branchName: string };
-          if (p) this.callbacks.onPlotClaimed(p.plotId, p.ownerId, p.ownerName, p.branchName);
+          const p = payload as { plotId: number; ownerId: string; ownerName: string; branchName: string; floors?: number };
+          if (p) this.callbacks.onPlotClaimed(p.plotId, p.ownerId, p.ownerName, p.branchName, p.floors);
+        })
+        .on('broadcast', { event: 'plot_floors' }, ({ payload }) => {
+          const p = payload as { plotId: number; floors: number };
+          if (p?.plotId && typeof p.floors === 'number') {
+            this.callbacks.onPlotFloorsChanged?.(p.plotId, p.floors);
+          }
         })
         .on('broadcast', { event: 'plot_release' }, ({ payload }) => {
           const p = payload as { plotId: number };
@@ -1381,7 +1390,7 @@ export class SupabaseService {
             }
             const row = change.new as PersistedBranchRow | undefined;
             if (row && row.plot_id && row.owner_id) {
-              this.callbacks.onPlotClaimed(row.plot_id, row.owner_id, row.owner_name, row.branch_name);
+              this.callbacks.onPlotClaimed(row.plot_id, row.owner_id, row.owner_name, row.branch_name, row.floors);
             }
           }
         )
@@ -1492,13 +1501,44 @@ export class SupabaseService {
     }
   }
 
-  private async pullPersistedWorld(localPlayerId: string): Promise<void> {
+  public async updateBranchFloorsAuthenticated(
+    plotId: number,
+    floors: number
+  ): Promise<{ ok: boolean; error?: string }> {
+    const clamped = Math.max(1, Math.min(3, Math.floor(floors)));
+    const client = this.ensureClient();
+    const token = this.sessionToken;
+    if (client && token && !token.startsWith('local:')) {
+      const { data, error } = await client.rpc('update_branch_floors_auth', {
+        p_token: token,
+        p_plot_id: plotId,
+        p_floors: clamped,
+      });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      const res = data as { ok?: boolean; error?: string } | null;
+      if (!res?.ok) {
+        return { ok: false, error: res?.error ?? 'Mərtəbə yenilənmədi.' };
+      }
+    }
+    if (this.channel && this.status.connected) {
+      void this.channel.send({
+        type: 'broadcast',
+        event: 'plot_floors',
+        payload: { plotId, floors: clamped },
+      });
+    }
+    return { ok: true };
+  }
+
+  public async pullPersistedWorld(localPlayerId: string): Promise<void> {
     if (!this.client) return;
     try {
       const { data: branches } = await this.client.from('branches').select('*');
       if (branches) {
         for (const b of branches as PersistedBranchRow[]) {
-          this.callbacks.onPlotClaimed(b.plot_id, b.owner_id, b.owner_name, b.branch_name);
+          this.callbacks.onPlotClaimed(b.plot_id, b.owner_id, b.owner_name, b.branch_name, b.floors);
         }
       }
 
@@ -1545,7 +1585,7 @@ export class SupabaseService {
     }
   }
 
-  public broadcastPlayer(player: PlayerState, branchCount: number, force = false): void {
+  public broadcastPlayer(player: PlayerState, branchCount: number, force = false, activeFloor = 1): void {
     if (!this.channel || !this.status.connected) return;
     const now = Date.now();
     if (!force && now - this.lastBroadcastAt < 110) return;
@@ -1563,6 +1603,7 @@ export class SupabaseService {
       dir: player.dir,
       walkFrame: Number(player.walkFrame.toFixed(2)),
       currentPlotId: player.activePlotId,
+      activeFloor: Math.max(1, Math.min(3, Math.floor(activeFloor || 1))),
       branchCount,
       reputation: player.reputation,
       accentColor: skin.palette.jacket,

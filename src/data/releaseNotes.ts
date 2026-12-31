@@ -1,4 +1,4 @@
-export const GAME_VERSION = '4.1.0';
+export const GAME_VERSION = '5.0.0';
 
 export interface ReleaseGiftItem {
   specId: string;
@@ -55,8 +55,8 @@ export const RELEASE_4_0_0: ReleaseNoteConfig = {
   ],
 };
 
-export const LATEST_RELEASE: ReleaseNoteConfig = {
-  version: GAME_VERSION,
+export const RELEASE_4_1_0: ReleaseNoteConfig = {
+  version: '4.1.0',
   title: 'Filial Limiti və İdarəetmə Güncəlləməsi',
   giftSpecId: null,
   giftQty: 0,
@@ -70,8 +70,26 @@ export const LATEST_RELEASE: ReleaseNoteConfig = {
   ],
 };
 
+export const LATEST_RELEASE: ReleaseNoteConfig = {
+  version: GAME_VERSION,
+  title: 'Böyük Dizayn, Park və Aquapark Güncəlləməsi',
+  giftSpecId: null,
+  giftQty: 0,
+  giftLabel: '',
+  contributors: ['fazilmemmedzade'],
+  highlights: [
+    'Tam yenilənmiş parlaq və yuvarlaq künclü oyun interfeysi, Baloo 2 + Nunito şriftləri, 27 yeni oyun ikonu və Ayarlar → Bildirişlər açarı',
+    '8 stilizə 2D detal şəkli, qatlı canlı PC Yığma sxemi, detala özəl 10 yeni nasazlıq/təmir stendi və Kompüter Nədir? bələdçisi (1–5 ulduz güc səviyyələri)',
+    'Böyüdülmüş 97×58 xəritə, 42 obyekt (#33–#42), 3-lü zona yer dəyişmə (Topdan Anbar, Arxa Küçə, Park) və 3F mərtəbələrin online sinxronizasiyası',
+    'Yenidən dizayn olunmuş Məhəllə Parkı: dairəvi mərmər fəvvarə, bir araya yığılmış 4 rəngli oyun/kafe köşkü və pulsuz S-əyri su sürüşkənli Mini Aquapark (ideya üçün @Buşra-ya təşəkkürlər!)',
+    '25 dükan ↔ 25 xarakter tam cüt-cüt görünüşlər, yenilənmiş Oyun Qurucusu (Kral) və Baş Vəzir qrafikası, SVG Ön/Arxa və Çöl/İçəri (1F/2F/3F) kataloq önizləməsi',
+    'iOS 15 WebKit giriş, iPhone klaviatura/autofill, test stendi çip etiketi və anbardar/yığımçı qoruması düzəlişləri',
+  ],
+};
+
 export const RELEASE_HISTORY: readonly ReleaseNoteConfig[] = [
   LATEST_RELEASE,
+  RELEASE_4_1_0,
   RELEASE_4_0_0,
   RELEASE_3_0_0,
 ];

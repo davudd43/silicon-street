@@ -1,5 +1,4 @@
 import {
-  DISTRICT_LABELS_AZ,
   MAP_COLS,
   MAP_ROWS,
   MAP_ZONES,
@@ -7,6 +6,7 @@ import {
   TILE_SIZE,
   WORLD_HEIGHT,
   WORLD_WIDTH,
+  getAquaparkSlideGeometry,
   getShopFurniture,
 } from '../data/neighborhoodMap';
 import { getSpec } from '../data/hardwareCatalog';
@@ -42,6 +42,7 @@ export interface RenderContextState {
   activeShopFloor: number;
   guideSpotlight?: { x: number; y: number; w: number; h: number } | null;
   activeWaypoint?: { label: string; x: number; y: number; color: string } | null;
+  aquaSplashProgress?: number;
 }
 
 interface ScreenTag {
@@ -97,7 +98,7 @@ export class WorldRenderer {
     this.drawParkZone(ctx, state, tags);
     this.drawRoadCurbsAndMarkings(ctx);
     this.drawShopInteriors(ctx, state, tags);
-    this.drawWholesaleInterior(ctx, tags);
+    this.drawWholesaleInterior(ctx, state, tags);
     this.drawProps(ctx, state, tags);
     this.drawEntities(ctx, state, tags);
     this.drawShopRoofs(ctx, state, tags);
@@ -218,35 +219,24 @@ export class WorldRenderer {
   }
 
   private collectZoneSigns(state: RenderContextState, tags: ScreenTag[]): void {
-    // Placed cleanly away from streetlamp posts so nothing overlaps
-    tags.push({
-      wx: 20 * TILE_SIZE,
-      wy: 11.2 * TILE_SIZE,
-      text: DISTRICT_LABELS_AZ.USTALAR_DONGESI,
-      accent: '#6c8299',
-      size: 'md',
-    });
-    tags.push({
-      wx: 20 * TILE_SIZE,
-      wy: 15.85 * TILE_SIZE,
-      text: DISTRICT_LABELS_AZ.MERKEZI_PROSPEKT,
-      accent: '#d9822b',
-      size: 'md',
-    });
-    tags.push({
-      wx: 8 * TILE_SIZE,
-      wy: 42.1 * TILE_SIZE,
-      text: state.shadyActive ? 'Arxa Küçə · AÇIQ' : 'Arxa Küçə · 20:00',
-      accent: state.shadyActive ? '#da3633' : '#526578',
-      size: 'md',
-    });
+    // Keep only main zone signs visible from afar (remove noisy district banners)
+    const alley = MAP_ZONES.find((z) => z.id === 'BACK_ALLEY');
+    if (alley) {
+      tags.push({
+        wx: (alley.x + alley.w / 2) * TILE_SIZE,
+        wy: alley.y * TILE_SIZE - 8,
+        text: state.shadyActive ? 'Arxa Küçə · AÇIQ' : 'Arxa Küçə · 20:00',
+        accent: state.shadyActive ? '#f87171' : '#94a3b8',
+        size: 'md',
+      });
+    }
     const park = MAP_ZONES.find((z) => z.id === 'PARK');
     if (park) {
       tags.push({
         wx: (park.x + park.w / 2) * TILE_SIZE,
         wy: park.y * TILE_SIZE - 10,
-        text: 'MƏHƏLLƏ PARKI',
-        accent: '#2ea043',
+        text: 'PARK',
+        accent: '#4ade80',
         size: 'sign',
       });
     }
@@ -263,75 +253,517 @@ export class WorldRenderer {
     const y = park.y * TILE_SIZE;
     const w = park.w * TILE_SIZE;
     const h = park.h * TILE_SIZE;
+    const t = state.timeSec;
 
-    // Trimmed lush lawn checkerboard inside the 10x7 park
-    for (let ry = park.y; ry < park.y + park.h; ry++) {
-      for (let rx = park.x; rx < park.x + park.w; rx++) {
-        ctx.fillStyle = (rx + ry) % 2 === 0 ? '#1f4a2c' : '#245432';
-        ctx.fillRect(rx * TILE_SIZE, ry * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+    const rr = (rx: number, ry: number, rw: number, rh: number, rad: number) => {
+      const r = Math.min(rad, rw / 2, rh / 2);
+      ctx.beginPath();
+      ctx.moveTo(rx + r, ry);
+      ctx.lineTo(rx + rw - r, ry);
+      ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + r);
+      ctx.lineTo(rx + rw, ry + rh - r);
+      ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - r, ry + rh);
+      ctx.lineTo(rx + r, ry + rh);
+      ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - r);
+      ctx.lineTo(rx, ry + r);
+      ctx.quadraticCurveTo(rx, ry, rx + r, ry);
+      ctx.closePath();
+    };
+
+    ctx.save();
+    // Soft outer contact shadow & lush green park island
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    rr(x - 2, y + 3, w + 4, h + 2, 16);
+    ctx.fill();
+
+    // Warm sunlit lawn base with subtle horizontal mower stripes
+    rr(x, y, w, h, 14);
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#3d8f4f';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#469e58';
+    for (let sy = y; sy < y + h; sy += 28) {
+      ctx.fillRect(x, sy, w, 14);
+    }
+
+    // Soft sunlit warmth gradient
+    const lawnGrad = ctx.createLinearGradient(x, y, x + w, y + h);
+    lawnGrad.addColorStop(0, 'rgba(254, 249, 195, 0.14)');
+    lawnGrad.addColorStop(1, 'rgba(20, 83, 45, 0.18)');
+    ctx.fillStyle = lawnGrad;
+    ctx.fillRect(x, y, w, h);
+
+    // Subtle clover & tiny wildflower specks on open grass
+    const specks: Array<[number, number, string]> = [
+      [18, 42, '#fef08a'],
+      [26, 178, '#fbcfe8'],
+      [122, 68, '#fef9c3'],
+      [118, 194, '#ffffff'],
+      [164, 52, '#bae6fd'],
+      [168, 224, '#fef08a'],
+      [256, 36, '#fbcfe8'],
+      [266, 212, '#fef9c3'],
+      [42, 148, '#fde047'],
+      [108, 142, '#f9a8d4'],
+    ];
+    for (const [sx, sy, col] of specks) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(x + sx, y + sy, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Warm cream sandstone center promenade (tx 51, clear of arcade/shoot & aquapark!)
+    const promX = x + 134;
+    const promW = 26;
+    ctx.fillStyle = '#c8beaa';
+    rr(promX - 2, y - 4, promW + 4, h + 8, 6);
+    ctx.fill();
+    ctx.fillStyle = '#e6decb';
+    for (let py = y + 4; py < y + h - 4; py += 16) {
+      rr(promX + 2, py, promW - 4, 13, 3);
+      ctx.fill();
+    }
+
+    // Left Zone — Cozy rounded courtyard connecting the 4 games/cafe booths + fountain
+    ctx.fillStyle = '#cfc5b0';
+    rr(x + 18, y + 20, 114, 216, 20);
+    ctx.fill();
+    ctx.fillStyle = '#e8e0ce';
+    rr(x + 21, y + 23, 108, 210, 18);
+    ctx.fill();
+
+    // Inner stone ring pattern around the fountain plaza
+    const fCenterX = x + 78;
+    const fCenterY = y + 118;
+    ctx.fillStyle = '#d7ceb8';
+    ctx.beginPath();
+    ctx.arc(fCenterX, fCenterY, 40, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#bfb49d';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.arc(fCenterX, fCenterY, 37, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Top & bottom terrace strips grouping the 4 booths cleanly
+    ctx.fillStyle = 'rgba(180, 155, 118, 0.24)';
+    rr(x + 24, y + 28, 106, 42, 12);
+    ctx.fill();
+    rr(x + 24, y + 186, 106, 42, 12);
+    ctx.fill();
+
+    // Two cozy wooden benches flanking the fountain
+    const drawBench = (bx: number, by: number) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      rr(bx + 1, by + 3, 28, 9, 3);
+      ctx.fill();
+      ctx.fillStyle = '#78350f';
+      rr(bx, by, 28, 8, 3);
+      ctx.fill();
+      ctx.fillStyle = '#b45309';
+      rr(bx + 2, by + 1, 24, 3, 1.5);
+      ctx.fill();
+      rr(bx + 2, by + 5, 24, 2, 1);
+      ctx.fill();
+    };
+    drawBench(fCenterX - 14, fCenterY - 43);
+    drawBench(fCenterX - 14, fCenterY + 34);
+
+    // Subtle stone connectors from center promenade to Aquapark stairs & pool deck
+    ctx.fillStyle = '#e6decb';
+    rr(promX + promW - 4, y + 28, 36, 22, 6);
+    ctx.fill();
+    rr(promX + promW - 4, y + 166, 24, 32, 6);
+    ctx.fill();
+
+    // Lush soft rounded hedge trim around park perimeter (openings north/south at promenade)
+    const drawHedge = (hx: number, hy: number, hw: number, hh: number) => {
+      ctx.fillStyle = '#1f5330';
+      rr(hx, hy, hw, hh, 6);
+      ctx.fill();
+      ctx.fillStyle = '#2d7342';
+      rr(hx + 2, hy + 1, hw - 4, hh - 4, 5);
+      ctx.fill();
+    };
+    drawHedge(x + 1, y + 1, promX - x - 5, 10);
+    drawHedge(promX + promW + 4, y + 1, x + w - (promX + promW + 5), 10);
+    drawHedge(x + 1, y + h - 11, promX - x - 5, 10);
+    drawHedge(promX + promW + 4, y + h - 11, x + w - (promX + promW + 5), 10);
+    drawHedge(x + 1, y + 8, 10, h - 16);
+    drawHedge(x + w - 11, y + 8, 10, h - 16);
+
+    // Warm flowering bush clusters along the edges
+    const flowers: Array<[number, number, string]> = [
+      [x + 28, y + 6, '#fb7185'],
+      [x + 56, y + 6, '#fde047'],
+      [x + 92, y + 6, '#f9a8d4'],
+      [x + 206, y + 6, '#fde047'],
+      [x + 244, y + 6, '#fb7185'],
+      [x + 28, y + h - 6, '#fde047'],
+      [x + 68, y + h - 6, '#f9a8d4'],
+      [x + 216, y + h - 6, '#fb7185'],
+      [x + 252, y + h - 6, '#fde047'],
+    ];
+    for (const [fx, fy, col] of flowers) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Center cream circular marble fountain
+    const f = state.map.props.find((p) => p.kind === 'FOUNTAIN');
+    if (f) {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(fCenterX + 2, fCenterY + 5, 29, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.ellipse(fCenterX, fCenterY, 27, 21, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f1f5f9';
+      ctx.beginPath();
+      ctx.ellipse(fCenterX, fCenterY - 2, 26, 19.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const fGrad = ctx.createRadialGradient(fCenterX, fCenterY - 4, 2, fCenterX, fCenterY - 1, 22);
+      fGrad.addColorStop(0, '#7dd3fc');
+      fGrad.addColorStop(0.65, '#0ea5e9');
+      fGrad.addColorStop(1, '#0369a1');
+      ctx.fillStyle = fGrad;
+      ctx.beginPath();
+      ctx.ellipse(fCenterX, fCenterY - 1, 21.5, 15.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const r1 = 5 + ((t * 12) % 13);
+      const r2 = 5 + ((t * 12 + 6.5) % 13);
+      ctx.strokeStyle = 'rgba(255,255,255,0.68)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(fCenterX, fCenterY - 1, r1 * 1.25, r1 * 0.85, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(224,242,254,0.42)';
+      ctx.beginPath();
+      ctx.ellipse(fCenterX, fCenterY - 1, r2 * 1.25, r2 * 0.85, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.ellipse(fCenterX, fCenterY - 2, 7.5, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const plumeH = 6 + Math.abs(Math.sin(t * 5.2)) * 4;
+      ctx.strokeStyle = 'rgba(224,242,254,0.92)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(fCenterX, fCenterY - 3);
+      ctx.lineTo(fCenterX, fCenterY - 3 - plumeH);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(fCenterX, fCenterY - 3 - plumeH, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // Right Zone — Resort Mini Aquapark with 2.5D S-curve water slide!
+    const aq = state.map.props.find((p) => p.kind === 'AQUAPARK');
+    if (aq) {
+      const geo = getAquaparkSlideGeometry(aq.tx, aq.ty);
+      const { poolX, poolY, poolW, poolH, towerX, towerY, towerW, towerH, p0, p1, p2, p3 } = geo;
+
+      // Wooden resort sun-deck apron below the pool
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      rr(poolX - 2, poolY + poolH - 8, poolW + 6, 26, 10);
+      ctx.fill();
+      ctx.fillStyle = '#a16236';
+      rr(poolX - 3, poolY + poolH - 12, poolW + 6, 26, 9);
+      ctx.fill();
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1;
+      for (let dx = poolX + 4; dx < poolX + poolW; dx += 8) {
+        ctx.beginPath();
+        ctx.moveTo(dx, poolY + poolH - 11);
+        ctx.lineTo(dx, poolY + poolH + 13);
+        ctx.stroke();
+      }
+
+      // Two cute striped poolside sun loungers on deck
+      const drawLounger = (lx: number, ly: number, stripe: string) => {
+        ctx.fillStyle = '#fef3c7';
+        rr(lx, ly, 20, 9, 3);
+        ctx.fill();
+        ctx.fillStyle = stripe;
+        rr(lx + 2, ly + 1, 16, 7, 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        rr(lx + 1, ly + 1, 5, 7, 2);
+        ctx.fill();
+      };
+      drawLounger(poolX + 8, poolY + poolH + 2, '#f97316');
+      drawLounger(poolX + 34, poolY + poolH + 2, '#0ea5e9');
+
+      // Rounded resort swimming pool
+      ctx.fillStyle = 'rgba(0,0,0,0.24)';
+      rr(poolX + 2, poolY + 4, poolW, poolH, 22);
+      ctx.fill();
+      ctx.fillStyle = '#e7dfd0';
+      rr(poolX, poolY, poolW, poolH, 22);
+      ctx.fill();
+      ctx.strokeStyle = '#c5bba7';
+      ctx.lineWidth = 1.5;
+      rr(poolX + 0.5, poolY + 0.5, poolW - 1, poolH - 1, 22);
+      ctx.stroke();
+
+      const wx = poolX + 6;
+      const wy = poolY + 6;
+      const ww = poolW - 12;
+      const wh = poolH - 12;
+      ctx.save();
+      rr(wx, wy, ww, wh, 17);
+      ctx.clip();
+      const wGrad = ctx.createRadialGradient(
+        wx + ww * 0.48,
+        wy + wh * 0.45,
+        6,
+        wx + ww * 0.5,
+        wy + wh * 0.5,
+        ww * 0.72
+      );
+      wGrad.addColorStop(0, '#38bdf8');
+      wGrad.addColorStop(0.55, '#0284c7');
+      wGrad.addColorStop(1, '#0369a1');
+      ctx.fillStyle = wGrad;
+      ctx.fillRect(wx, wy, ww, wh);
+
+      // Soft pool caustic light ribbons drifting across water
+      ctx.strokeStyle = 'rgba(186,230,253,0.34)';
+      ctx.lineWidth = 2;
+      for (let ci = 0; ci < 3; ci++) {
+        const cy = wy + 12 + ci * 18;
+        const off = Math.sin(t * 1.4 + ci * 1.9) * 8;
+        ctx.beginPath();
+        ctx.moveTo(wx + 6 + off, cy);
+        ctx.bezierCurveTo(wx + ww * 0.35, cy - 6, wx + ww * 0.65, cy + 6, wx + ww - 6 + off, cy);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Chrome pool ladder (SW edge)
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(poolX + 14, poolY + poolH - 14);
+      ctx.lineTo(poolX + 14, poolY + poolH - 2);
+      ctx.moveTo(poolX + 23, poolY + poolH - 14);
+      ctx.lineTo(poolX + 23, poolY + poolH - 2);
+      ctx.moveTo(poolX + 14, poolY + poolH - 9);
+      ctx.lineTo(poolX + 23, poolY + poolH - 9);
+      ctx.stroke();
+
+      // Bobbing pink/white donut floatie & beach ball
+      const bob1 = Math.sin(t * 2.5) * 1.7;
+      const fx1 = wx + ww - 20;
+      const fy1 = wy + wh - 17 + bob1;
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath();
+      ctx.arc(fx1 + 1.5, fy1 + 2.5, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.arc(fx1, fy1, 8.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fff1f2';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([4.5, 4.5]);
+      ctx.beginPath();
+      ctx.arc(fx1, fy1, 5.8, t * 0.35, t * 0.35 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath();
+      ctx.arc(fx1, fy1, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      const bx1 = wx + 18;
+      const by1 = wy + 18 + Math.cos(t * 2.2) * 1.4;
+      for (let bi = 0; bi < 4; bi++) {
+        ctx.fillStyle = bi % 2 === 0 ? (bi === 0 ? '#facc15' : '#ef4444') : '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(bx1, by1);
+        ctx.arc(bx1, by1, 5, (bi * Math.PI) / 2, ((bi + 1) * Math.PI) / 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Continuous foam plume where slide meets pool water
+      const r1 = 6 + ((t * 16) % 13);
+      ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(p3.x, p3.y, r1 * 1.35, r1 * 0.62, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Big splash burst when player lands!
+      const sp = state.aquaSplashProgress ?? 0;
+      if (sp > 0) {
+        const k = 1 - sp;
+        ctx.strokeStyle = `rgba(255,255,255,${(sp * 0.96).toFixed(2)})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(p3.x, p3.y + 2, 10 + k * 30, 6 + k * 15, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(186,230,253,${(sp * 0.85).toFixed(2)})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(p3.x, p3.y + 2, 5 + k * 21, 3 + k * 11, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let di = 0; di < 10; di++) {
+          const ang = (di / 10) * Math.PI * 2 + 0.15;
+          const dist = 7 + k * 26;
+          const dxp = p3.x + Math.cos(ang) * dist;
+          const dyp = p3.y + Math.sin(ang) * dist * 0.55 - Math.sin(k * Math.PI) * 16;
+          ctx.fillStyle =
+            di % 2 === 0
+              ? `rgba(255,255,255,${sp.toFixed(2)})`
+              : `rgba(125,211,252,${sp.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(dxp, dyp, 3 * (0.35 + sp * 0.65), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Drop shadow & sweeping glossy 2.5D S-curve water slide
+      const traceSlide = (ox = 0, oy = 0) => {
+        ctx.beginPath();
+        ctx.moveTo(p0.x + ox, p0.y + oy);
+        ctx.bezierCurveTo(p1.x + ox, p1.y + oy, p2.x + ox, p2.y + oy, p3.x + ox, p3.y + oy);
+      };
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.lineWidth = 26;
+      traceSlide(7, 10);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#c2410c';
+      ctx.lineWidth = 25;
+      traceSlide();
+      ctx.stroke();
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 20;
+      traceSlide();
+      ctx.stroke();
+      ctx.strokeStyle = '#0ea5e9';
+      ctx.lineWidth = 13.5;
+      traceSlide();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.6)';
+      ctx.lineWidth = 3;
+      traceSlide(-5, -1);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([8, 12]);
+      ctx.lineDashOffset = -t * 42;
+      traceSlide();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineCap = 'butt';
+
+      // Wooden support stilts under the elevated tower
+      ctx.fillStyle = '#451a03';
+      ctx.fillRect(towerX + 3, towerY + towerH - 2, 5, 16);
+      ctx.fillRect(towerX + towerW - 8, towerY + towerH - 2, 5, 16);
+
+      // Walkable side stairs climbing up from left toward the slide tower
+      const stX = towerX - 28;
+      const stY = towerY + 4;
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      rr(stX + 2, stY + 4, 28, 20, 4);
+      ctx.fill();
+      ctx.fillStyle = '#92400e';
+      rr(stX, stY, 28, 20, 4);
+      ctx.fill();
+      for (let si = 0; si < 5; si++) {
+        ctx.fillStyle = si % 2 === 0 ? '#d97706' : '#b45309';
+        ctx.fillRect(stX + 2 + si * 5, stY + 2, 3.5, 16);
+      }
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(stX + 1, stY + 2);
+      ctx.lineTo(towerX + 2, stY + 2);
+      ctx.moveTo(stX + 1, stY + 18);
+      ctx.lineTo(towerX + 2, stY + 18);
+      ctx.stroke();
+
+      // Elevated wooden tower platform (launch pad!)
+      ctx.fillStyle = 'rgba(0,0,0,0.26)';
+      rr(towerX + 3, towerY + 6, towerW, towerH, 8);
+      ctx.fill();
+      ctx.fillStyle = '#78350f';
+      rr(towerX, towerY, towerW, towerH, 8);
+      ctx.fill();
+      ctx.fillStyle = '#d97706';
+      rr(towerX + 2, towerY + 2, towerW - 4, towerH - 4, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(towerX + 4, towerY + 3);
+      ctx.lineTo(towerX + towerW - 4, towerY + 3);
+      ctx.moveTo(towerX + towerW - 3, towerY + 3);
+      ctx.lineTo(towerX + towerW - 3, towerY + towerH - 4);
+      ctx.stroke();
+
+      const matX = towerX + 7;
+      const matY = towerY + 6;
+      ctx.fillStyle = '#0ea5e9';
+      rr(matX, matY, towerW - 14, towerH - 10, 5);
+      ctx.fill();
+      const pulse = (t * 4) % 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      const mcx = towerX + towerW / 2;
+      ctx.beginPath();
+      ctx.moveTo(mcx - 5, matY + 3 + pulse * 1.4);
+      ctx.lineTo(mcx, matY + 8 + pulse * 1.4);
+      ctx.lineTo(mcx + 5, matY + 3 + pulse * 1.4);
+      ctx.stroke();
+
+      // Striped coral/cream beach umbrella (SE deck corner)
+      const umX = poolX + poolW - 14;
+      const umY = poolY + poolH + 2;
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.beginPath();
+      ctx.arc(umX + 2, umY + 3, 12, 0, Math.PI * 2);
+      ctx.fill();
+      for (let ui = 0; ui < 8; ui++) {
+        ctx.fillStyle = ui % 2 === 0 ? '#f43f5e' : '#fffbeb';
+        ctx.beginPath();
+        ctx.moveTo(umX, umY);
+        ctx.arc(umX, umY, 12, (ui * Math.PI) / 4, ((ui + 1) * Math.PI) / 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(umX, umY, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (Math.hypot(state.player.x - geo.padX, state.player.y - (geo.poolY + 10)) < 250) {
+        tags.push({ wx: towerX + towerW / 2, wy: towerY - 12, text: 'Sürüş ↓', accent: '#38bdf8', size: 'sm' });
       }
     }
 
-    // Crisp stone cross pathways leading to center fountain
-    ctx.fillStyle = '#474e57';
-    ctx.fillRect((park.x + 4) * TILE_SIZE, y + 2, TILE_SIZE * 2, h - 4);
-    ctx.fillRect(x + 2, (park.y + 3) * TILE_SIZE, w - 4, TILE_SIZE);
-    ctx.strokeStyle = '#6c7684';
-    ctx.lineWidth = 1;
-    ctx.strokeRect((park.x + 4) * TILE_SIZE + 0.5, y + 2.5, TILE_SIZE * 2 - 1, h - 5);
-
-    // Subtle stone perimeter curb with top/bottom entrances
-    ctx.fillStyle = '#737d8a';
-    // Top border split
-    ctx.fillRect(x, y, TILE_SIZE * 4, 4);
-    ctx.fillRect(x + TILE_SIZE * 6, y, TILE_SIZE * 4, 4);
-    // Bottom border split
-    ctx.fillRect(x, y + h - 4, TILE_SIZE * 4, 4);
-    ctx.fillRect(x + TILE_SIZE * 6, y + h - 4, TILE_SIZE * 4, 4);
-    // Side borders
-    ctx.fillRect(x, y, 4, h);
-    ctx.fillRect(x + w - 4, y, 4, h);
-
-    // Corner flowerbeds (clean industrial park accents, sharp corners)
-    const beds: Array<[number, number, string]> = [
-      [x + 12, y + 10, '#d9822b'],
-      [x + w - 28, y + 10, '#f2cc72'],
-      [x + 12, y + h - 18, '#e85d75'],
-      [x + w - 28, y + h - 18, '#4b8bbe'],
-    ];
-    for (const [bx, by, col] of beds) {
-      ctx.fillStyle = '#2b241c';
-      ctx.fillRect(bx, by, 16, 8);
-      ctx.fillStyle = col;
-      ctx.fillRect(bx + 2, by + 2, 4, 4);
-      ctx.fillRect(bx + 10, by + 2, 4, 4);
-    }
-
-    // Center animated fountain (tx 28..29, ty 53)
-    const f = state.map.props.find((p) => p.kind === 'FOUNTAIN');
-    if (f) {
-      const fx = (f.tx + 1) * TILE_SIZE;
-      const fy = (f.ty + 0.5) * TILE_SIZE;
-      ctx.fillStyle = '#636d7a';
-      ctx.fillRect(f.tx * TILE_SIZE + 2, f.ty * TILE_SIZE - 4, TILE_SIZE * 2 - 4, TILE_SIZE + 8);
-      ctx.fillStyle = '#1b4f7a';
-      ctx.fillRect(f.tx * TILE_SIZE + 6, f.ty * TILE_SIZE, TILE_SIZE * 2 - 12, TILE_SIZE);
-      const r1 = 4 + ((state.timeSec * 14) % 14);
-      const r2 = 4 + (((state.timeSec * 14) + 7) % 14);
-      ctx.strokeStyle = 'rgba(147, 197, 253, 0.72)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(fx, fy, r1 * 1.4, r1 * 0.7, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(191, 219, 254, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(fx, fy, r2 * 1.4, r2 * 0.7, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#dbeafe';
-      ctx.fillRect(fx - 2, fy - 4 - Math.abs(Math.sin(state.timeSec * 6)) * 4, 4, 6);
-    }
-
-    // 4 interactive park attraction stalls (sharp industrial aesthetic)
+    // 4 charming rounded booths grouped cleanly on the left courtyard
     for (const p of state.map.props) {
       if (p.kind !== 'PARK_SPOT') continue;
       const sx = p.tx * TILE_SIZE;
@@ -339,78 +771,168 @@ export class WorldRenderer {
       const id = p.parkActivityId;
 
       if (id === 'wheel') {
-        // Spinning Prize Wheel booth
-        ctx.fillStyle = '#1e252e';
-        ctx.fillRect(sx - 2, sy + 6, 36, 24);
-        ctx.strokeStyle = '#d9822b';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(sx - 1.5, sy + 6.5, 35, 23);
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        rr(sx - 1, sy + 7, 34, 24, 9);
+        ctx.fill();
+        ctx.fillStyle = '#fffbeb';
+        rr(sx - 2, sy + 4, 36, 25, 9);
+        ctx.fill();
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 1.6;
+        rr(sx - 2, sy + 4, 36, 25, 9);
+        ctx.stroke();
         ctx.save();
-        ctx.translate(sx + 16, sy + 14);
-        ctx.rotate(state.timeSec * 1.6);
-        const cols = ['#2ea043', '#d9822b', '#2f6fad', '#e6edf3'];
-        for (let i = 0; i < 4; i++) {
+        ctx.translate(sx + 16, sy + 16);
+        ctx.rotate(t * 1.5);
+        const cols = ['#22c55e', '#f59e0b', '#38bdf8', '#fb7185', '#facc15', '#34d399'];
+        for (let i = 0; i < 6; i++) {
           ctx.fillStyle = cols[i];
           ctx.beginPath();
           ctx.moveTo(0, 0);
-          ctx.arc(0, 0, 12, (i * Math.PI) / 2, ((i + 1) * Math.PI) / 2);
+          ctx.arc(0, 0, 10.5, (i * Math.PI) / 3, ((i + 1) * Math.PI) / 3);
           ctx.closePath();
           ctx.fill();
         }
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
-        ctx.fillStyle = '#f2cc72';
-        ctx.fillRect(sx + 14, sy, 4, 5);
-        tags.push({ wx: sx + 16, wy: sy - 10, text: p.label ?? 'ÇARX', accent: '#d9822b', size: 'sm' });
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(sx + 13, sy + 2);
+        ctx.lineTo(sx + 19, sy + 2);
+        ctx.lineTo(sx + 16, sy + 8);
+        ctx.closePath();
+        ctx.fill();
+        if (Math.hypot(state.player.x - (sx + 16), state.player.y - (sy + 16)) < 210) {
+          tags.push({ wx: sx + 16, wy: sy - 9, text: 'Çarx', accent: '#f59e0b', size: 'sm' });
+        }
       } else if (id === 'arcade') {
-        // Retro Arcade cabinet pair
-        ctx.fillStyle = '#161b22';
-        ctx.fillRect(sx, sy + 2, 32, 28);
-        ctx.strokeStyle = '#2ea043';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(sx + 0.5, sy + 2.5, 31, 27);
-        const blink = Math.floor(state.timeSec * 4) % 2 === 0;
-        ctx.fillStyle = blink ? '#3fb950' : '#1f6feb';
-        ctx.fillRect(sx + 4, sy + 6, 10, 9);
-        ctx.fillStyle = blink ? '#d9822b' : '#f2cc72';
-        ctx.fillRect(sx + 18, sy + 6, 10, 9);
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(sx + 4, sy + 18, 24, 6);
-        tags.push({ wx: sx + 16, wy: sy - 10, text: p.label ?? 'ARKADA', accent: '#2ea043', size: 'sm' });
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        rr(sx + 1, sy + 6, 30, 25, 8);
+        ctx.fill();
+        ctx.fillStyle = '#0ea5e9';
+        rr(sx, sy + 3, 32, 26, 8);
+        ctx.fill();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 1.6;
+        rr(sx + 1, sy + 4, 30, 24, 7);
+        ctx.stroke();
+        const blink = Math.floor(t * 4) % 2 === 0;
+        ctx.fillStyle = blink ? '#4ade80' : '#facc15';
+        rr(sx + 4, sy + 7, 10, 9, 3);
+        ctx.fill();
+        ctx.fillStyle = blink ? '#fb923c' : '#38bdf8';
+        rr(sx + 18, sy + 7, 10, 9, 3);
+        ctx.fill();
+        ctx.fillStyle = '#1e293b';
+        rr(sx + 5, sy + 19, 22, 6, 3);
+        ctx.fill();
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(sx + 10, sy + 22, 2, 0, Math.PI * 2);
+        ctx.arc(sx + 22, sy + 22, 2, 0, Math.PI * 2);
+        ctx.fill();
+        if (Math.hypot(state.player.x - (sx + 16), state.player.y - (sy + 16)) < 210) {
+          tags.push({ wx: sx + 16, wy: sy - 9, text: 'Arkada', accent: '#38bdf8', size: 'sm' });
+        }
       } else if (id === 'cafe') {
-        // Coffee & Tea kiosk
-        ctx.fillStyle = '#2d231c';
-        ctx.fillRect(sx - 2, sy + 4, 36, 26);
-        ctx.fillStyle = '#b8682c';
-        ctx.fillRect(sx - 2, sy + 4, 36, 8);
-        ctx.fillStyle = '#f2cc72';
-        ctx.fillRect(sx + 10, sy + 16, 12, 8);
-        ctx.fillStyle = 'rgba(255,255,255,0.45)';
-        const steam = (state.timeSec * 8) % 6;
-        ctx.fillRect(sx + 13, sy + 10 - steam, 2, 4);
-        ctx.fillRect(sx + 18, sy + 11 - steam, 2, 4);
-        tags.push({ wx: sx + 16, wy: sy - 10, text: p.label ?? 'KAFE', accent: '#c97b3e', size: 'sm' });
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        rr(sx - 1, sy + 7, 34, 24, 8);
+        ctx.fill();
+        ctx.fillStyle = '#fef3c7';
+        rr(sx - 2, sy + 4, 36, 25, 8);
+        ctx.fill();
+        for (let ai = 0; ai < 6; ai++) {
+          ctx.fillStyle = ai % 2 === 0 ? '#ea580c' : '#fffbeb';
+          ctx.fillRect(sx - 1 + ai * 5.7, sy + 4, 5.8, 9);
+        }
+        ctx.strokeStyle = '#9a3412';
+        ctx.lineWidth = 1.4;
+        rr(sx - 2, sy + 4, 36, 25, 8);
+        ctx.stroke();
+        ctx.fillStyle = '#78350f';
+        rr(sx + 11, sy + 17, 10, 8, 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        const steam = (t * 8) % 6;
+        ctx.fillRect(sx + 14, sy + 12 - steam, 1.8, 4);
+        ctx.fillRect(sx + 18, sy + 13 - steam, 1.8, 4);
+        if (Math.hypot(state.player.x - (sx + 16), state.player.y - (sy + 16)) < 210) {
+          tags.push({ wx: sx + 16, wy: sy - 9, text: 'Kafe', accent: '#fb923c', size: 'sm' });
+        }
       } else if (id === 'shoot') {
-        // Shooting gallery / Target range
-        ctx.fillStyle = '#1b222c';
-        ctx.fillRect(sx - 2, sy + 4, 36, 26);
-        ctx.strokeStyle = '#ff6b6b';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(sx - 1.5, sy + 4.5, 35, 25);
-        ctx.fillStyle = '#e6edf3';
-        ctx.beginPath();
-        ctx.arc(sx + 16, sy + 17, 8, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        rr(sx - 1, sy + 7, 34, 24, 8);
         ctx.fill();
-        ctx.fillStyle = '#da3633';
-        ctx.beginPath();
-        ctx.arc(sx + 16, sy + 17, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#78350f';
+        rr(sx - 2, sy + 4, 36, 25, 8);
         ctx.fill();
-        ctx.fillStyle = '#f2cc72';
-        ctx.beginPath();
-        ctx.arc(sx + 16, sy + 17, 2, 0, Math.PI * 2);
+        ctx.fillStyle = '#e11d48';
+        rr(sx - 2, sy + 4, 36, 8, 6);
         ctx.fill();
-        tags.push({ wx: sx + 16, wy: sy - 10, text: p.label ?? 'TİR', accent: '#da3633', size: 'sm' });
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(sx + 16, sy + 19, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(sx + 16, sy + 19, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(sx + 16, sy + 19, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        if (Math.hypot(state.player.x - (sx + 16), state.player.y - (sy + 16)) < 210) {
+          tags.push({ wx: sx + 16, wy: sy - 9, text: 'Tir', accent: '#f87171', size: 'sm' });
+        }
       }
     }
+
+    // Lush soft corner trees framing the park
+    const drawParkTree = (tx: number, ty: number, col1: string, col2: string) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.beginPath();
+      ctx.arc(tx + 3, ty + 5, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = col1;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = col2;
+      ctx.beginPath();
+      ctx.arc(tx - 4, ty - 4, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(254,249,195,0.35)';
+      ctx.beginPath();
+      ctx.arc(tx - 6, ty - 6, 5, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawParkTree(x + 8, y + 6, '#15803d', '#22c55e');
+    drawParkTree(x + w - 6, y + 6, '#15803d', '#22c55e');
+    drawParkTree(x + 8, y + h - 4, '#166534', '#22c55e');
+    drawParkTree(x + w - 6, y + h - 4, '#166534', '#22c55e');
+
+    // Warm glowing park path bollards along the center promenade
+    const bollards: Array<[number, number]> = [
+      [promX - 2, y + 34],
+      [promX + promW + 2, y + 34],
+      [promX - 2, y + h - 34],
+      [promX + promW + 2, y + h - 34],
+    ];
+    for (const [bx, by] of bollards) {
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+      ctx.beginPath();
+      ctx.arc(bx, by, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(bx, by, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
   }
 
   private drawShopInteriors(
@@ -429,7 +951,7 @@ export class WorldRenderer {
       if (isVisibleInterior) {
         const floors = getShopFloors(plot);
         const viewFloor =
-          plot.isPlayerOwned && state.player.activePlotId === plot.plotId
+          state.player.activePlotId === plot.plotId
             ? Math.max(1, Math.min(floors, Math.floor(state.activeShopFloor || 1)))
             : 1;
         const tileA = viewFloor === 3 ? '#1f1c18' : viewFloor === 2 ? '#1e2733' : plot.floorTone;
@@ -706,25 +1228,29 @@ export class WorldRenderer {
     }
   }
 
-  private drawWholesaleInterior(ctx: CanvasRenderingContext2D, tags: ScreenTag[]): void {
+  private drawWholesaleInterior(ctx: CanvasRenderingContext2D, state: RenderContextState, tags: ScreenTag[]): void {
     const ws = MAP_ZONES[0];
-    for (let rx = ws.x + 2; rx < ws.x + ws.w - 1; rx += 2) {
-      this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, rx * TILE_SIZE, (ws.y + 1) * TILE_SIZE);
-      this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, rx * TILE_SIZE, (ws.y + 5) * TILE_SIZE);
+    for (let rx = ws.x + 2; rx < ws.x + ws.w - 2; rx += 2) {
+      this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, rx * TILE_SIZE, (ws.y + 2) * TILE_SIZE);
+      this.drawHiSprite(ctx, this.atlas.furniture.STORAGE_CABINET, rx * TILE_SIZE, (ws.y + ws.h - 2) * TILE_SIZE);
     }
-    this.drawHiSprite(ctx, this.atlas.furniture.CASH_COUNTER, (ws.x + 4) * TILE_SIZE, (ws.y + 3) * TILE_SIZE);
-    tags.push({
-      wx: (ws.x + 4.5) * TILE_SIZE,
-      wy: (ws.y + 2.85) * TILE_SIZE,
-      text: 'TOPDAN MASA',
-      accent: '#d9822b',
-      size: 'sm',
-    });
+    const deskX = ws.x + Math.floor(ws.w / 2);
+    const deskY = ws.y + Math.floor(ws.h / 2) + 1;
+    this.drawHiSprite(ctx, this.atlas.furniture.CASH_COUNTER, deskX * TILE_SIZE, deskY * TILE_SIZE);
+    if (Math.hypot(state.player.x - (deskX + 0.5) * TILE_SIZE, state.player.y - (deskY + 0.5) * TILE_SIZE) < 220) {
+      tags.push({
+        wx: (deskX + 0.5) * TILE_SIZE,
+        wy: (deskY - 0.15) * TILE_SIZE,
+        text: 'Masa',
+        accent: '#ffa726',
+        size: 'sm',
+      });
+    }
     tags.push({
       wx: (ws.x + ws.w / 2) * TILE_SIZE,
       wy: ws.y * TILE_SIZE - 8,
       text: 'TOPDAN ANBAR',
-      accent: '#4b8bbe',
+      accent: '#38bdf8',
       size: 'sign',
     });
   }
@@ -752,17 +1278,19 @@ export class WorldRenderer {
             CHARACTER_PALETTES[palIdx],
             1
           );
-          tags.push({
-            wx: px + 16,
-            wy: py - 18,
-            text: p.label ?? 'GİZLİ SATICI',
-            accent: '#da3633',
-            size: 'sm',
-          });
+          if (Math.hypot(state.player.x - (px + 16), state.player.y - (py + 16)) < 240) {
+            tags.push({
+              wx: px + 16,
+              wy: py - 18,
+              text: p.label ?? 'GİZLİ SATICI',
+              accent: '#f87171',
+              size: 'sm',
+            });
+          }
         }
         continue;
       }
-      if (p.kind === 'PARK_SPOT' || p.kind === 'FOUNTAIN') {
+      if (p.kind === 'PARK_SPOT' || p.kind === 'FOUNTAIN' || p.kind === 'AQUAPARK') {
         continue;
       }
       const spr = this.atlas.props[p.kind];
@@ -828,6 +1356,18 @@ export class WorldRenderer {
     }
 
     for (const rp of state.remotePlayers) {
+      if (
+        !rp.isBot &&
+        rp.currentPlotId !== null &&
+        rp.currentPlotId === state.player.activePlotId
+      ) {
+        const insidePlot = state.plots.find((p) => p.plotId === rp.currentPlotId);
+        if (insidePlot && getShopFloors(insidePlot) >= 2) {
+          const rpFloor = Math.max(1, Math.min(getShopFloors(insidePlot), Math.floor(rp.activeFloor ?? 1)));
+          const myFloor = Math.max(1, Math.min(getShopFloors(insidePlot), Math.floor(state.activeShopFloor || 1)));
+          if (rpFloor !== myFloor) continue;
+        }
+      }
       list.push({
         y: rp.y,
         draw: () => {
@@ -842,17 +1382,7 @@ export class WorldRenderer {
                 shoes: '#0f1216',
               }
             : skinObj!.palette;
-          const remoteStyleVariant = rp.isBot
-            ? undefined
-            : rp.skinId === 'magma_forger'
-              ? 'FORGE'
-              : rp.skinId === 'desert_sheikh'
-                ? 'OASIS'
-                : rp.skinId === 'gilded_emperor'
-                  ? 'MARBLE'
-                  : rp.skinId === 'apex_racer'
-                    ? 'APEX'
-                    : undefined;
+          const remoteStyleVariant = rp.isBot ? undefined : skinObj?.styleVariant;
           this.atlas.drawCharacter(
             ctx,
             rp.x,
@@ -862,7 +1392,8 @@ export class WorldRenderer {
             pal,
             1,
             skinObj?.badgeKind,
-            remoteStyleVariant
+            remoteStyleVariant,
+            state.timeSec
           );
           const isFounderRemote =
             !rp.isBot &&
@@ -919,17 +1450,25 @@ export class WorldRenderer {
     list.push({
       y: state.player.y,
       draw: () => {
+        const aqPool = state.map.props.find((p) => p.kind === 'AQUAPARK');
+        if (aqPool) {
+          const g = getAquaparkSlideGeometry(aqPool.tx, aqPool.ty);
+          if (
+            state.player.x >= g.poolX + 6 &&
+            state.player.x <= g.poolX + g.poolW - 6 &&
+            state.player.y >= g.poolY + 6 &&
+            state.player.y <= g.poolY + g.poolH - 6
+          ) {
+            const wr = 7 + ((state.timeSec * 12) % 9);
+            ctx.strokeStyle = 'rgba(224,242,254,0.75)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.ellipse(state.player.x, state.player.y + 4, wr * 1.25, wr * 0.55, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
         const playerSkin = getPlayerSkin(state.player.cosmetics?.equippedSkin);
-        const selfStyleVariant =
-          playerSkin.id === 'magma_forger'
-            ? 'FORGE'
-            : playerSkin.id === 'desert_sheikh'
-              ? 'OASIS'
-              : playerSkin.id === 'gilded_emperor'
-                ? 'MARBLE'
-                : playerSkin.id === 'apex_racer'
-                  ? 'APEX'
-                  : undefined;
+        const selfStyleVariant = playerSkin.styleVariant;
         this.atlas.drawCharacter(
           ctx,
           state.player.x,
@@ -939,7 +1478,8 @@ export class WorldRenderer {
           playerSkin.palette,
           1.05,
           playerSkin.badgeKind,
-          selfStyleVariant
+          selfStyleVariant,
+          state.timeSec
         );
         const isFounderSelf =
           playerSkin.id === 'founder_skin' ||
@@ -1083,26 +1623,168 @@ export class WorldRenderer {
           ctx.fillRect(ax, awnY, 6, 7);
         }
 
-        // Exclusive roof emblem for Founder / GitHub / OG themes
+        // Exclusive roof emblem for Founder / Vizier / GitHub / OG / High-tier themes
         if (plot.themeId === 'founder_hq') {
           const cx = px + pw / 2;
           const cy = roofY + roofH / 2 + 2;
-          ctx.fillStyle = '#0c1017';
-          ctx.fillRect(cx - 22, cy - 16, 44, 32);
+          // Royal obsidian roof with crimson velvet inner carpet & double 24K gold frame
+          ctx.fillStyle = '#090b10';
+          ctx.fillRect(px + 6, roofY + 6, pw - 12, roofH - 12);
+          ctx.fillStyle = '#3b0c14';
+          ctx.fillRect(px + 22, roofY + 18, pw - 44, roofH - 36);
           ctx.strokeStyle = '#ffbe2e';
-          ctx.lineWidth = 1.6;
-          ctx.strokeRect(cx - 22, cy - 16, 44, 32);
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px + 10, roofY + 10, pw - 20, roofH - 20);
+          ctx.strokeStyle = '#b45309';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(px + 22, roofY + 18, pw - 44, roofH - 36);
+          // 4 gold corner turrets
           ctx.fillStyle = '#ffbe2e';
+          ctx.fillRect(px + 8, roofY + 8, 10, 10);
+          ctx.fillRect(px + pw - 18, roofY + 8, 10, 10);
+          ctx.fillRect(px + 8, roofY + roofH - 18, 10, 10);
+          ctx.fillRect(px + pw - 18, roofY + roofH - 18, 10, 10);
+          // Large jeweled 5-point King Crown emblem
+          ctx.fillStyle = '#ffbe2e';
+          ctx.strokeStyle = '#92400e';
+          ctx.lineWidth = 1.2;
           ctx.beginPath();
-          ctx.moveTo(cx - 12, cy + 8);
-          ctx.lineTo(cx - 12, cy - 5);
-          ctx.lineTo(cx - 5, cy + 1);
-          ctx.lineTo(cx, cy - 9);
-          ctx.lineTo(cx + 5, cy + 1);
-          ctx.lineTo(cx + 12, cy - 5);
-          ctx.lineTo(cx + 12, cy + 8);
+          ctx.moveTo(cx - 18, cy + 11);
+          ctx.lineTo(cx - 19, cy - 8);
+          ctx.lineTo(cx - 9, cy + 1);
+          ctx.lineTo(cx - 6, cy - 11);
+          ctx.lineTo(cx - 2, cy - 2);
+          ctx.lineTo(cx, cy - 14);
+          ctx.lineTo(cx + 2, cy - 2);
+          ctx.lineTo(cx + 6, cy - 11);
+          ctx.lineTo(cx + 9, cy + 1);
+          ctx.lineTo(cx + 19, cy - 8);
+          ctx.lineTo(cx + 18, cy + 11);
           ctx.closePath();
           ctx.fill();
+          ctx.stroke();
+          // Crown jewels (emerald, ruby, sapphire)
+          ctx.fillStyle = '#10b981';
+          ctx.fillRect(cx - 11, cy + 4, 4, 4);
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(cx - 3, cy + 3, 6, 5);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(cx + 7, cy + 4, 4, 4);
+        } else if (plot.themeId === 'vizier_hq') {
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          // Midnight sapphire-slate roof with double platinum frame
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(px + 6, roofY + 6, pw - 12, roofH - 12);
+          ctx.fillStyle = '#162844';
+          ctx.fillRect(px + 22, roofY + 18, pw - 44, roofH - 36);
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 1.9;
+          ctx.strokeRect(px + 10, roofY + 10, pw - 20, roofH - 20);
+          ctx.strokeStyle = '#60a5fa';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(px + 22, roofY + 18, pw - 44, roofH - 36);
+          // 4 silver-sapphire corner pillars
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(px + 8, roofY + 8, 9, 9);
+          ctx.fillRect(px + pw - 17, roofY + 8, 9, 9);
+          ctx.fillRect(px + 8, roofY + roofH - 17, 9, 9);
+          ctx.fillRect(px + pw - 17, roofY + roofH - 17, 9, 9);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(px + 10.5, roofY + 10.5, 4, 4);
+          ctx.fillRect(px + pw - 14.5, roofY + 10.5, 4, 4);
+          ctx.fillRect(px + 10.5, roofY + roofH - 14.5, 4, 4);
+          ctx.fillRect(px + pw - 14.5, roofY + roofH - 14.5, 4, 4);
+          // Octagonal Vizier seal + Platinum-Sapphire Diadem Crown
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.14)';
+          ctx.fillRect(-16, -16, 32, 32);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillRect(-16, -16, 32, 32);
+          ctx.restore();
+          ctx.fillStyle = '#e2e8f0';
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(cx - 15, cy + 9);
+          ctx.lineTo(cx - 16, cy - 6);
+          ctx.lineTo(cx - 7, cy + 1);
+          ctx.lineTo(cx, cy - 12);
+          ctx.lineTo(cx + 7, cy + 1);
+          ctx.lineTo(cx + 16, cy - 6);
+          ctx.lineTo(cx + 15, cy + 9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(cx - 3, cy + 2, 6, 4.5);
+          ctx.fillStyle = '#93c5fd';
+          ctx.fillRect(cx - 10, cy + 3, 3.5, 3);
+          ctx.fillRect(cx + 6.5, cy + 3, 3.5, 3);
+        } else if (plot.themeId === 'emerald_palace') {
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          ctx.fillStyle = '#0a221a';
+          ctx.fillRect(px + 10, roofY + 10, pw - 20, roofH - 20);
+          ctx.strokeStyle = '#ffd04d';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(px + 12, roofY + 12, pw - 24, roofH - 24);
+          ctx.fillStyle = '#10b981';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 13);
+          ctx.lineTo(cx + 15, cy);
+          ctx.lineTo(cx, cy + 13);
+          ctx.lineTo(cx - 15, cy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (plot.themeId === 'imperial_bronze') {
+          const cx = px + pw / 2;
+          const cy = roofY + roofH / 2 + 2;
+          ctx.fillStyle = '#2b0d14';
+          ctx.fillRect(px + 10, roofY + 10, pw - 20, roofH - 20);
+          ctx.strokeStyle = '#e5913e';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(px + 12, roofY + 12, pw - 24, roofH - 24);
+          ctx.fillStyle = '#e11d48';
+          ctx.fillRect(cx - 12, cy - 10, 24, 20);
+          ctx.strokeRect(cx - 12, cy - 10, 24, 20);
+        } else if (plot.themeId === 'sovereign_gold') {
+          ctx.strokeStyle = '#ffd04d';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px + 10, roofY + 10, pw - 20, roofH - 20);
+          ctx.fillStyle = '#7a1c28';
+          ctx.fillRect(px + pw / 2 - 22, roofY + roofH / 2 - 10, 44, 22);
+          ctx.strokeRect(px + pw / 2 - 22, roofY + roofH / 2 - 10, 44, 22);
+        } else if (plot.themeId === 'platinum_monolith') {
+          ctx.fillStyle = '#0c1829';
+          ctx.fillRect(px + 10, roofY + 10, pw - 20, roofH - 20);
+          ctx.strokeStyle = '#7de2ff';
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(px + 12, roofY + 12, pw - 24, roofH - 24);
+          ctx.fillStyle = '#7de2ff';
+          ctx.fillRect(px + pw / 2 - 24, roofY + roofH / 2 - 2, 48, 4);
+        } else if (plot.themeId === 'carbon_titanium') {
+          ctx.fillStyle = '#12b8c4';
+          ctx.fillRect(px + 10, roofY + roofH / 2 - 2, pw - 20, 4);
+        } else if (plot.themeId === 'obsidian_gold') {
+          ctx.strokeStyle = '#c9a227';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(px + 12, roofY + 12, pw - 24, roofH - 24);
+        } else if (plot.themeId === 'crimson_overclock') {
+          ctx.fillStyle = '#b83b36';
+          ctx.fillRect(px + pw / 2 - 5, roofY + 8, 10, roofH - 16);
+        } else if (plot.themeId === 'cobalt_studio') {
+          ctx.fillStyle = '#3b82f6';
+          ctx.fillRect(px + 12, roofY + roofH - 16, pw - 24, 4);
+        } else if (plot.themeId === 'slate_tower') {
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(px + 14, roofY + 14, pw - 28, roofH - 28);
+        } else if (plot.themeId === 'arctic_minimal') {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(px + 10, roofY + 10, pw - 20, 5);
         } else if (plot.themeId === 'github_hq') {
           const cx = px + pw / 2;
           const cy = roofY + roofH / 2 + 2;
@@ -1132,10 +1814,11 @@ export class WorldRenderer {
           ctx.fill();
           ctx.fillRect(cx - 5, cy + 6, 10, 9);
           ctx.fillRect(cx - 10, cy + 8, 5, 3);
-        } else if (plot.themeId === 'og_pioneer_hq') {
+        } else if (plot.themeId === 'og_pioneer_hq' || plot.themeId === 'og_rose_hq') {
+          const isRose = plot.themeId === 'og_rose_hq';
           const cx = px + pw / 2;
           const cy = roofY + roofH / 2 + 2;
-          ctx.fillStyle = '#0e1f26';
+          ctx.fillStyle = isRose ? '#28101e' : '#0e1f26';
           ctx.beginPath();
           ctx.moveTo(cx, cy - 16);
           ctx.lineTo(cx + 18, cy);
@@ -1143,7 +1826,7 @@ export class WorldRenderer {
           ctx.lineTo(cx - 18, cy);
           ctx.closePath();
           ctx.fill();
-          ctx.strokeStyle = '#4fd1c5';
+          ctx.strokeStyle = isRose ? '#f472b6' : '#4fd1c5';
           ctx.lineWidth = 1.8;
           ctx.stroke();
           ctx.fillStyle = '#ffd04d';
@@ -1284,32 +1967,48 @@ export class WorldRenderer {
         ctx.strokeStyle =
           plot.themeId === 'founder_hq'
             ? '#ffbe2e'
-            : plot.themeId === 'github_hq'
-              ? '#f0f6fc'
-              : plot.themeId === 'og_pioneer_hq'
-                ? '#4fd1c5'
-                : plot.themeId === 'winter_frost_hq'
-                  ? '#7dd3fc'
-                  : plot.themeId === 'idea_studio_hq'
-                    ? '#fbbf24'
-                    : plot.themeId === 'volcanic_forge'
-                      ? '#e8521c'
-                      : plot.themeId === 'dune_oasis'
-                        ? '#0e7470'
-                        : plot.themeId === 'solar_marble'
-                          ? '#e5a91a'
-                          : plot.themeId === 'carbon_apex'
-                            ? '#d91e2a'
-                            : '#526275';
+            : plot.themeId === 'vizier_hq'
+              ? '#cbd5e1'
+              : plot.themeId === 'github_hq'
+                ? '#f0f6fc'
+                : plot.themeId === 'og_pioneer_hq'
+                  ? '#4fd1c5'
+                  : plot.themeId === 'og_rose_hq'
+                    ? '#f472b6'
+                    : plot.themeId === 'winter_frost_hq'
+                      ? '#7dd3fc'
+                      : plot.themeId === 'idea_studio_hq'
+                        ? '#fbbf24'
+                        : plot.themeId === 'volcanic_forge'
+                          ? '#e8521c'
+                          : plot.themeId === 'dune_oasis'
+                            ? '#0e7470'
+                            : plot.themeId === 'solar_marble'
+                              ? '#e5a91a'
+                              : plot.themeId === 'carbon_apex'
+                                ? '#d91e2a'
+                                : plot.themeId === 'emerald_palace'
+                                  ? '#10b981'
+                                  : plot.themeId === 'imperial_bronze'
+                                    ? '#e5913e'
+                                    : plot.themeId === 'sovereign_gold'
+                                      ? '#ffd04d'
+                                      : plot.themeId === 'platinum_monolith'
+                                        ? '#7de2ff'
+                                        : '#526275';
         ctx.lineWidth =
           plot.themeId === 'founder_hq' ||
+          plot.themeId === 'vizier_hq' ||
           plot.themeId === 'github_hq' ||
           plot.themeId === 'winter_frost_hq' ||
           plot.themeId === 'idea_studio_hq' ||
           plot.themeId === 'volcanic_forge' ||
           plot.themeId === 'dune_oasis' ||
           plot.themeId === 'solar_marble' ||
-          plot.themeId === 'carbon_apex'
+          plot.themeId === 'carbon_apex' ||
+          plot.themeId === 'emerald_palace' ||
+          plot.themeId === 'sovereign_gold' ||
+          plot.themeId === 'platinum_monolith'
             ? 2
             : 1.2;
         // Upper-story architectural facade bands for 2F/3F buildings
@@ -1344,19 +2043,22 @@ export class WorldRenderer {
         ctx.restore();
       }
 
-      // Crisp Signboard queued in native screen space
+      // Crisp Signboard (empty plots only show when nearby to avoid screen clutter)
       const signY = doorAtBottom ? py + ph + 7 : py - 9;
+      if (!plot.ownerId && Math.hypot(state.player.x - (px + pw / 2), state.player.y - signY) > 230) {
+        continue;
+      }
       const baseLabel = plot.ownerId
         ? censorProfanity(plot.branchName.replace(/^Mərkəz\s+/i, ''))
-        : `İcarə · ${plot.rentPerDay} ₼`;
+        : `${plot.rentPerDay} ₼`;
       const label = plot.ownerId && floors > 1 ? `${baseLabel} · ${floors}F` : baseLabel;
 
       tags.push({
         wx: px + pw / 2,
         wy: signY,
         text: label,
-        accent: plot.isPlayerOwned ? '#d9822b' : plot.ownerId ? '#2ea043' : '#64748b',
-        textColor: plot.isPlayerOwned ? '#ffd48a' : '#e6edf3',
+        accent: plot.isPlayerOwned ? '#ffa726' : plot.ownerId ? '#4ade80' : '#94a3b8',
+        textColor: plot.isPlayerOwned ? '#fef08a' : '#ffffff',
         size: 'sign',
       });
     }
@@ -1561,10 +2263,10 @@ export class WorldRenderer {
       const isSign = t.size === 'sign';
       const isMd = t.size === 'md';
       ctx.font = isSign
-        ? "700 12px 'Segoe UI', system-ui, sans-serif"
+        ? "700 12.5px 'Baloo 2', 'Nunito', sans-serif"
         : isMd
-          ? "600 11.5px 'Segoe UI', system-ui, sans-serif"
-          : "700 11px 'Consolas', 'Segoe UI', monospace";
+          ? "600 12px 'Baloo 2', 'Nunito', sans-serif"
+          : "600 11.5px 'Baloo 2', 'Nunito', sans-serif";
 
       const padX = isSign ? 11 : 8;
       const h = isSign ? 22 : isMd ? 20 : 17;
@@ -1572,20 +2274,32 @@ export class WorldRenderer {
       const left = Math.round(sx - w / 2);
       const top = Math.round(sy - h / 2);
 
-      // Sharp dark plate
-      ctx.fillStyle = t.bg ?? 'rgba(11, 15, 20, 0.94)';
-      ctx.fillRect(left, top, w, h);
+      // Soft rounded game tag plate with subtle drop shadow
+      const rad = isSign ? 8 : isMd ? 7 : 6;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = t.bg ?? 'rgba(18, 25, 36, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(left, top, w, h, rad);
+      ctx.fill();
+      ctx.restore();
 
-      // Crisp 1px border + left accent bar
-      ctx.strokeStyle = isSign ? t.accent : '#2c3847';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(left + 0.5, top + 0.5, w - 1, h - 1);
+      ctx.strokeStyle = isSign ? t.accent : 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = isSign ? 1.5 : 1;
+      ctx.beginPath();
+      ctx.roundRect(left + 0.5, top + 0.5, w - 1, h - 1, rad);
+      ctx.stroke();
+
       ctx.fillStyle = t.accent;
-      ctx.fillRect(left, top, 3, h);
+      ctx.beginPath();
+      ctx.roundRect(left + 4, top + Math.round(h / 2 - 3), 6, 6, 3);
+      ctx.fill();
 
-      // Crisp native text
-      ctx.fillStyle = t.textColor ?? '#e6edf3';
-      ctx.fillText(t.text, sx + 1, top + h / 2 + 0.5);
+      // Crisp native text shifted slightly right for dot balance
+      ctx.fillStyle = t.textColor ?? '#f1f5f9';
+      ctx.fillText(t.text, sx + 4, top + h / 2 + 0.5);
     }
 
     ctx.restore();
@@ -1621,25 +2335,31 @@ export class WorldRenderer {
       );
     }
 
-    const ws = MAP_ZONES[0];
-    ctx.fillStyle = '#4b8bbe';
+    const ws = MAP_ZONES.find((z) => z.id === 'WHOLESALE')!;
+    ctx.fillStyle = '#38bdf8';
     ctx.fillRect(ws.x * TILE_SIZE * sx, ws.y * TILE_SIZE * sy, ws.w * TILE_SIZE * sx, ws.h * TILE_SIZE * sy);
 
-    if (state.shadyActive) {
-      ctx.fillStyle = '#da3633';
-      ctx.fillRect(8 * TILE_SIZE * sx - 2, 46 * TILE_SIZE * sy - 2, 5, 5);
+    const alley = MAP_ZONES.find((z) => z.id === 'BACK_ALLEY');
+    if (alley && state.shadyActive) {
+      ctx.fillStyle = '#f87171';
+      ctx.fillRect(
+        (alley.x + alley.w / 2) * TILE_SIZE * sx - 3,
+        (alley.y + alley.h / 2) * TILE_SIZE * sy - 3,
+        6,
+        6
+      );
     }
 
     const park = MAP_ZONES.find((z) => z.id === 'PARK');
     if (park) {
-      ctx.fillStyle = '#245432';
+      ctx.fillStyle = '#1f6f3d';
       ctx.fillRect(
         park.x * TILE_SIZE * sx,
         park.y * TILE_SIZE * sy,
         park.w * TILE_SIZE * sx,
         park.h * TILE_SIZE * sy
       );
-      ctx.strokeStyle = '#3fb950';
+      ctx.strokeStyle = '#4ade80';
       ctx.lineWidth = 1;
       ctx.strokeRect(
         park.x * TILE_SIZE * sx,
@@ -1647,6 +2367,12 @@ export class WorldRenderer {
         park.w * TILE_SIZE * sx,
         park.h * TILE_SIZE * sy
       );
+      const aq = state.map.props.find((p) => p.kind === 'AQUAPARK');
+      if (aq) {
+        const g = getAquaparkSlideGeometry(aq.tx, aq.ty);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(g.poolX * sx, g.poolY * sy, g.poolW * sx, g.poolH * sy);
+      }
     }
 
     for (const rp of state.remotePlayers) {

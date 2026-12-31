@@ -1,4 +1,10 @@
-import { getSpec } from '../data/hardwareCatalog';
+import {
+  CATEGORY_BEGINNER_DESC_AZ,
+  getPartTierInfo,
+  getSpec,
+  renderPartTierBadgeHtml,
+} from '../data/hardwareCatalog';
+import { getCategoryIcon, getPartPhotoUrl } from './Icons';
 import {
   buildAssembledPC,
   estimateAssembledPcSalePrice,
@@ -43,9 +49,176 @@ const SLOTS: Array<[PartCategory, string]> = [
   ['CASE_COOLER', 'Korpus'],
 ];
 
+const lastRenderedUids: Partial<Record<PartCategory, string | null>> = {};
+
+function renderVisualPcRigHtml(
+  activeParts: PcPartsMap,
+  report: ReturnType<typeof validatePcBuild>,
+  realErrors: string[],
+  justAddedSlots: Set<PartCategory>
+): string {
+  const installedCount = SLOTS.filter(([cat]) => Boolean(activeParts[cat])).length;
+  const poweredOn = installedCount === SLOTS.length && report.compatible;
+
+  const errorSlots = new Set<PartCategory>();
+  for (const err of realErrors) {
+    if (err.startsWith('Soket:')) {
+      errorSlots.add('CPU');
+      errorSlots.add('MOTHERBOARD');
+    } else if (err.startsWith('RAM:')) {
+      errorSlots.add('RAM');
+      errorSlots.add('MOTHERBOARD');
+    } else if (err.includes('mATX korpusa')) {
+      errorSlots.add('MOTHERBOARD');
+      errorSlots.add('CASE_COOLER');
+    } else if (err.startsWith('GPU uzundur')) {
+      errorSlots.add('GPU');
+      errorSlots.add('CASE_COOLER');
+    }
+  }
+  for (const [cat] of SLOTS) {
+    const item = activeParts[cat];
+    if (
+      item &&
+      (item.fault === 'BURNT_VRM' ||
+        item.fault === 'BLOWN_CAPACITOR' ||
+        item.fault === 'CORRUPT_BIOS')
+    ) {
+      errorSlots.add(cat);
+    }
+  }
+
+  let maxTier = 1;
+  for (const [cat] of SLOTS) {
+    const item = activeParts[cat];
+    if (item) {
+      const lv = getPartTierInfo(getSpec(item.specId)).level;
+      if (lv > maxTier) maxTier = lv;
+    }
+  }
+  const rigAccent =
+    maxTier >= 5 ? '#c084fc' : maxTier === 4 ? '#f59e0b' : maxTier === 3 ? '#4ade80' : '#38bdf8';
+
+  const slotClass = (cat: PartCategory, base: string): string => {
+    const parts = ['pc-layer', base];
+    parts.push(activeParts[cat] ? 'installed' : 'empty');
+    if (errorSlots.has(cat)) parts.push('error');
+    if (justAddedSlots.has(cat)) parts.push('just-added');
+    return parts.join(' ');
+  };
+
+  const cpuSpec = activeParts.CPU ? getSpec(activeParts.CPU.specId) : null;
+  const mbSpec = activeParts.MOTHERBOARD ? getSpec(activeParts.MOTHERBOARD.specId) : null;
+  const ramSpec = activeParts.RAM ? getSpec(activeParts.RAM.specId) : null;
+  const gpuSpec = activeParts.GPU ? getSpec(activeParts.GPU.specId) : null;
+  const stSpec = activeParts.STORAGE ? getSpec(activeParts.STORAGE.specId) : null;
+  const psuSpec = activeParts.PSU ? getSpec(activeParts.PSU.specId) : null;
+  const ccSpec = activeParts.CASE_COOLER ? getSpec(activeParts.CASE_COOLER.specId) : null;
+
+  const statusTag =
+    realErrors.length > 0
+      ? `<span class="tag bad">Uyğunsuzluq</span>`
+      : poweredOn
+        ? `<span class="tag ok">Hazırdır</span>`
+        : `<span class="tag warn">Yığılır</span>`;
+
+  const dotsHtml = SLOTS.map(([cat]) => {
+    const cls = errorSlots.has(cat) ? 'err' : activeParts[cat] ? 'filled' : '';
+    return `<span class="pc-rig-dot ${cls}" title="${cat}"></span>`;
+  }).join('');
+
+  return `
+    <div class="pc-rig-stage">
+      <div class="pc-rig-header">
+        <div class="pc-rig-progress">
+          <span class="mono">${installedCount}/${SLOTS.length} detal</span>
+          <div class="pc-rig-dots">${dotsHtml}</div>
+        </div>
+        ${statusTag}
+      </div>
+      <div class="pc-rig-canvas ${ccSpec ? 'has-case' : ''} ${poweredOn ? 'powered-on' : ''}" style="--rig-accent:${rigAccent};">
+        <div class="pc-rig-power-led" title="${poweredOn ? 'Sistem hazırdır' : 'Bütün detallar seçilməyib'}"></div>
+
+        <div class="${slotClass('CASE_COOLER', 'pc-layer-case')}" data-rig-slot="CASE_COOLER" title="${ccSpec ? ccSpec.name : 'Korpus seç'}">
+          ${
+            ccSpec
+              ? `<img src="${getPartPhotoUrl('case')}" class="pc-layer-img fill-stretch" alt="" draggable="false" />`
+              : `<span class="pc-empty-label pc-empty-case">Korpus</span>`
+          }
+        </div>
+
+        <div class="${slotClass('PSU', 'pc-layer-psu')}" data-rig-slot="PSU" title="${psuSpec ? `${psuSpec.name} (${psuSpec.psuWatts ?? ''}W)` : 'Blok (PSU) seç'}">
+          ${
+            psuSpec
+              ? `<img src="${getPartPhotoUrl('psu')}" class="pc-layer-img fill-cover" alt="" draggable="false" />`
+              : `<span class="pc-empty-label">PSU</span>`
+          }
+        </div>
+
+        <div class="${slotClass('MOTHERBOARD', 'pc-layer-mb')}" data-rig-slot="MOTHERBOARD" title="${mbSpec ? mbSpec.name : 'Ana plata seç'}">
+          ${
+            mbSpec
+              ? `<img src="${getPartPhotoUrl('motherboard')}" class="pc-layer-img fill-stretch" alt="" draggable="false" />`
+              : `<span class="pc-empty-label pc-empty-mb">Ana plata</span>`
+          }
+        </div>
+
+        <div class="${slotClass('CPU', 'pc-layer-cpu')}" data-rig-slot="CPU" title="${cpuSpec ? cpuSpec.name : 'CPU seç'}">
+          ${
+            cpuSpec
+              ? `<img src="${getPartPhotoUrl('cpu')}" class="pc-layer-img fill-contain" alt="" draggable="false" />`
+              : `<span class="pc-empty-label">CPU</span>`
+          }
+        </div>
+
+        <div class="${slotClass('RAM', 'pc-layer-ram')}" data-rig-slot="RAM" title="${ramSpec ? ramSpec.name : 'RAM seç'}">
+          ${
+            ramSpec
+              ? `<img src="${getPartPhotoUrl('ram')}" class="pc-layer-img pc-ram-rot" alt="" draggable="false" /><img src="${getPartPhotoUrl('ram')}" class="pc-layer-img pc-ram-rot second" alt="" draggable="false" />`
+              : `<span class="pc-empty-label">RAM</span>`
+          }
+        </div>
+
+        <div class="${slotClass('STORAGE', 'pc-layer-storage')}" data-rig-slot="STORAGE" title="${stSpec ? stSpec.name : 'Disk seç'}">
+          ${
+            stSpec
+              ? `<img src="${getPartPhotoUrl('storage')}" class="pc-layer-img fill-contain" alt="" draggable="false" />`
+              : `<span class="pc-empty-label">Disk</span>`
+          }
+        </div>
+
+        <div class="${slotClass('GPU', 'pc-layer-gpu')}" data-rig-slot="GPU" title="${gpuSpec ? gpuSpec.name : 'GPU seç'}">
+          ${
+            gpuSpec
+              ? `<img src="${getPartPhotoUrl('gpu')}" class="pc-layer-img fill-contain" alt="" draggable="false" />`
+              : `<span class="pc-empty-label">GPU</span>`
+          }
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderContext): void {
   const { player, activeParts, orderCustomer } = ctx;
+  // Keep activeParts strictly synchronized with available (non-shelved) inventory items
+  for (const [cat] of SLOTS) {
+    const cur = activeParts[cat];
+    if (!cur) continue;
+    const live = player.inventory.find((i) => i.uid === cur.uid && !i.shelfPrice);
+    activeParts[cat] = live ?? null;
+  }
+  const justAddedSlots = new Set<PartCategory>();
+  for (const [cat] of SLOTS) {
+    const uid = activeParts[cat]?.uid ?? null;
+    if (uid && lastRenderedUids[cat] !== uid) {
+      justAddedSlots.add(cat);
+    }
+    lastRenderedUids[cat] = uid;
+  }
   const report = validatePcBuild(activeParts);
+  const realErrors = report.hardErrors.filter((e) => !e.startsWith('Seçilməyib:'));
+  const visualRigHtml = renderVisualPcRigHtml(activeParts, report, realErrors, justAddedSlots);
   const plan = resolveBuildWithInventory(
     activeParts,
     player.inventory,
@@ -114,16 +287,20 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
         : repairBtn;
 
     return `
-      <div style="display:flex;flex-direction:column;gap:3px;padding:5px 6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <strong style="width:72px;font-size:12px;flex-shrink:0;">${shortLabel}</strong>
-          <select data-slot="${cat}" style="flex:1;min-width:0;padding:4px 6px;font-size:12px;">
+      <div class="pc-slot-row" data-slot-row="${cat}" style="display:flex;flex-direction:column;gap:4px;padding:7px 9px;background:var(--bg-panel);border:1px solid var(--border-subtle);border-radius:10px;">
+        <div style="display:flex;align-items:center;gap:7px;">
+          <span class="basics-icon sm">${getCategoryIcon(cat)}</span>
+          <strong style="width:70px;font-size:12px;flex-shrink:0;">${shortLabel}</strong>
+          <select data-slot="${cat}" style="flex:1;min-width:0;padding:5px 7px;font-size:12px;">
             <option value="">${emptyLabel}</option>
             ${options}
           </select>
           ${rightBtn}
         </div>
-        ${skipReason ? `<div style="font-size:10.5px;color:#f59e0b;padding-left:78px;">${skipReason}</div>` : ''}
+        <div style="display:flex;align-items:center;gap:6px;padding-left:28px;flex-wrap:wrap;font-size:10.5px;">
+          ${chosen ? renderPartTierBadgeHtml(getSpec(chosen.specId)) : `<span style="color:var(--text-muted);">${CATEGORY_BEGINNER_DESC_AZ[cat]}</span>`}
+          ${skipReason ? `<span style="color:#fbbf24;">· ${skipReason}</span>` : ''}
+        </div>
       </div>
     `;
   }).join('');
@@ -160,26 +337,28 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
         <div>
           <div class="box-title">Göstəricilər</div>
           <div class="grid-3" style="margin-bottom:8px;">
-            <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+            <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);border-radius:12px;">
               <div style="font-size:10px;color:#9aa7b6;">Güc</div>
               <div class="mono" style="font-size:15px;font-weight:700;">${report.totalWatts}W</div>
             </div>
-            <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+            <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);border-radius:12px;">
               <div style="font-size:10px;color:#9aa7b6;">Xal / FPS</div>
               <div class="mono" style="font-size:15px;font-weight:700;color:var(--accent-copper);">${report.benchmarkScore} · ${report.estFps1080p}</div>
             </div>
-            <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);">
+            <div style="padding:6px;background:var(--bg-panel);border:1px solid var(--border-subtle);border-radius:12px;">
               <div style="font-size:10px;color:#9aa7b6;">İstilik</div>
               <div class="mono" style="font-size:15px;font-weight:700;color:${report.stabilityRisk >= 0.35 ? 'var(--accent-danger)' : 'var(--accent-green)'};">${report.peakTempC}°C</div>
             </div>
           </div>
 
+          <div style="margin-bottom:8px;">${visualRigHtml}</div>
+
           ${
-            report.hardErrors.length > 0
+            realErrors.length > 0
               ? `<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:6px;">
-                  ${report.hardErrors.map((e) => `<div class="tag bad" style="padding:4px 6px;font-size:11px;">${e}</div>`).join('')}
+                  ${realErrors.map((e) => `<div class="tag bad" style="padding:4px 8px;font-size:11px;">${e}</div>`).join('')}
                 </div>`
-              : `<div class="tag ok" style="padding:4px 8px;font-size:11px;margin-bottom:6px;">Uyğundur</div>`
+              : ''
           }
 
           ${
@@ -200,14 +379,14 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
               estRep.benchmarkScore,
               ctx.marketMultipliers
             );
-            return `<div style="padding:6px 8px;background:var(--bg-panel);border:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;font-size:11.5px;margin-top:6px;">
+            return `<div style="padding:6px 8px;background:var(--bg-panel);border:1px solid var(--border-subtle);border-radius:12px;display:flex;justify-content:space-between;align-items:center;font-size:11.5px;margin-top:6px;">
               <span style="color:#9aa7b6;">Bazar maya: <strong class="mono">${partsMarketValue.toLocaleString('en-US')} ₼</strong></span>
               <span style="color:var(--accent-green);">Satış: <strong class="mono">${salePrice.toLocaleString('en-US')} ₼</strong></span>
             </div>`;
           })()}
           ${
             missingList.length > 0
-              ? `<div style="padding:7px 8px;background:var(--bg-panel);border:1px solid var(--accent-green);display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+              ? `<div style="padding:7px 8px;background:var(--bg-panel);border:1px solid var(--accent-green);border-radius:12px;display:flex;flex-direction:column;gap:6px;margin-top:8px;">
                   <div style="font-size:11px;color:#cbd5e1;line-height:1.35;">
                     <strong>Çatışmayan ${missingList.length} detal:</strong> ${missingList.map((m) => m.spec.name).join(', ')}
                   </div>
@@ -229,13 +408,29 @@ export function renderPcBuilderModal(container: HTMLElement, ctx: PcBuilderConte
               ? `<button class="btn-danger" data-reject-order>Sifarişi Rədd Et</button>`
               : ''
           }
-          <button id="btn-nav-ws-pc" style="font-size:11.5px;border-color:var(--accent-info);color:#93c5fd;">
+          <button id="btn-nav-ws-pc" style="font-size:11.5px;border-color:rgba(56,189,248,0.45);color:#e0f2fe;">
             Çatışmayan detal al → Topdan Anbara yol göstər
           </button>
         </div>
       </div>
     </div>
   `;
+
+  container.querySelectorAll<HTMLElement>('[data-rig-slot]').forEach((el) => {
+    el.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const cat = el.dataset.rigSlot as PartCategory;
+      const sel = container.querySelector<HTMLSelectElement>(`select[data-slot="${cat}"]`);
+      const row = container.querySelector<HTMLElement>(`[data-slot-row="${cat}"]`);
+      if (row) {
+        row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        row.classList.remove('focus-flash');
+        void row.offsetWidth;
+        row.classList.add('focus-flash');
+      }
+      sel?.focus();
+    });
+  });
 
   container.querySelectorAll<HTMLSelectElement>('[data-slot]').forEach((sel) => {
     sel.addEventListener('change', () => {

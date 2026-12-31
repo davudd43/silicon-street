@@ -1,4 +1,5 @@
-import { HARDWARE_CATALOG, getSpec } from '../data/hardwareCatalog';
+import { HARDWARE_CATALOG, getSpec, renderPartTierBadgeHtml } from '../data/hardwareCatalog';
+import { getCategoryIcon, getPartPhotoKey, getPartPhotoUrl } from './Icons';
 import { DISTRICT_LABELS_AZ, MAX_BRANCHES_PER_ACCOUNT } from '../data/neighborhoodMap';
 import {
   HardwareItem,
@@ -114,10 +115,12 @@ export function renderErpModal(
             <td class="mono">${effTraffic.toFixed(2)}x</td>
             <td class="mono">${effRent} ₼</td>
             <td class="mono" style="color:${profit >= 0 ? 'var(--accent-green)' : 'var(--accent-danger)'};">${profit} ₼</td>
-            <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
-              ${upgCell}
-              <button data-release-branch="${p.plotId}" title="İcarədən burax (pul qaytarılmır, yenidən almaq lazımdır)" style="padding:3px 7px;font-size:11px;border-color:var(--accent-danger);color:#ff9b98;">Burax</button>
-              <button data-tp="${p.plotId}" style="padding:3px 8px;font-size:11px;">Get</button>
+            <td>
+              <div class="table-actions">
+                ${upgCell}
+                <button data-release-branch="${p.plotId}" title="İcarədən burax (pul qaytarılmır, yenidən almaq lazımdır)" style="padding:3px 7px;font-size:11px;border-color:var(--accent-danger);color:#ff9b98;">Burax</button>
+                <button data-tp="${p.plotId}" style="padding:3px 8px;font-size:11px;">Get</button>
+              </div>
             </td>
           </tr>
         `;
@@ -127,7 +130,7 @@ export function renderErpModal(
     const incompleteOwned = playerPlots.filter((p) => getShopFloors(p) < MAX_SHOP_FLOORS);
     const gateBanner =
       incompleteOwned.length > 0
-        ? `<div style="font-size:11.5px;color:#ffd48a;padding:7px 10px;margin-bottom:8px;background:rgba(217,130,43,0.12);border:1px solid var(--accent-copper);">
+        ? `<div style="font-size:11.5px;color:#ffd48a;padding:7px 10px;margin-bottom:8px;background:rgba(217,130,43,0.12);border:1px solid var(--accent-copper);border-radius:12px;">
             Yeni filial açmaq üçün əvvəlcə mövcud dükanların hamısında <strong>3 mərtəbə (3F)</strong> açılmalıdır:
             ${incompleteOwned.map((p) => `<strong>${escapeHtml(censorProfanity(p.branchName))}</strong> (${getShopFloors(p)}F/3F)`).join(', ')}
           </div>`
@@ -240,8 +243,13 @@ export function renderErpModal(
         return `
           <tr>
             <td>
-              <strong>${sp.name}</strong> <span class="mono" style="font-size:11px;color:#9aa7b6;">${item.condition}%</span>
-              ${shelfPlot ? `<div style="font-size:10px;color:var(--accent-green);">Vitrin: ${shelfPlot.branchName}</div>` : ''}
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span class="basics-icon sm">${getCategoryIcon(sp.category)}</span>
+                <strong>${sp.name}</strong>
+                ${renderPartTierBadgeHtml(sp)}
+                <span class="mono" style="font-size:11px;color:var(--text-muted);">${item.condition}%</span>
+              </div>
+              ${shelfPlot ? `<div style="font-size:10px;color:var(--accent-green);margin-top:2px;">Vitrin: ${shelfPlot.branchName}</div>` : ''}
             </td>
             <td>
               ${item.fault !== 'NONE' && item.isTested ? `<span class="tag bad">Xarab</span>` : item.isTested ? `<span class="tag ok">Təmiz</span>` : `<span class="tag warn">?</span>`}
@@ -249,14 +257,16 @@ export function renderErpModal(
             </td>
             <td class="mono">${item.costBasis} ₼</td>
             <td class="mono">${onShelf ? `${item.shelfPrice} ₼` : `${recPrice} ₼`}</td>
-            <td style="display:flex;gap:4px;">
-              <button data-test="${item.uid}" style="padding:3px 7px;font-size:11px;">Test</button>
-              ${
-                onShelf
-                  ? `<button data-unshelf="${item.uid}" style="padding:3px 7px;font-size:11px;">Götür</button>`
-                  : `<button class="btn-success" data-shelf="${item.uid}" data-rec="${recPrice}" style="padding:3px 7px;font-size:11px;">Vitrin</button>`
-              }
-              <button data-qsell="${item.uid}" data-qprice="${quickSellPrice}" title="Dərhal topdançılara sat" style="padding:3px 7px;font-size:11px;">Sat (${quickSellPrice}₼)</button>
+            <td>
+              <div class="table-actions">
+                <button data-test="${item.uid}" style="padding:3px 7px;font-size:11px;">Test</button>
+                ${
+                  onShelf
+                    ? `<button data-unshelf="${item.uid}" style="padding:3px 7px;font-size:11px;">Götür</button>`
+                    : `<button class="btn-success" data-shelf="${item.uid}" data-rec="${recPrice}" style="padding:3px 7px;font-size:11px;">Vitrin</button>`
+                }
+                <button data-qsell="${item.uid}" data-qprice="${quickSellPrice}" title="Dərhal topdançılara sat" style="padding:3px 7px;font-size:11px;">Sat (${quickSellPrice}₼)</button>
+              </div>
             </td>
           </tr>
         `;
@@ -479,6 +489,17 @@ export function renderErpModal(
 }
 
 let activeWholesaleCat: PartCategory | 'ALL' = 'ALL';
+let wholesaleViewMode: 'SIMPLE' | 'ALL' = 'SIMPLE';
+
+const SIMPLE_WHOLESALE_IDS = new Set([
+  'cpu-i3-10100f', 'cpu-r5-5600', 'cpu-r9-9950x3d',
+  'gpu-gtx-1050ti', 'gpu-rx-6600', 'gpu-rtx-5090',
+  'mb-a520m', 'mb-b550-tomahawk', 'mb-x870e-apex',
+  'ram-8-d4-2666', 'ram-16-d4-3200', 'ram-32-d5-6000',
+  'st-ssd-256', 'st-nvme-1tb', 'st-nvme-4tb-gen5',
+  'psu-550-bronze', 'psu-750-gold', 'psu-1600-titanium',
+  'cc-office-matx', 'cc-air-atx', 'cc-custom-loop',
+]);
 
 const WS_SHORT_CAT: Record<PartCategory, string> = {
   CPU: 'CPU',
@@ -508,10 +529,15 @@ export function renderWholesaleModal(
     ['CASE_COOLER', 'Korpus'],
   ];
 
+  const basePool =
+    wholesaleViewMode === 'SIMPLE'
+      ? HARDWARE_CATALOG.filter((sp) => SIMPLE_WHOLESALE_IDS.has(sp.id))
+      : HARDWARE_CATALOG;
+
   const filtered =
     activeWholesaleCat === 'ALL'
-      ? HARDWARE_CATALOG
-      : HARDWARE_CATALOG.filter((sp) => sp.category === activeWholesaleCat);
+      ? basePool
+      : basePool.filter((sp) => sp.category === activeWholesaleCat);
 
   const rows = filtered.map((sp) => {
     const price = Math.round(sp.basePrice * (multipliers[sp.category] ?? 1) * 0.92);
@@ -521,10 +547,17 @@ export function renderWholesaleModal(
       (sp.psuWatts ? `${sp.psuWatts}W` : sp.formFactor ?? (sp.gpuLengthMm ? `${sp.gpuLengthMm}mm` : sp.storageGb ? `${sp.storageGb}GB` : ''));
     return `
       <tr>
-        <td><strong>${sp.name}</strong> <span style="font-size:11px;color:#9aa7b6;">${meta}</span></td>
+        <td>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="basics-icon sm">${getCategoryIcon(sp.category)}</span>
+            <strong>${sp.name}</strong>
+            ${renderPartTierBadgeHtml(sp)}
+            <span style="font-size:11px;color:var(--text-muted);">${meta}</span>
+          </div>
+        </td>
         <td class="mono">${WS_SHORT_CAT[sp.category]}</td>
-        <td class="mono">${price} ₼</td>
-        <td><button class="btn-primary" data-ws="${sp.id}" data-price="${price}" ${player.cash < price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
+        <td class="mono">${price.toLocaleString('en-US')} ₼</td>
+        <td><button class="btn-primary" data-ws="${sp.id}" data-price="${price}" ${player.cash < price ? 'disabled' : ''} style="padding:4px 11px;font-size:11px;">Al</button></td>
       </tr>
     `;
   }).join('');
@@ -546,7 +579,13 @@ export function renderWholesaleModal(
       </div>
     </div>
     <div class="box">
-      <div class="box-title">Zavod Detalları</div>
+      <div class="box-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span>Zavod Detalları</span>
+        <div style="display:flex;gap:4px;">
+          <button class="${wholesaleViewMode === 'SIMPLE' ? 'btn-success' : ''}" data-wsmode="SIMPLE" style="padding:3px 10px;font-size:11px;">Sadə (${SIMPLE_WHOLESALE_IDS.size})</button>
+          <button class="${wholesaleViewMode === 'ALL' ? 'btn-primary' : ''}" data-wsmode="ALL" style="padding:3px 10px;font-size:11px;">Hamısı (${HARDWARE_CATALOG.length})</button>
+        </div>
+      </div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
         ${catTabs}
       </div>
@@ -557,6 +596,12 @@ export function renderWholesaleModal(
     </div>
   `;
 
+  container.querySelectorAll<HTMLButtonElement>('[data-wsmode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      wholesaleViewMode = (b.dataset.wsmode as 'SIMPLE' | 'ALL') ?? 'SIMPLE';
+      renderWholesaleModal(container, multipliers, player, onBuyPart, onBuySupply);
+    });
+  });
   container.querySelectorAll<HTMLButtonElement>('[data-wscat]').forEach((b) => {
     b.addEventListener('click', () => {
       activeWholesaleCat = (b.dataset.wscat as PartCategory | 'ALL') ?? 'ALL';
@@ -633,8 +678,11 @@ export function renderShadyDealerModal(
       return `
         <tr>
           <td>
-            <strong>${sp.name}</strong>
-            ${t.isHeavilyDamaged ? '<span class="tag warn">Xarab</span>' : '<span class="tag ok">Sağlam</span>'}
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <img src="${getPartPhotoUrl(getPartPhotoKey(sp.category))}" class="part-mini-thumb" alt="" draggable="false" />
+              <strong>${sp.name}</strong>
+              ${t.isHeavilyDamaged ? '<span class="tag warn">Xarab</span>' : '<span class="tag ok">Sağlam</span>'}
+            </div>
           </td>
           <td class="mono" style="color:var(--accent-green);font-weight:700;">${t.price.toLocaleString('en-US')} ₼</td>
           <td class="mono" style="color:#9aa7b6;">${t.marketValue.toLocaleString('en-US')} ₼</td>
@@ -681,7 +729,14 @@ export function renderRivalShopModal(
         const pc = l.assembledPc;
         return `
           <tr>
-            <td><strong>${escapeHtml(pc.name)}</strong> <span class="tag ok" style="margin-left:4px;">Hazır PC</span> <span class="mono" style="font-size:11px;color:#9aa7b6;">${pc.estFps1080p} FPS · ${pc.benchmarkScore} Xal</span></td>
+            <td>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <img src="${getPartPhotoUrl('case')}" class="part-mini-thumb" alt="" draggable="false" />
+                <strong>${escapeHtml(pc.name)}</strong>
+                <span class="tag ok">Hazır PC</span>
+                <span class="mono" style="font-size:11px;color:#9aa7b6;">${pc.estFps1080p} FPS · ${pc.benchmarkScore} Xal</span>
+              </div>
+            </td>
             <td class="mono" style="color:var(--accent-green);">${l.price.toLocaleString('en-US')} ₼</td>
             <td><button class="btn-success" data-buy="${l.id}" ${player.cash < l.price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
           </tr>
@@ -691,7 +746,13 @@ export function renderRivalShopModal(
       const sp = getSpec(l.item.disguisedAsSpecId ?? l.item.specId);
       return `
         <tr>
-          <td><strong>${escapeHtml(sp.name)}</strong> <span class="mono" style="font-size:11px;color:#9aa7b6;">${l.item.condition}%</span></td>
+          <td>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <img src="${getPartPhotoUrl(getPartPhotoKey(sp.category))}" class="part-mini-thumb" alt="" draggable="false" />
+              <strong>${escapeHtml(sp.name)}</strong>
+              <span class="mono" style="font-size:11px;color:#9aa7b6;">${l.item.condition}%</span>
+            </div>
+          </td>
           <td class="mono" style="color:var(--accent-green);">${l.price.toLocaleString('en-US')} ₼</td>
           <td><button class="btn-success" data-buy="${l.id}" ${player.cash < l.price ? 'disabled' : ''} style="padding:3px 10px;font-size:11px;">Al</button></td>
         </tr>

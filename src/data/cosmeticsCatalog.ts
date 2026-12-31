@@ -1,7 +1,23 @@
 import { CharacterPalette } from '../graphics/SpriteGenerator';
 
 export type CosmeticRarity = 'ADI' | 'NADIR' | 'EFSANEVI' | 'MIFIK' | 'IMPERATOR' | 'OZEL';
-export type CosmeticBadge = 'FOUNDER' | 'VIZIER' | 'GITHUB' | 'OG' | 'WINTER' | 'IDEA';
+export type CosmeticBadge = 'FOUNDER' | 'VIZIER' | 'GITHUB' | 'OG' | 'OG_ROSE' | 'WINTER' | 'IDEA';
+
+export type SkinStyleVariant =
+  | 'FORGE'
+  | 'OASIS'
+  | 'MARBLE'
+  | 'APEX'
+  | 'SOVEREIGN'
+  | 'PLATINUM'
+  | 'RUBY'
+  | 'EMERALD'
+  | 'CYBER'
+  | 'GOLD'
+  | 'ARCTIC'
+  | 'COBALT'
+  | 'CRIMSON'
+  | 'SLATE';
 
 export interface ShopThemeItem {
   id: string;
@@ -14,6 +30,7 @@ export interface ShopThemeItem {
   awningColor: string;
   floorTone: string;
   note: string;
+  pairSkinId: string;
 }
 
 export interface PlayerSkinItem {
@@ -24,6 +41,8 @@ export interface PlayerSkinItem {
   exclusive?: CosmeticBadge;
   badgeKind?: CosmeticBadge;
   note: string;
+  pairThemeId: string;
+  styleVariant?: SkinStyleVariant;
   palette: CharacterPalette;
 }
 
@@ -37,6 +56,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#d9822b',
     floorTone: '#2a241d',
     note: 'Standart emalatxana',
+    pairSkinId: 'classic',
   },
   {
     id: 'graphite_steel',
@@ -47,6 +67,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#60748a',
     floorTone: '#232830',
     note: 'Sənaye üslubu',
+    pairSkinId: 'midnight_ops',
   },
   {
     id: 'rose_atelier',
@@ -57,6 +78,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#e26b9a',
     floorTone: '#291b22',
     note: 'Çəhrayı dizayn',
+    pairSkinId: 'rose_tech',
   },
   {
     id: 'emerald_lab',
@@ -67,6 +89,18 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#2ea043',
     floorTone: '#1b2622',
     note: 'Təmiz laboratoriya',
+    pairSkinId: 'forest_tech',
+  },
+  {
+    id: 'crimson_overclock',
+    name: 'Qırmızı Overclock',
+    price: 3600,
+    rarity: 'ADI',
+    wallColor: '#36181c',
+    awningColor: '#b83b36',
+    floorTone: '#241517',
+    note: 'Overclock servisi',
+    pairSkinId: 'crimson_pro',
   },
   {
     id: 'cobalt_studio',
@@ -77,6 +111,18 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#3b82f6',
     floorTone: '#1d242e',
     note: 'Mühəndis zalı',
+    pairSkinId: 'cobalt_engineer',
+  },
+  {
+    id: 'slate_tower',
+    name: 'Şifer Plaza',
+    price: 7200,
+    rarity: 'NADIR',
+    wallColor: '#25303d',
+    awningColor: '#4f6d8a',
+    floorTone: '#1c242e',
+    note: 'Direktor ofisi',
+    pairSkinId: 'slate_exec',
   },
   {
     id: 'obsidian_gold',
@@ -87,6 +133,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#c9a227',
     floorTone: '#26231c',
     note: 'Premium salon',
+    pairSkinId: 'gold_legend',
   },
   {
     id: 'arctic_minimal',
@@ -97,6 +144,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#cbd5e1',
     floorTone: '#2d333b',
     note: 'Aydın memarlıq',
+    pairSkinId: 'arctic_specialist',
   },
   {
     id: 'carbon_titanium',
@@ -107,6 +155,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#12b8c4',
     floorTone: '#1b2830',
     note: 'Məhdud buraxılış',
+    pairSkinId: 'obsidian_baron',
   },
   {
     id: 'imperial_bronze',
@@ -117,6 +166,18 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#e5913e',
     floorTone: '#29171b',
     note: 'Kolleksiya seriyası',
+    pairSkinId: 'imperial_ruby',
+  },
+  {
+    id: 'emerald_palace',
+    name: 'Zümrüd Saray',
+    price: 95000,
+    rarity: 'EFSANEVI',
+    wallColor: '#0e2b21',
+    awningColor: '#10b981',
+    floorTone: '#12241d',
+    note: 'Zümrüd və qızıl salon',
+    pairSkinId: 'emerald_magnate',
   },
   {
     id: 'sovereign_gold',
@@ -127,6 +188,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#ffd04d',
     floorTone: '#2d2412',
     note: 'Milyonçu salonu',
+    pairSkinId: 'sovereign_founder',
   },
   {
     id: 'platinum_monolith',
@@ -137,6 +199,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#7de2ff',
     floorTone: '#1d2b3d',
     note: 'Tək nümunəlik bina',
+    pairSkinId: 'platinum_architect',
   },
   {
     id: 'volcanic_forge',
@@ -147,6 +210,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#e8521c',
     floorTone: '#2c1913',
     note: 'Bazalt və ərimiş lava',
+    pairSkinId: 'magma_forger',
   },
   {
     id: 'dune_oasis',
@@ -157,6 +221,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#0e7470',
     floorTone: '#382c1f',
     note: 'Qumdaşı və vahə mərməri',
+    pairSkinId: 'desert_sheikh',
   },
   {
     id: 'solar_marble',
@@ -167,6 +232,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#e5a91a',
     floorTone: '#262b33',
     note: '1.2M mərmər və 24K qızıl',
+    pairSkinId: 'gilded_emperor',
   },
   {
     id: 'carbon_apex',
@@ -177,6 +243,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#d91e2a',
     floorTone: '#1b2028',
     note: '1.8M karbon və yarış qırmızısı',
+    pairSkinId: 'apex_racer',
   },
   {
     id: 'winter_frost_hq',
@@ -189,6 +256,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#7dd3fc',
     floorTone: '#2b221a',
     note: 'Hamıya pulsuz qış hədiyyəsi',
+    pairSkinId: 'winter_frost_skin',
   },
   {
     id: 'idea_studio_hq',
@@ -201,6 +269,7 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#fbbf24',
     floorTone: '#262319',
     note: 'Bəyənilən fikir mükafatı',
+    pairSkinId: 'idea_innovator',
   },
   {
     id: 'founder_hq',
@@ -213,6 +282,20 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#ffbe2e',
     floorTone: '#1f1a11',
     note: 'Yalnız oyun qurucusu',
+    pairSkinId: 'founder_skin',
+  },
+  {
+    id: 'vizier_hq',
+    name: 'Vəzir Divanı',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'VIZIER',
+    badgeKind: 'VIZIER',
+    wallColor: '#121824',
+    awningColor: '#cbd5e1',
+    floorTone: '#1a212e',
+    note: 'Gümüşü Vəzir qərargahı',
+    pairSkinId: 'vizier_skin',
   },
   {
     id: 'github_hq',
@@ -225,10 +308,11 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     awningColor: '#f0f6fc',
     floorTone: '#1b2028',
     note: 'GitHub töhfəçisi',
+    pairSkinId: 'github_contrib',
   },
   {
     id: 'og_pioneer_hq',
-    name: 'İlk Üçlük Salonu',
+    name: 'Özəl 4-lü Salonu',
     price: 0,
     rarity: 'OZEL',
     exclusive: 'OG',
@@ -236,7 +320,21 @@ export const SHOP_THEMES: ShopThemeItem[] = [
     wallColor: '#12232b',
     awningColor: '#4fd1c5',
     floorTone: '#19252b',
-    note: 'İlk 3 oyunçu hədiyyəsi',
+    note: 'Özəl 4 oyunçu hədiyyəsi',
+    pairSkinId: 'og_pioneer',
+  },
+  {
+    id: 'og_rose_hq',
+    name: 'Özəl Çəhrayı Salon',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'OG_ROSE',
+    badgeKind: 'OG_ROSE',
+    wallColor: '#2d1423',
+    awningColor: '#f472b6',
+    floorTone: '#24121d',
+    note: 'Buşra üçün özəl çəhrayı OG salonu',
+    pairSkinId: 'og_rose',
   },
 ];
 
@@ -247,6 +345,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 0,
     rarity: 'ADI',
     note: 'Standart forma',
+    pairThemeId: 'classic',
     palette: {
       skin: '#eac09e',
       hair: '#1a1918',
@@ -262,6 +361,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 900,
     rarity: 'ADI',
     note: 'Tünd texnik dəsti',
+    pairThemeId: 'graphite_steel',
     palette: {
       skin: '#eac09e',
       hair: '#141414',
@@ -277,6 +377,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 1400,
     rarity: 'ADI',
     note: 'Çəhrayı forma',
+    pairThemeId: 'rose_atelier',
     palette: {
       skin: '#eac09e',
       hair: '#24181f',
@@ -292,6 +393,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 1900,
     rarity: 'ADI',
     note: 'Dəstək servisi',
+    pairThemeId: 'emerald_lab',
     palette: {
       skin: '#eac09e',
       hair: '#241b14',
@@ -307,6 +409,8 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 3600,
     rarity: 'ADI',
     note: 'Overclock ustası',
+    pairThemeId: 'crimson_overclock',
+    styleVariant: 'CRIMSON',
     palette: {
       skin: '#eac09e',
       hair: '#1a1918',
@@ -317,11 +421,30 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     },
   },
   {
+    id: 'cobalt_engineer',
+    name: 'Kobalt Mühəndis',
+    price: 4800,
+    rarity: 'ADI',
+    note: 'Kobalt servis geyimi',
+    pairThemeId: 'cobalt_studio',
+    styleVariant: 'COBALT',
+    palette: {
+      skin: '#eac09e',
+      hair: '#181c24',
+      jacket: '#2563eb',
+      shirt: '#e0f2fe',
+      pants: '#172033',
+      shoes: '#0f172a',
+    },
+  },
+  {
     id: 'slate_exec',
     name: 'Şifer Direktor',
     price: 7200,
     rarity: 'NADIR',
     note: 'Şəbəkə sahibi',
+    pairThemeId: 'slate_tower',
+    styleVariant: 'SLATE',
     palette: {
       skin: '#eac09e',
       hair: '#2b241d',
@@ -337,6 +460,8 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 18000,
     rarity: 'NADIR',
     note: 'Fləqman kolleksiyası',
+    pairThemeId: 'obsidian_gold',
+    styleVariant: 'GOLD',
     palette: {
       skin: '#eac09e',
       hair: '#1a1918',
@@ -347,11 +472,30 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     },
   },
   {
+    id: 'arctic_specialist',
+    name: 'Arktik Memar',
+    price: 14500,
+    rarity: 'NADIR',
+    note: 'Aydın minimal kostyum',
+    pairThemeId: 'arctic_minimal',
+    styleVariant: 'ARCTIC',
+    palette: {
+      skin: '#eac09e',
+      hair: '#334155',
+      jacket: '#cbd5e1',
+      shirt: '#1e293b',
+      pants: '#27313d',
+      shoes: '#0f172a',
+    },
+  },
+  {
     id: 'obsidian_baron',
     name: 'Firuzə Baron',
     price: 45000,
     rarity: 'NADIR',
     note: 'Nadir seriya',
+    pairThemeId: 'carbon_titanium',
+    styleVariant: 'CYBER',
     palette: {
       skin: '#eac09e',
       hair: '#1e293b',
@@ -362,11 +506,30 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     },
   },
   {
+    id: 'imperial_ruby',
+    name: 'İmperial Yaqut',
+    price: 95000,
+    rarity: 'EFSANEVI',
+    note: 'Yaqut və bürünc dəsti',
+    pairThemeId: 'imperial_bronze',
+    styleVariant: 'RUBY',
+    palette: {
+      skin: '#eac09e',
+      hair: '#1d1215',
+      jacket: '#6b1424',
+      shirt: '#e5913e',
+      pants: '#230d12',
+      shoes: '#b45309',
+    },
+  },
+  {
     id: 'emerald_magnate',
     name: 'Zümrüd Maqnat',
     price: 95000,
     rarity: 'EFSANEVI',
     note: 'Əfsanəvi kostyum',
+    pairThemeId: 'emerald_palace',
+    styleVariant: 'EMERALD',
     palette: {
       skin: '#eac09e',
       hair: '#1a1612',
@@ -382,6 +545,8 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 180000,
     rarity: 'MIFIK',
     note: 'Milyonçu geyimi',
+    pairThemeId: 'sovereign_gold',
+    styleVariant: 'SOVEREIGN',
     palette: {
       skin: '#eac09e',
       hair: '#2b1016',
@@ -397,6 +562,8 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 350000,
     rarity: 'MIFIK',
     note: 'Ən nadir görünüş',
+    pairThemeId: 'platinum_monolith',
+    styleVariant: 'PLATINUM',
     palette: {
       skin: '#eac09e',
       hair: '#e2f4ff',
@@ -412,6 +579,8 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 550000,
     rarity: 'MIFIK',
     note: 'Lava zireh və mis vizor',
+    pairThemeId: 'volcanic_forge',
+    styleVariant: 'FORGE',
     palette: {
       skin: '#eac09e',
       hair: '#161210',
@@ -427,6 +596,8 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 850000,
     rarity: 'IMPERATOR',
     note: 'Qumdaşı libas və vahə şərfi',
+    pairThemeId: 'dune_oasis',
+    styleVariant: 'OASIS',
     palette: {
       skin: '#eac09e',
       hair: '#1f1914',
@@ -442,6 +613,8 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 1200000,
     rarity: 'IMPERATOR',
     note: '1.2M ağ kostyum və qızıl epolet',
+    pairThemeId: 'solar_marble',
+    styleVariant: 'MARBLE',
     palette: {
       skin: '#eac09e',
       hair: '#f1f5f9',
@@ -457,6 +630,8 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     price: 1800000,
     rarity: 'IMPERATOR',
     note: '1.8M karbon gödəkçə və dəbilqə',
+    pairThemeId: 'carbon_apex',
+    styleVariant: 'APEX',
     palette: {
       skin: '#eac09e',
       hair: '#101318',
@@ -474,6 +649,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     exclusive: 'WINTER',
     badgeKind: 'WINTER',
     note: 'Hamıya pulsuz qış geyimi',
+    pairThemeId: 'winter_frost_hq',
     palette: {
       skin: '#eac09e',
       hair: '#272320',
@@ -491,6 +667,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     exclusive: 'IDEA',
     badgeKind: 'IDEA',
     note: 'Bəyənilən fikir mükafatı',
+    pairThemeId: 'idea_studio_hq',
     palette: {
       skin: '#eac09e',
       hair: '#181b22',
@@ -507,14 +684,15 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     rarity: 'OZEL',
     exclusive: 'FOUNDER',
     badgeKind: 'FOUNDER',
-    note: 'Yalnız Fazil (Founder)',
+    note: 'Kral mantiyalı Founder (Fazil)',
+    pairThemeId: 'founder_hq',
     palette: {
       skin: '#eac09e',
-      hair: '#121318',
-      jacket: '#14171f',
-      shirt: '#ffbe2e',
-      pants: '#0d1016',
-      shoes: '#d99b1e',
+      hair: '#0f1014',
+      jacket: '#171923',
+      shirt: '#8b1525',
+      pants: '#0b0d12',
+      shoes: '#e5a91a',
     },
   },
   {
@@ -524,14 +702,15 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     rarity: 'OZEL',
     exclusive: 'VIZIER',
     badgeKind: 'VIZIER',
-    note: 'Gümüşü Vəzir · vegax özəl',
+    note: 'Platin və sapfir Vəzir libası',
+    pairThemeId: 'vizier_hq',
     palette: {
       skin: '#eac09e',
-      hair: '#1a1e26',
-      jacket: '#252a33',
-      shirt: '#cbd5e1',
-      pants: '#161a21',
-      shoes: '#94a3b8',
+      hair: '#161b26',
+      jacket: '#1c2a42',
+      shirt: '#dbeafe',
+      pants: '#111827',
+      shoes: '#cbd5e1',
     },
   },
   {
@@ -542,6 +721,7 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
     exclusive: 'GITHUB',
     badgeKind: 'GITHUB',
     note: 'GitHub qatqı mükafatı',
+    pairThemeId: 'github_hq',
     palette: {
       skin: '#eac09e',
       hair: '#0d1117',
@@ -553,12 +733,13 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
   },
   {
     id: 'og_pioneer',
-    name: 'İlk Üçlük OG',
+    name: 'Özəl 4-lü OG',
     price: 0,
     rarity: 'OZEL',
     exclusive: 'OG',
     badgeKind: 'OG',
-    note: 'İlk 3 oyunçu hədiyyəsi',
+    note: 'Özəl 4 oyunçu hədiyyəsi',
+    pairThemeId: 'og_pioneer_hq',
     palette: {
       skin: '#eac09e',
       hair: '#10181d',
@@ -566,6 +747,24 @@ export const PLAYER_SKINS: PlayerSkinItem[] = [
       shirt: '#5ce1e6',
       pants: '#0d1518',
       shoes: '#e09f3e',
+    },
+  },
+  {
+    id: 'og_rose',
+    name: 'Özəl Çəhrayı OG',
+    price: 0,
+    rarity: 'OZEL',
+    exclusive: 'OG_ROSE',
+    badgeKind: 'OG_ROSE',
+    note: 'Buşra üçün özəl çəhrayı OG skini',
+    pairThemeId: 'og_rose_hq',
+    palette: {
+      skin: '#eac09e',
+      hair: '#24141d',
+      jacket: '#3b1529',
+      shirt: '#f472b6',
+      pants: '#1f0f18',
+      shoes: '#ffd04d',
     },
   },
 ];
@@ -576,6 +775,16 @@ export function getShopTheme(id?: string): ShopThemeItem {
 
 export function getPlayerSkin(id?: string): PlayerSkinItem {
   return PLAYER_SKINS.find((s) => s.id === id) ?? PLAYER_SKINS[0];
+}
+
+export function getPairedSkin(themeId: string): PlayerSkinItem {
+  const theme = getShopTheme(themeId);
+  return getPlayerSkin(theme.pairSkinId);
+}
+
+export function getPairedTheme(skinId: string): ShopThemeItem {
+  const skin = getPlayerSkin(skinId);
+  return getShopTheme(skin.pairThemeId);
 }
 
 // 2027 qış fəslinin sonu (Bakı vaxtı, 01.03.2027 00:00 +04:00)
