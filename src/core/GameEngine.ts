@@ -12,6 +12,7 @@ import {
   getAquaparkSlideGeometry,
   getDoorEntryPixel,
   getPlotAtPixel,
+  getHouseAtPixel,
   getShopFurniture,
   sampleCubicBezier,
 } from '../data/neighborhoodMap';
@@ -140,12 +141,15 @@ type ModalKind =
   | 'RELEASE_NOTES'
   | 'SETTINGS';
 
+const SCOOTER_PRICE = 50000;
+
 /** Hərf düymələri fiziki mövqeyinə görə oxunur (AZ düzülüşündə W → Ü problemi olmasın). */
 function keyName(e: KeyboardEvent): string {
   return /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
 }
 
 export class GameEngine {
+  private riding = false;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private minimapCanvas: HTMLCanvasElement;
@@ -281,6 +285,10 @@ export class GameEngine {
     this.ctx = this.canvas.getContext('2d')!;
     this.minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
     this.minimapCtx = this.minimapCanvas.getContext('2d')!;
+    document.getElementById('btn-scooter')?.addEventListener('click', (e) => {
+      (e.currentTarget as HTMLButtonElement).blur();
+      if (this.running && this.activeModal === 'NONE') this.toggleScooter();
+    });
     this.renderer = new WorldRenderer();
 
     // Initialize default preview backdrop until authenticated
@@ -1119,6 +1127,8 @@ export class GameEngine {
       }
       if (e.ctrlKey || e.metaKey) return;
       const k = keyName(e);
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (k === 'v' && !e.repeat && !typing && this.running && this.activeModal === 'NONE') this.toggleScooter();
       if (k === 'escape') {
         if (this.guideActive) {
           this.closeGuide();
@@ -1410,7 +1420,7 @@ export class GameEngine {
     this.canvas.style.height = `${h}px`;
     // Keep minimap crisp at 1x (never 2x/3x wasted pixels!)
     this.minimapCanvas.width = 168;
-    this.minimapCanvas.height = 100;
+    this.minimapCanvas.height = 131;
     this.minimapTimer = -1;
     this.modalRenderTimer = -1;
   }
@@ -1666,7 +1676,7 @@ export class GameEngine {
     }
 
     if (dx !== 0 || dy !== 0) {
-      const moveSpeed = this.player.speed * this.speedBoostMult;
+      const moveSpeed = this.player.speed * (this.riding ? Math.max(2, this.speedBoostMult) : this.speedBoostMult);
       // Hədəf nöqtəsini ötüb keçmə
       const step = this.moveTarget
         ? Math.min(moveSpeed * dt, Math.hypot(this.moveTarget.x - this.player.x, this.moveTarget.y - this.player.y))
@@ -1708,7 +1718,39 @@ export class GameEngine {
     this.moveTarget = this.movePath.shift() ?? null;
   }
 
+  /** Skuteri bir dəfə al, sonra min / düş. Binanın içində minmək olmur. */
+  private toggleScooter(): void {
+    if (!this.player.hasScooter) {
+      if (this.player.cash < SCOOTER_PRICE) {
+        this.toast(`Skuter ${SCOOTER_PRICE} ₼-dır. Pulunuz çatmır.`, 'danger');
+        return;
+      }
+      this.player.cash -= SCOOTER_PRICE;
+      this.player.hasScooter = true;
+      soundEngine.cashChime();
+      this.updateHud();
+      this.save(true);
+    } else if (!this.riding && this.isIndoors(this.player.x, this.player.y)) {
+      this.toast('Skuterə minmək üçün əvvəlcə binadan çıx.', 'danger');
+    } else {
+      this.riding = !this.riding;
+    }
+    this.updateScooterButton();
+  }
+
+  private isIndoors(x: number, y: number): boolean {
+    return Boolean(getPlotAtPixel(this.plots, x, y) || getHouseAtPixel(x, y));
+  }
+
+  private updateScooterButton(): void {
+    const btn = document.getElementById('btn-scooter');
+    if (!btn) return;
+    const text = !this.player.hasScooter ? `🛴 Skuter al · ${SCOOTER_PRICE} ₼` : this.riding ? '🚶 Düş' : '🛴 Min';
+    if (btn.textContent !== text) btn.textContent = text;
+  }
+
   private isBlocked(px: number, py: number): boolean {
+    if (this.riding && this.isIndoors(px, py)) return true;
     if (px < 16 || py < 16 || px > WORLD_WIDTH - 16 || py > WORLD_HEIGHT - 16) return true;
     const tx = Math.floor(px / TILE_SIZE);
     const ty = Math.floor(py / TILE_SIZE);
@@ -5116,11 +5158,12 @@ export class GameEngine {
       aquaSplashProgress: this.aquaSplashTimer > 0 ? this.aquaSplashTimer / 0.85 : 0,
       lowPower: this.isLowPowerMobile,
     };
-    this.renderer.render(this.ctx, this.viewW, this.viewH, this.dpr, state);
+    this.updateScooterButton();
+    this.renderer.render(this.ctx, this.viewW, this.viewH, this.dpr, { ...state, riding: this.riding });
     // Skip minimap completely on narrow mobile screens where #hud-minimap-wrap is hidden!
     if (this.viewW > 820 && this.timeSec - this.minimapTimer >= 0.12) {
       this.minimapTimer = this.timeSec;
-      this.renderer.renderMinimap(this.minimapCtx, 168, 100, 1, state);
+      this.renderer.renderMinimap(this.minimapCtx, 168, 131, 1, state);
     }
   }
 

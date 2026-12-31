@@ -400,7 +400,7 @@ button:disabled::before {
 #minimap-canvas {
   display: block;
   width: 168px;
-  height: 100px;
+  height: 131px;
   border-radius: 11px;
   cursor: pointer;
 }
@@ -3482,4 +3482,11 @@ select {
   .store-grid {
     grid-template-columns: 1fr;
   }
+}
+
+#btn-scooter {
+  position: fixed;
+  right: 16px;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  z-index: 18;
 }

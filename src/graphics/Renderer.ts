@@ -1,4 +1,6 @@
 import {
+  HOUSES,
+  getHouseAtPixel,
   MAP_COLS,
   MAP_ROWS,
   MAP_ZONES,
@@ -29,6 +31,7 @@ export interface RenderContextState {
   map: NeighborhoodMapData;
   plots: ShopPlot[];
   player: PlayerState;
+  riding?: boolean;
   customers: CustomerNPC[];
   remotePlayers: RemotePlayerState[];
   rivalListings: PublicListing[];
@@ -191,11 +194,13 @@ export class WorldRenderer {
     const maxRow = Math.min(MAP_ROWS - 1, Math.ceil((state.cameraY + halfH) / TILE_SIZE));
 
     this.drawCachedWorldLayer(ctx, state.map, minCol, maxCol, minRow, maxRow);
+    this.drawHouses(ctx, state.player.x, state.player.y, minCol, maxCol, minRow, maxRow);
     this.drawParkZone(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.drawShopInteriors(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.drawWholesaleInterior(ctx, state, tags);
     this.drawProps(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.drawEntities(ctx, state, tags, minCol, maxCol, minRow, maxRow);
+    if (state.riding) this.drawScooter(ctx, state.player.x, state.player.y, state.player.dir);
     this.drawShopRoofs(ctx, state, tags, minCol, maxCol, minRow, maxRow);
     this.collectZoneSigns(state, tags);
     this.drawInteractHighlight(ctx, state.interactTarget, state.timeSec);
@@ -251,6 +256,66 @@ export class WorldRenderer {
     );
   }
 
+  private drawHouses(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    minCol: number,
+    maxCol: number,
+    minRow: number,
+    maxRow: number
+  ): void {
+    const T = TILE_SIZE;
+    const roofs = ['#8d4a3c', '#3f6074', '#6b7a3f', '#7a5a3a'];
+    const inside = getHouseAtPixel(px, py);
+    const box = (x: number, y: number, w: number, h: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    };
+    HOUSES.forEach((h, i) => {
+      if (h.x > maxCol || h.x + h.w < minCol || h.y > maxRow || h.y + h.h < minRow) return;
+      const x = h.x * T;
+      const y = h.y * T;
+      const w = h.w * T;
+      const height = h.h * T;
+      const doorX = (h.x + Math.floor(h.w / 2)) * T;
+      if (h === inside) {
+        box(x, y, w, height, '#4b4038');
+        box(x + T, y + T, w - 2 * T, height - 2 * T, '#a88a64');
+        box(doorX, y + height - T, T, T, '#a88a64');
+        box(x + T + 4, y + T + 4, T * 1.4, T * 0.6, h.kiosk ? '#d9822b' : '#3f6074');
+        return;
+      }
+      box(x, y, w, height, h.kiosk ? '#d6d0c2' : '#b9a98f');
+      box(x - 4, y - 4, w + 8, height * 0.55, h.kiosk ? '#c9502f' : roofs[i % roofs.length]);
+      if (h.kiosk) for (let s = x - 4; s < x + w; s += 32) box(s, y - 4, 16, height * 0.55, '#f2e9d8');
+      box(doorX + 2, y + height - 40, T - 4, 40, '#4a3325');
+      box(x + 10, y + height - 36, 24, 20, '#9fd3f0');
+      box(x + w - 34, y + height - 36, 24, 20, '#9fd3f0');
+    });
+  }
+
+  private drawScooter(ctx: CanvasRenderingContext2D, x: number, y: number, dir: string): void {
+    ctx.save();
+    ctx.translate(x, y + 14);
+    if (dir === 'left') ctx.scale(-1, 1);
+    const box = (bx: number, by: number, w: number, h: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(bx, by, w, h);
+    };
+    if (dir === 'up' || dir === 'down') {
+      box(-3, -2, 6, 12, '#14171c');
+      box(-7, 0, 14, 4, '#2dd4bf');
+    } else {
+      box(-16, 2, 8, 8, '#14171c');
+      box(10, 2, 8, 8, '#14171c');
+      box(-13, 0, 27, 4, '#2dd4bf');
+      box(13, -20, 3, 22, '#2dd4bf');
+      box(9, -22, 10, 3, '#e5e7eb');
+    }
+    ctx.restore();
+  }
+
   private drawRoadCurbsAndMarkings(ctx: CanvasRenderingContext2D): void {
     // Stone curbs bordering asphalt avenues
     ctx.fillStyle = '#737d8a';
@@ -261,12 +326,16 @@ export class WorldRenderer {
     ctx.fillRect(0, 38 * TILE_SIZE - 2, WORLD_WIDTH, 2.5);
     ctx.fillRect(0, 41 * TILE_SIZE - 0.5, WORLD_WIDTH, 2.5);
 
+    ctx.fillRect(0, 79 * TILE_SIZE - 2, WORLD_WIDTH, 2.5);
+    ctx.fillRect(0, 82 * TILE_SIZE - 0.5, WORLD_WIDTH, 2.5);
+
     // Center dashed lane dividers
     ctx.fillStyle = '#cfa846';
     for (let x = 18; x < WORLD_WIDTH; x += 48) {
       ctx.fillRect(x, 13.5 * TILE_SIZE - 1.2, 24, 2.4);
       ctx.fillRect(x, 26.5 * TILE_SIZE - 1.2, 24, 2.4);
       ctx.fillRect(x, 39.5 * TILE_SIZE - 1.2, 24, 2.4);
+      ctx.fillRect(x, 80.5 * TILE_SIZE - 1.2, 24, 2.4);
     }
     for (let y = 16; y < WORLD_HEIGHT; y += 48) {
       ctx.fillRect(44.5 * TILE_SIZE - 1.2, y, 2.4, 24);
@@ -2337,7 +2406,7 @@ export class WorldRenderer {
     if (state.gameMinutes > 1080) {
       darkness = Math.min(0.54, ((state.gameMinutes - 1080) / 180) * 0.54);
     } else if (state.gameMinutes < 540) {
-      darkness = ((540 - state.gameMinutes) / 60) * 0.18;
+      darkness = state.gameMinutes < 360 ? 0.5 : ((540 - state.gameMinutes) / 180) * 0.5;
     }
     if (darkness <= 0.02) return;
 
@@ -2458,6 +2527,11 @@ export class WorldRenderer {
     ctx.fillRect(0, 25 * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
     ctx.fillRect(0, 38 * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
     ctx.fillRect(43 * TILE_SIZE * sx, 0, 3 * TILE_SIZE * sx, cssH);
+    ctx.fillRect(0, 79 * TILE_SIZE * sy, cssW, 3 * TILE_SIZE * sy);
+    ctx.fillStyle = '#6b5446';
+    for (const h of HOUSES) {
+      ctx.fillRect(h.x * TILE_SIZE * sx, h.y * TILE_SIZE * sy, h.w * TILE_SIZE * sx, h.h * TILE_SIZE * sy);
+    }
 
     for (const plot of state.plots) {
       ctx.fillStyle = plot.isPlayerOwned ? '#d9822b' : plot.ownerId ? '#2ea043' : '#475569';

@@ -130,8 +130,8 @@ assert.equal(pc.stabilityRisk, 0, 'Sağlam sistemin riski 0 olmalıdır');
 console.log(`[OK] Sağlam PC yığıldı: ${pc.benchmarkScore} xal, ${pc.estFps1080p} FPS, ${pc.totalWatts}W`);
 
 // 5. Plots, Auction & Bargaining leverage
-assert.equal(MAP_COLS, 97, 'Xəritə eni 97 olmalıdır');
-assert.equal(MAP_ROWS, 58, 'Xəritə hündürlüyü 58 olmalıdır');
+assert.equal(MAP_COLS, 128, 'Xəritə eni 128 olmalıdır');
+assert.equal(MAP_ROWS, 100, 'Xəritə hündürlüyü 100 olmalıdır');
 const plots = createInitialPlots('p1', 'Fazil');
 assert.equal(plots.length, TOTAL_PLOTS_COUNT, '42 obyekt olmalıdır');
 assert.equal(TOTAL_PLOTS_COUNT, 42, 'TOTAL_PLOTS_COUNT 42 olmalıdır');

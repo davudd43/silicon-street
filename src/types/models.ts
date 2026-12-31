@@ -367,6 +367,7 @@ export interface PlayerState {
   activeBenchItemUid: string | null;
   activePlotId: number | null;
   speed: number;
+  hasScooter?: boolean;
   loanDaysRemaining?: number;
   dailyCalloutsDone?: number;
   cosmetics?: PlayerCosmetics;

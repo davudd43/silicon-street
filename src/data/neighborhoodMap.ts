@@ -1,8 +1,8 @@
 import { MapZone, ShopPlot } from '../types/models';
 
 export const TILE_SIZE = 32;
-export const MAP_COLS = 97;
-export const MAP_ROWS = 58;
+export const MAP_COLS = 128;
+export const MAP_ROWS = 100;
 export const WORLD_WIDTH = MAP_COLS * TILE_SIZE;
 export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
 export const MAX_BRANCHES_PER_ACCOUNT = 5;
@@ -1404,6 +1404,23 @@ export interface NeighborhoodMapData {
   props: WorldProp[];
 }
 
+/** İçinə girilə bilən evlər və 20 köşk. Qapı alt divarın ortasındadır. */
+export const HOUSES: { x: number; y: number; w: number; h: number; kiosk?: boolean }[] = [];
+// Cənub: iki sıra ev
+for (const y of [59, 71]) {
+  for (const x of [5, 14, 23, 32, 49, 58, 67, 76, 85, 94, 103, 112]) HOUSES.push({ x, y, w: 6, h: 5 });
+}
+// Ən cənubda 20 köşk
+for (const y of [85, 93]) {
+  for (const x of [5, 13, 21, 29, 49, 57, 65, 73, 81, 89]) HOUSES.push({ x, y, w: 5, h: 4, kiosk: true });
+}
+
+export function getHouseAtPixel(px: number, py: number) {
+  const tx = px / TILE_SIZE;
+  const ty = py / TILE_SIZE;
+  return HOUSES.find((h) => tx >= h.x && tx < h.x + h.w && ty >= h.y && ty < h.y + h.h) ?? null;
+}
+
 export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   const tiles: TileType[][] = Array.from({ length: MAP_ROWS }, () =>
     Array.from({ length: MAP_COLS }, () => 0 as TileType)
@@ -1423,7 +1440,7 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   };
 
   // Sidewalks covering main city blocks
-  fillRect(2, 2, MAP_COLS - 3, 49, 2);
+  fillRect(2, 2, MAP_COLS - 3, MAP_ROWS - 4, 2);
 
   // Main horizontal avenue (y 12..14)
   fillRect(0, 12, MAP_COLS, 3, 1);
@@ -1431,6 +1448,8 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
   fillRect(0, 25, MAP_COLS, 3, 1);
   // Third horizontal avenue (y 38..40) separating Wholesale Depot from Row 4 shops
   fillRect(0, 38, MAP_COLS, 3, 1);
+  // Yeni cənub yolu
+  fillRect(0, 79, MAP_COLS, 3, 1);
   // Vertical connecting road (x 43..45)
   fillRect(43, 0, 3, MAP_ROWS, 1);
   // West vertical alley road (x 1..2)
@@ -1526,6 +1545,19 @@ export function buildNeighborhoodMap(plots: ShopPlot[]): NeighborhoodMapData {
         }
       }
     }
+  }
+
+  for (const h of HOUSES) {
+    fillRect(h.x, h.y, h.w, h.h, 3);
+    fillRect(h.x + 1, h.y + 1, h.w - 2, h.h - 2, 4);
+    for (let ry = h.y; ry < h.y + h.h; ry++) {
+      for (let rx = h.x; rx < h.x + h.w; rx++) {
+        solid[ry][rx] = rx === h.x || rx === h.x + h.w - 1 || ry === h.y || ry === h.y + h.h - 1;
+      }
+    }
+    const doorX = h.x + Math.floor(h.w / 2);
+    tiles[h.y + h.h - 1][doorX] = 6;
+    solid[h.y + h.h - 1][doorX] = false;
   }
 
   // Props (trees, lamps, benches, trucks, shady spot)
